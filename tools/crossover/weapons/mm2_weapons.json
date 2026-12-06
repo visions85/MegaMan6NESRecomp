@@ -1,0 +1,6143 @@
+{
+ "rom": "Mega Man 2 (USA).nes",
+ "note": "Generated from the ROM + mm2 disassembly. Offsets only for graphics/tables; read the bytes from the player's ROM. See MM2_WEAPONS.md for behaviour.",
+ "conventions": {
+  "file": "file offset INCLUDING the 16-byte iNES header; prg = file - 0x10. Fixed bank $C000-$FFFF: file = addr + 0x30010; bank n $8000-$BFFF: file = 0x10 + n*0x4000 + (addr-$8000)",
+  "speeds": "whole.sub hex (sub/256 px per frame); y positive = UP (physics does y -= y_vel); x is a magnitude applied in the facing direction (flags bit6 = right)",
+  "gravity": "flags bit2: y_vel -= $00.41 per frame after moving ($00.40 + borrow; $00.1F in water)",
+  "frames": "same format as ../bosses/mm2_bosses.json: x,y = sprite top-left offset from object origin, drawn facing LEFT; facing right: hflip toggled and x = -x-8; duration = ticks+1; end=true -> object deleted by the renderer",
+  "tiles": "tile = file offset of the 16-byte 2bpp tile. chr < $90 come from bank00 $9000 (Mega Man block, always loaded at PPU $0000-$08FF); chr $90-$9F come from the selected weapon's 256-byte page (chr_tiles_90_9F_page)",
+  "palettes": "sprite palette 0 = Mega Man colours (megaman_palette_sprite0_colors_1_3, colour 0 transparent); sprite palette 1 = $0F,$20,$38 in every stage (face/eyes, buster pellet, Quick/Metal/Time Stopper/explosions)"
+ },
+ "ram": {
+  "current_weapon": "$A9",
+  "energy": "$9C + (id-1) for id 1-11 ($9C H,$9D A,$9E W,$9F B,$A0 Q,$A1 F,$A2 M,$A3 C,$A4 I1,$A5 I2,$A6 I3), 0-28",
+  "weapon_counter_1": "$AB (Quick autofire)",
+  "weapon_counter_2": "$AC (fractional cost counter for Bubble/Quick/Metal; Atomic charge counter; cleared on menu exit)",
+  "beaten_bosses": "$9A bit n = stage n beaten = weapon n+1 owned",
+  "beaten_bosses_hi": "$9B bit0 Item-1, bit1 Item-2, bit2 Item-3"
+ },
+ "tables": {
+  "projectile_spawn": {
+   "type": {
+    "addr": "$D44F",
+    "file": "0x3D45F",
+    "entries": 18
+   },
+   "flags": {
+    "addr": "$D461",
+    "file": "0x3D471",
+    "entries": 18
+   },
+   "xoff": {
+    "addr": "$D473",
+    "file": "0x3D483",
+    "entries": 18
+   },
+   "xvs": {
+    "addr": "$D485",
+    "file": "0x3D495",
+    "entries": 18
+   },
+   "xv": {
+    "addr": "$D497",
+    "file": "0x3D4A7",
+    "entries": 18
+   },
+   "yvs": {
+    "addr": "$D4A9",
+    "file": "0x3D4B9",
+    "entries": 18
+   },
+   "yv": {
+    "addr": "$D4BB",
+    "file": "0x3D4CB",
+    "entries": 18
+   },
+   "dmg": {
+    "addr": "$D4CD",
+    "file": "0x3D4DD",
+    "entries": 18
+   }
+  },
+  "weapon_dispatch": {
+   "lo": "$DCB8",
+   "hi": "$DCC4",
+   "file_lo": "0x3DCC8",
+   "entries": 12
+  },
+  "entity_special_dispatch": {
+   "lo": "$DD14",
+   "hi": "$DD24",
+   "file_lo": "0x3DD24",
+   "index": "type-$2F",
+   "entries": 16
+  },
+  "enemy_hit_handlers": {
+   "lo": "$E986",
+   "hi": "$E98F",
+   "file_lo": "0x3E996",
+   "entries": 9
+  },
+  "boss_hit_handlers": {
+   "lo": "bank0B $A930",
+   "hi": "bank0B $A939",
+   "file_lo": "0x2E940",
+   "entries": 9
+  },
+  "weapon_palette_data": {
+   "addr": "$D302",
+   "file": "0x3D312",
+   "entries": 12,
+   "stride": 4,
+   "use": "bytes 1-3 -> palette_sprite+1..+3"
+  },
+  "weapon_chr_page_hi": {
+   "addr": "bank0D $9664",
+   "file": "0x35674",
+   "entries": 12,
+   "use": "source page high byte; bank 05 for ids 0-8, bank 00 for 9-11"
+  },
+  "hit_range_x": {
+   "addr": "$D4E4",
+   "file": "0x3D4F4",
+   "rows": 5,
+   "row_len": 32
+  },
+  "hit_range_y": {
+   "addr": "$D584",
+   "file": "0x3D594",
+   "rows": 5,
+   "row_len": 32
+  },
+  "weapon_range_offset": {
+   "addr": "$D4DF",
+   "file": "0x3D4EF",
+   "entries": 5,
+   "values": [
+    0,
+    32,
+    64,
+    96,
+    128
+   ]
+  },
+  "contact_damage_to_player": {
+   "addr": "$ED5C",
+   "file": "0x3ED6C"
+  },
+  "entity_ai_bank_table (Time Stopper freeze class per enemy type)": {
+   "addr": "bank0E $93F0",
+   "file": "0x39400",
+   "entries": 128
+  },
+  "sprite_def_ptr": {
+   "lo": "$F900",
+   "hi": "$FA00",
+   "file_lo": "0x3F910"
+  },
+  "spr_frame_ptr": {
+   "lo": "bank0A $8000",
+   "hi": "bank0A $8200",
+   "file_lo": "0x28010"
+  },
+  "spr_offset_ptr": {
+   "lo": "bank0A $8400",
+   "hi": "bank0A $8500"
+  }
+ },
+ "chr": {
+  "megaman_block": {
+   "bank": "00",
+   "addr": "$9000",
+   "file": "0x01010",
+   "pages": 9,
+   "ppu": "$0000-$08FF"
+  },
+  "stage_start_page_90": {
+   "bank": "09",
+   "addr": "$8400",
+   "file": "0x24410",
+   "ppu": "$0900-$09FF",
+   "note": "loaded by every stage CHR list; replaced by the weapon page when a weapon is chosen in the menu"
+  }
+ },
+ "deflected_types": {
+  "3B": {
+   "from": "Leaf Shield",
+   "ai": {
+    "label": "type3B_bounce_ai",
+    "addr": "$E471",
+    "file": "0x3E481"
+   }
+  },
+  "3C": {
+   "from": "Quick Boomerang",
+   "ai": "plain physics (flags bit1 cleared), gravity"
+  },
+  "3D": {
+   "from": "Air Shooter",
+   "ai": {
+    "label": "offscreen_check_ai (no movement)",
+    "addr": "$E4E4",
+    "file": "0x3E4F4"
+   }
+  }
+ },
+ "weapons": [
+  {
+   "id": 0,
+   "name": "Mega Buster",
+   "letter": "P",
+   "source": "default",
+   "menu": {
+    "page": 1,
+    "cursor": 1
+   },
+   "energy_ram": null,
+   "fire_handler": {
+    "label": "fire_weapon_buster",
+    "addr": "$DA6C",
+    "file": "0x3DA7C"
+   },
+   "spawn": [
+    {
+     "projectile_index": 0,
+     "type": "0x23",
+     "flags": "0x81",
+     "flags_meaning": "active, plain physics only, hits enemies",
+     "x_offset_px": 16,
+     "x_vel": {
+      "hex": "04.00",
+      "px_per_frame": 4.0
+     },
+     "y_vel_up_positive": {
+      "hex": "00.00",
+      "px_per_frame": 0.0
+     },
+     "ent_weapon_type": 1
+    }
+   ],
+   "special_ai": null,
+   "megaman_palette_sprite0_colors_1_3": [
+    "0F",
+    "2C",
+    "11"
+   ],
+   "chr_tiles_90_9F_page": {
+    "bank": "05",
+    "addr": "$9800",
+    "file": "0x15810",
+    "bytes": 256,
+    "ppu": "$0900-$09FF (sprite tiles $90-$9F)"
+   },
+   "tiles_used": [
+    "69"
+   ],
+   "sprite_types": {
+    "23": {
+     "frames": {
+      "sprite_def": {
+       "table": "sprite_def_ptr_lo/hi $F900/$FA00 (player/weapon slots 0-$0F)",
+       "type": "0x23",
+       "addr": "$FBC3",
+       "file": "0x3FBD3",
+       "max_anim_id": 0,
+       "ticks": 0
+      },
+      "sequence": [
+       {
+        "anim_id": 0,
+        "frame_id": 34,
+        "duration": 1,
+        "frame_file": "0x2899E",
+        "sprites": [
+         {
+          "x": -4,
+          "y": -4,
+          "tile": 5792,
+          "chr": 105,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       }
+      ]
+     }
+    }
+   },
+   "damage": {
+    "enemy_table": {
+     "label": "weapon_dmg_buster_tbl",
+     "addr": "$E998",
+     "file": "0x3E9A8",
+     "entries": 124,
+     "index": "enemy ent_type ($00-$77/$7B), 1 byte each"
+    },
+    "boss_table": {
+     "label": "weapon_base_damage_table",
+     "addr": "$A942",
+     "bank": "0B",
+     "file": "0x2E952",
+     "entries": 14,
+     "index": "boss_id 0-13",
+     "0xFF": "heals boss to 28"
+    },
+    "enemy_hit_handler": {
+     "label": "weapon_hit_buster",
+     "addr": "$E652",
+     "file": "0x3E662"
+    },
+    "boss_hit_handler": {
+     "label": "boss_hit_buster",
+     "addr": "$A601",
+     "bank": "0B",
+     "file": "0x2E611"
+    },
+    "difficulty": "Normal: damage << 1 (apply_difficulty_modifier $E97F / weapon_difficulty_scale bank0B $A929); Difficult: table value"
+   },
+   "max_on_screen": 3,
+   "slots": [
+    4,
+    3,
+    2
+   ],
+   "cost": 0,
+   "sound": "0x24",
+   "pose": "weapon_fire_dir=1 (shoot), general_timer=$0F"
+  },
+  {
+   "id": 1,
+   "name": "Atomic Fire",
+   "letter": "H",
+   "source": "Heat Man (stage 0)",
+   "menu": {
+    "page": 1,
+    "cursor": 2
+   },
+   "energy_ram": "$9C",
+   "fire_handler": {
+    "label": "fire_weapon_atomic",
+    "addr": "$DA9F",
+    "file": "0x3DAAF"
+   },
+   "spawn": [
+    {
+     "projectile_index": 1,
+     "type": "0x30",
+     "flags": "0x83",
+     "flags_meaning": "active, special weapon AI (entity_special_dispatch), hits enemies",
+     "x_offset_px": 0,
+     "x_vel": {
+      "hex": "00.00",
+      "px_per_frame": 0.0
+     },
+     "y_vel_up_positive": {
+      "hex": "00.00",
+      "px_per_frame": 0.0
+     },
+     "ent_weapon_type": 1
+    }
+   ],
+   "special_ai": {
+    "label": "atomic_fire_ai",
+    "addr": "$DD34",
+    "file": "0x3DD44"
+   },
+   "megaman_palette_sprite0_colors_1_3": [
+    "0F",
+    "28",
+    "15"
+   ],
+   "chr_tiles_90_9F_page": {
+    "bank": "05",
+    "addr": "$9A00",
+    "file": "0x15A10",
+    "bytes": 256,
+    "ppu": "$0900-$09FF (sprite tiles $90-$9F)"
+   },
+   "tiles_used": [
+    "8F",
+    "90",
+    "91",
+    "92",
+    "93",
+    "94",
+    "95",
+    "96",
+    "97",
+    "98",
+    "99",
+    "9A",
+    "9B"
+   ],
+   "sprite_types": {
+    "30": {
+     "frames": {
+      "sprite_def": {
+       "table": "sprite_def_ptr_lo/hi $F900/$FA00 (player/weapon slots 0-$0F)",
+       "type": "0x30",
+       "addr": "$FBDF",
+       "file": "0x3FBEF",
+       "max_anim_id": 9,
+       "ticks": 3
+      },
+      "sequence": [
+       {
+        "anim_id": 0,
+        "frame_id": 47,
+        "duration": 4,
+        "frame_file": "0x28A04",
+        "sprites": [
+         {
+          "x": -4,
+          "y": -4,
+          "tile": 6400,
+          "chr": 143,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 1,
+        "frame_id": 77,
+        "duration": 4,
+        "frame_file": "0x28B66",
+        "sprites": [
+         {
+          "x": -4,
+          "y": -4,
+          "tile": 88752,
+          "chr": 154,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 2,
+        "frame_id": 78,
+        "duration": 4,
+        "frame_file": "0x28B6A",
+        "sprites": [
+         {
+          "x": -4,
+          "y": -4,
+          "tile": 88768,
+          "chr": 155,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 3,
+        "frame_id": 77,
+        "duration": 4,
+        "frame_file": "0x28B66",
+        "sprites": [
+         {
+          "x": -4,
+          "y": -4,
+          "tile": 88752,
+          "chr": 154,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 4,
+        "frame_id": 79,
+        "duration": 4,
+        "frame_file": "0x28B6E",
+        "sprites": [
+         {
+          "x": -8,
+          "y": -8,
+          "tile": 88720,
+          "chr": 152,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -8,
+          "tile": 88720,
+          "chr": 152,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": 0,
+          "tile": 88720,
+          "chr": 152,
+          "palette": 0,
+          "hflip": false,
+          "vflip": true
+         },
+         {
+          "x": 0,
+          "y": 0,
+          "tile": 88720,
+          "chr": 152,
+          "palette": 0,
+          "hflip": true,
+          "vflip": true
+         }
+        ]
+       },
+       {
+        "anim_id": 5,
+        "frame_id": 80,
+        "duration": 4,
+        "frame_file": "0x28B78",
+        "sprites": [
+         {
+          "x": -8,
+          "y": -8,
+          "tile": 88736,
+          "chr": 153,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -8,
+          "tile": 88736,
+          "chr": 153,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": 0,
+          "tile": 88736,
+          "chr": 153,
+          "palette": 0,
+          "hflip": false,
+          "vflip": true
+         },
+         {
+          "x": 0,
+          "y": 0,
+          "tile": 88736,
+          "chr": 153,
+          "palette": 0,
+          "hflip": true,
+          "vflip": true
+         }
+        ]
+       },
+       {
+        "anim_id": 6,
+        "frame_id": 79,
+        "duration": 4,
+        "frame_file": "0x28B6E",
+        "sprites": [
+         {
+          "x": -8,
+          "y": -8,
+          "tile": 88720,
+          "chr": 152,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -8,
+          "tile": 88720,
+          "chr": 152,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": 0,
+          "tile": 88720,
+          "chr": 152,
+          "palette": 0,
+          "hflip": false,
+          "vflip": true
+         },
+         {
+          "x": 0,
+          "y": 0,
+          "tile": 88720,
+          "chr": 152,
+          "palette": 0,
+          "hflip": true,
+          "vflip": true
+         }
+        ]
+       },
+       {
+        "anim_id": 7,
+        "frame_id": 81,
+        "duration": 4,
+        "frame_file": "0x28B82",
+        "sprites": [
+         {
+          "x": -4,
+          "y": -4,
+          "tile": 88640,
+          "chr": 147,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -12,
+          "y": 4,
+          "tile": 88592,
+          "chr": 144,
+          "palette": 0,
+          "hflip": false,
+          "vflip": true
+         },
+         {
+          "x": -4,
+          "y": 4,
+          "tile": 88608,
+          "chr": 145,
+          "palette": 0,
+          "hflip": false,
+          "vflip": true
+         },
+         {
+          "x": 4,
+          "y": 4,
+          "tile": 88592,
+          "chr": 144,
+          "palette": 0,
+          "hflip": true,
+          "vflip": true
+         },
+         {
+          "x": -12,
+          "y": -12,
+          "tile": 88592,
+          "chr": 144,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -4,
+          "y": -12,
+          "tile": 88608,
+          "chr": 145,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 4,
+          "y": -12,
+          "tile": 88592,
+          "chr": 144,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         },
+         {
+          "x": -12,
+          "y": -4,
+          "tile": 88624,
+          "chr": 146,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 4,
+          "y": -4,
+          "tile": 88624,
+          "chr": 146,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 8,
+        "frame_id": 82,
+        "duration": 4,
+        "frame_file": "0x28B96",
+        "sprites": [
+         {
+          "x": -4,
+          "y": -4,
+          "tile": 88704,
+          "chr": 151,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -12,
+          "y": 4,
+          "tile": 88656,
+          "chr": 148,
+          "palette": 0,
+          "hflip": false,
+          "vflip": true
+         },
+         {
+          "x": -4,
+          "y": 4,
+          "tile": 88672,
+          "chr": 149,
+          "palette": 0,
+          "hflip": false,
+          "vflip": true
+         },
+         {
+          "x": 4,
+          "y": 4,
+          "tile": 88656,
+          "chr": 148,
+          "palette": 0,
+          "hflip": true,
+          "vflip": true
+         },
+         {
+          "x": -12,
+          "y": -12,
+          "tile": 88656,
+          "chr": 148,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -4,
+          "y": -12,
+          "tile": 88672,
+          "chr": 149,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 4,
+          "y": -12,
+          "tile": 88656,
+          "chr": 148,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         },
+         {
+          "x": -12,
+          "y": -4,
+          "tile": 88688,
+          "chr": 150,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 4,
+          "y": -4,
+          "tile": 88688,
+          "chr": 150,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 9,
+        "frame_id": 81,
+        "duration": 4,
+        "frame_file": "0x28B82",
+        "sprites": [
+         {
+          "x": -4,
+          "y": -4,
+          "tile": 88640,
+          "chr": 147,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -12,
+          "y": 4,
+          "tile": 88592,
+          "chr": 144,
+          "palette": 0,
+          "hflip": false,
+          "vflip": true
+         },
+         {
+          "x": -4,
+          "y": 4,
+          "tile": 88608,
+          "chr": 145,
+          "palette": 0,
+          "hflip": false,
+          "vflip": true
+         },
+         {
+          "x": 4,
+          "y": 4,
+          "tile": 88592,
+          "chr": 144,
+          "palette": 0,
+          "hflip": true,
+          "vflip": true
+         },
+         {
+          "x": -12,
+          "y": -12,
+          "tile": 88592,
+          "chr": 144,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -4,
+          "y": -12,
+          "tile": 88608,
+          "chr": 145,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 4,
+          "y": -12,
+          "tile": 88592,
+          "chr": 144,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         },
+         {
+          "x": -12,
+          "y": -4,
+          "tile": 88624,
+          "chr": 146,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 4,
+          "y": -4,
+          "tile": 88624,
+          "chr": 146,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         }
+        ]
+       }
+      ]
+     }
+    }
+   },
+   "damage": {
+    "enemy_table": {
+     "label": "weapon_dmg_atomic_tbl",
+     "addr": "$EA14",
+     "file": "0x3EA24",
+     "entries": 120,
+     "index": "enemy ent_type ($00-$77/$7B), 1 byte each"
+    },
+    "boss_table": {
+     "label": "weapon_atomic_fire_damage_table",
+     "addr": "$A950",
+     "bank": "0B",
+     "file": "0x2E960",
+     "entries": 14,
+     "index": "boss_id 0-13",
+     "0xFF": "heals boss to 28"
+    },
+    "enemy_hit_handler": {
+     "label": "weapon_hit_atomic",
+     "addr": "$E6AA",
+     "file": "0x3E6BA"
+    },
+    "boss_hit_handler": {
+     "label": "boss_hit_atomic",
+     "addr": "$A65A",
+     "bank": "0B",
+     "file": "0x2E66A"
+    },
+    "difficulty": "Normal: damage << 1 (apply_difficulty_modifier $E97F / weapon_difficulty_scale bank0B $A929); Difficult: table value"
+   },
+   "max_on_screen": 2,
+   "slots": {
+    "charge": 2,
+    "shots": [
+     4,
+     3
+    ]
+   },
+   "charge": {
+    "counter": "weapon_counter_2 ($AC), +1 per frame while charge entity in state 0, saturates at $FF; reset to 0 on release/cancel and on weapon-menu exit",
+    "levels": [
+     {
+      "level": 1,
+      "counter_lt": 125,
+      "cost": 1,
+      "anim_ids": [
+       1,
+       2,
+       3
+      ],
+      "shot_size": "8x8",
+      "ent_weapon_type": 1,
+      "damage": "buster table"
+     },
+     {
+      "level": 2,
+      "counter_ge": 125,
+      "counter_lt": 187,
+      "cost": 6,
+      "anim_ids": [
+       4,
+       5,
+       6
+      ],
+      "shot_size": "16x16",
+      "ent_weapon_type": 2,
+      "damage": "3 x buster table"
+     },
+     {
+      "level": 3,
+      "counter_ge": 187,
+      "cost": 10,
+      "anim_ids": [
+       7,
+       8,
+       9
+      ],
+      "shot_size": "24x24",
+      "ent_weapon_type": 3,
+      "damage": "atomic table"
+     }
+    ],
+    "cost_table": {
+     "addr": "$DE44",
+     "file": "0x3DE54",
+     "bytes": 4,
+     "index": "level (entry 0 unused)"
+    },
+    "anim_start_table": {
+     "addr": "$DE41",
+     "file": "0x3DE51",
+     "index": "level"
+    },
+    "charge_flash": "every 4 frames (frame_counter bit2) palette_sprite+1/+3 alternate between normal ($0F,$15) and level colours: L1 $31/$15, L2 $35/$2C, L3 $30/$30 (tables $DE39/$DE3A indexed 0,2,4,6)",
+    "charge_sound_every_8_frames": {
+     "L1": "0x35",
+     "L2": "0x36",
+     "L3": "0x37"
+    },
+    "insufficient_energy": "when the current level cost > energy, the charge is cancelled: no shot, nothing spent (as coded)",
+    "release": "B released: slot 2 freed, shot spawned in first free of slots 4,3 (none free -> nothing fired, nothing spent); x_vel 4.00; energy -= cost; sound 0x38; pose weapon_fire_dir=1"
+   },
+   "cost": "see charge.levels"
+  },
+  {
+   "id": 2,
+   "name": "Air Shooter",
+   "letter": "A",
+   "source": "Air Man (stage 1)",
+   "menu": {
+    "page": 1,
+    "cursor": 3
+   },
+   "energy_ram": "$9D",
+   "fire_handler": {
+    "label": "fire_weapon_air",
+    "addr": "$DAB3",
+    "file": "0x3DAC3"
+   },
+   "spawn": [
+    {
+     "projectile_index": 2,
+     "type": "0x31",
+     "flags": "0x83",
+     "flags_meaning": "active, special weapon AI (entity_special_dispatch), hits enemies",
+     "x_offset_px": 16,
+     "x_vel": {
+      "hex": "00.00",
+      "px_per_frame": 0.0
+     },
+     "y_vel_up_positive": {
+      "hex": "00.40",
+      "px_per_frame": 0.25
+     },
+     "ent_weapon_type": 2
+    }
+   ],
+   "special_ai": {
+    "label": "air_shooter_ai",
+    "addr": "$DE48",
+    "file": "0x3DE58"
+   },
+   "megaman_palette_sprite0_colors_1_3": [
+    "0F",
+    "30",
+    "11"
+   ],
+   "chr_tiles_90_9F_page": {
+    "bank": "05",
+    "addr": "$9900",
+    "file": "0x15910",
+    "bytes": 256,
+    "ppu": "$0900-$09FF (sprite tiles $90-$9F)"
+   },
+   "tiles_used": [
+    "90",
+    "91",
+    "92",
+    "93",
+    "94",
+    "95",
+    "96",
+    "97",
+    "98",
+    "99",
+    "9A",
+    "9B",
+    "9C",
+    "9D",
+    "9E",
+    "9F"
+   ],
+   "sprite_types": {
+    "31": {
+     "frames": {
+      "sprite_def": {
+       "table": "sprite_def_ptr_lo/hi $F900/$FA00 (player/weapon slots 0-$0F)",
+       "type": "0x31",
+       "addr": "$FBEB",
+       "file": "0x3FBFB",
+       "max_anim_id": 2,
+       "ticks": 1
+      },
+      "sequence": [
+       {
+        "anim_id": 0,
+        "frame_id": 61,
+        "duration": 2,
+        "frame_file": "0x28ADE",
+        "sprites": [
+         {
+          "x": -8,
+          "y": -8,
+          "tile": 88352,
+          "chr": 145,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -8,
+          "tile": 88336,
+          "chr": 144,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": 0,
+          "tile": 88384,
+          "chr": 147,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": 0,
+          "tile": 88368,
+          "chr": 146,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 1,
+        "frame_id": 62,
+        "duration": 2,
+        "frame_file": "0x28AE8",
+        "sprites": [
+         {
+          "x": -8,
+          "y": -8,
+          "tile": 88416,
+          "chr": 149,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -8,
+          "tile": 88400,
+          "chr": 148,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": 0,
+          "tile": 88448,
+          "chr": 151,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": 0,
+          "tile": 88432,
+          "chr": 150,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 2,
+        "frame_id": 63,
+        "duration": 2,
+        "frame_file": "0x28AF2",
+        "sprites": [
+         {
+          "x": -8,
+          "y": -8,
+          "tile": 88480,
+          "chr": 153,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -8,
+          "tile": 88464,
+          "chr": 152,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": 0,
+          "tile": 88512,
+          "chr": 155,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": 0,
+          "tile": 88496,
+          "chr": 154,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         }
+        ]
+       }
+      ]
+     }
+    },
+    "3D": {
+     "frames": {
+      "sprite_def": {
+       "table": "sprite_def_ptr_lo/hi $F900/$FA00 (player/weapon slots 0-$0F)",
+       "type": "0x3D",
+       "addr": "$FC4F",
+       "file": "0x3FC5F",
+       "max_anim_id": 4,
+       "ticks": 3
+      },
+      "sequence": [
+       {
+        "anim_id": 0,
+        "frame_id": 64,
+        "duration": 4,
+        "frame_file": "0x28AFC",
+        "sprites": [
+         {
+          "x": -8,
+          "y": -8,
+          "tile": 88528,
+          "chr": 156,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -8,
+          "tile": 88528,
+          "chr": 156,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": 0,
+          "tile": 88528,
+          "chr": 156,
+          "palette": 0,
+          "hflip": false,
+          "vflip": true
+         },
+         {
+          "x": 0,
+          "y": 0,
+          "tile": 88528,
+          "chr": 156,
+          "palette": 0,
+          "hflip": true,
+          "vflip": true
+         }
+        ]
+       },
+       {
+        "anim_id": 1,
+        "frame_id": 65,
+        "duration": 4,
+        "frame_file": "0x28B06",
+        "sprites": [
+         {
+          "x": -8,
+          "y": -8,
+          "tile": 88544,
+          "chr": 157,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -8,
+          "tile": 88544,
+          "chr": 157,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": 0,
+          "tile": 88544,
+          "chr": 157,
+          "palette": 0,
+          "hflip": false,
+          "vflip": true
+         },
+         {
+          "x": 0,
+          "y": 0,
+          "tile": 88544,
+          "chr": 157,
+          "palette": 0,
+          "hflip": true,
+          "vflip": true
+         }
+        ]
+       },
+       {
+        "anim_id": 2,
+        "frame_id": 66,
+        "duration": 4,
+        "frame_file": "0x28B10",
+        "sprites": [
+         {
+          "x": -8,
+          "y": -8,
+          "tile": 88560,
+          "chr": 158,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -8,
+          "tile": 88560,
+          "chr": 158,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": 0,
+          "tile": 88560,
+          "chr": 158,
+          "palette": 0,
+          "hflip": false,
+          "vflip": true
+         },
+         {
+          "x": 0,
+          "y": 0,
+          "tile": 88560,
+          "chr": 158,
+          "palette": 0,
+          "hflip": true,
+          "vflip": true
+         }
+        ]
+       },
+       {
+        "anim_id": 3,
+        "frame_id": 67,
+        "duration": 4,
+        "frame_file": "0x28B1A",
+        "sprites": [
+         {
+          "x": -8,
+          "y": -8,
+          "tile": 88576,
+          "chr": 159,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -8,
+          "tile": 88576,
+          "chr": 159,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": 0,
+          "tile": 88576,
+          "chr": 159,
+          "palette": 0,
+          "hflip": false,
+          "vflip": true
+         },
+         {
+          "x": 0,
+          "y": 0,
+          "tile": 88576,
+          "chr": 159,
+          "palette": 0,
+          "hflip": true,
+          "vflip": true
+         }
+        ]
+       },
+       {
+        "anim_id": 4,
+        "frame_id": 0,
+        "duration": 4,
+        "end": true,
+        "sprites": []
+       }
+      ]
+     }
+    }
+   },
+   "damage": {
+    "enemy_table": {
+     "label": "weapon_dmg_air_tbl",
+     "addr": "$EA8C",
+     "file": "0x3EA9C",
+     "entries": 120,
+     "index": "enemy ent_type ($00-$77/$7B), 1 byte each"
+    },
+    "boss_table": {
+     "label": "weapon_air_shooter_damage_table",
+     "addr": "$A95E",
+     "bank": "0B",
+     "file": "0x2E96E",
+     "entries": 14,
+     "index": "boss_id 0-13",
+     "0xFF": "heals boss to 28"
+    },
+    "enemy_hit_handler": {
+     "label": "weapon_hit_air",
+     "addr": "$E716",
+     "file": "0x3E726"
+    },
+    "boss_hit_handler": {
+     "label": "boss_hit_air",
+     "addr": "$A6CE",
+     "bank": "0B",
+     "file": "0x2E6DE"
+    },
+    "difficulty": "Normal: damage << 1 (apply_difficulty_modifier $E97F / weapon_difficulty_scale bank0B $A929); Difficult: table value"
+   },
+   "max_on_screen": 3,
+   "slots": [
+    4,
+    3,
+    2
+   ],
+   "cost": 2,
+   "sound": "0x3F",
+   "tornado_x_vel_by_slot": {
+    "2": {
+     "hex": "01.19",
+     "px_per_frame": 1.0977
+    },
+    "3": {
+     "hex": "01.99",
+     "px_per_frame": 1.5977
+    },
+    "4": {
+     "hex": "02.33",
+     "px_per_frame": 2.1992
+    },
+    "table": {
+     "sub": "$DE6E",
+     "whole": "$DE71",
+     "file": "0x3DE7E"
+    }
+   },
+   "y_accel_up_per_frame": "00.10 (0.0625 px/f^2, upward), starting y_vel 00.40"
+  },
+  {
+   "id": 3,
+   "name": "Leaf Shield",
+   "letter": "W",
+   "source": "Wood Man (stage 2)",
+   "menu": {
+    "page": 1,
+    "cursor": 4
+   },
+   "energy_ram": "$9E",
+   "fire_handler": {
+    "label": "fire_weapon_leaf",
+    "addr": "$DAE6",
+    "file": "0x3DAF6"
+   },
+   "spawn": [
+    {
+     "projectile_index": 3,
+     "type": "0x32",
+     "flags": "0x82",
+     "flags_meaning": "active, special weapon AI (entity_special_dispatch), does not hit enemies",
+     "x_offset_px": 0,
+     "x_vel": {
+      "hex": "00.00",
+      "px_per_frame": 0.0
+     },
+     "y_vel_up_positive": {
+      "hex": "00.00",
+      "px_per_frame": 0.0
+     },
+     "ent_weapon_type": 4
+    }
+   ],
+   "special_ai": {
+    "label": "leaf_shield_orbit_ai",
+    "addr": "$DE74",
+    "file": "0x3DE84"
+   },
+   "megaman_palette_sprite0_colors_1_3": [
+    "0F",
+    "30",
+    "19"
+   ],
+   "chr_tiles_90_9F_page": {
+    "bank": "05",
+    "addr": "$9C00",
+    "file": "0x15C10",
+    "bytes": 256,
+    "ppu": "$0900-$09FF (sprite tiles $90-$9F)"
+   },
+   "tiles_used": [
+    "8F",
+    "90",
+    "91",
+    "92",
+    "93",
+    "94"
+   ],
+   "sprite_types": {
+    "32": {
+     "frames": {
+      "sprite_def": {
+       "table": "sprite_def_ptr_lo/hi $F900/$FA00 (player/weapon slots 0-$0F)",
+       "type": "0x32",
+       "addr": "$FBF0",
+       "file": "0x3FC00",
+       "max_anim_id": 6,
+       "ticks": 3
+      },
+      "sequence": [
+       {
+        "anim_id": 0,
+        "frame_id": 83,
+        "duration": 4,
+        "frame_file": "0x28BAA",
+        "sprites": [
+         {
+          "x": -4,
+          "y": -4,
+          "tile": 89104,
+          "chr": 144,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 1,
+        "frame_id": 86,
+        "duration": 4,
+        "frame_file": "0x28BD2",
+        "sprites": [
+         {
+          "x": -20,
+          "y": -20,
+          "tile": 89104,
+          "chr": 144,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 12,
+          "y": -20,
+          "tile": 89104,
+          "chr": 144,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -20,
+          "y": 12,
+          "tile": 89104,
+          "chr": 144,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 12,
+          "y": 12,
+          "tile": 89104,
+          "chr": 144,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 2,
+        "frame_id": 88,
+        "duration": 4,
+        "frame_file": "0x28BE6",
+        "sprites": [
+         {
+          "x": 4,
+          "y": -22,
+          "tile": 89104,
+          "chr": 144,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 14,
+          "y": 4,
+          "tile": 89104,
+          "chr": 144,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -12,
+          "y": 14,
+          "tile": 89104,
+          "chr": 144,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -22,
+          "y": -12,
+          "tile": 89104,
+          "chr": 144,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 3,
+        "frame_id": 87,
+        "duration": 4,
+        "frame_file": "0x28BDC",
+        "sprites": [
+         {
+          "x": -4,
+          "y": -24,
+          "tile": 89104,
+          "chr": 144,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 16,
+          "y": -4,
+          "tile": 89104,
+          "chr": 144,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -4,
+          "y": 16,
+          "tile": 89104,
+          "chr": 144,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -24,
+          "y": -4,
+          "tile": 89104,
+          "chr": 144,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 4,
+        "frame_id": 89,
+        "duration": 4,
+        "frame_file": "0x28BF0",
+        "sprites": [
+         {
+          "x": -12,
+          "y": -22,
+          "tile": 89104,
+          "chr": 144,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 14,
+          "y": -12,
+          "tile": 89104,
+          "chr": 144,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 4,
+          "y": 14,
+          "tile": 89104,
+          "chr": 144,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -22,
+          "y": 4,
+          "tile": 89104,
+          "chr": 144,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 5,
+        "frame_id": 86,
+        "duration": 4,
+        "frame_file": "0x28BD2",
+        "sprites": [
+         {
+          "x": -20,
+          "y": -20,
+          "tile": 89104,
+          "chr": 144,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 12,
+          "y": -20,
+          "tile": 89104,
+          "chr": 144,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -20,
+          "y": 12,
+          "tile": 89104,
+          "chr": 144,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 12,
+          "y": 12,
+          "tile": 89104,
+          "chr": 144,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 6,
+        "frame_id": 46,
+        "duration": 4,
+        "frame_file": "0x28A04",
+        "sprites": [
+         {
+          "x": -4,
+          "y": -4,
+          "tile": 6400,
+          "chr": 143,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       }
+      ]
+     }
+    },
+    "3B": {
+     "frames": {
+      "sprite_def": {
+       "table": "sprite_def_ptr_lo/hi $F900/$FA00 (player/weapon slots 0-$0F)",
+       "type": "0x3B",
+       "addr": "$FC47",
+       "file": "0x3FC57",
+       "max_anim_id": 2,
+       "ticks": 3
+      },
+      "sequence": [
+       {
+        "anim_id": 0,
+        "frame_id": 87,
+        "duration": 4,
+        "frame_file": "0x28BDC",
+        "sprites": [
+         {
+          "x": -4,
+          "y": -24,
+          "tile": 89104,
+          "chr": 144,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 16,
+          "y": -4,
+          "tile": 89104,
+          "chr": 144,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -4,
+          "y": 16,
+          "tile": 89104,
+          "chr": 144,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -24,
+          "y": -4,
+          "tile": 89104,
+          "chr": 144,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 1,
+        "frame_id": 84,
+        "duration": 4,
+        "frame_file": "0x28BAE",
+        "sprites": [
+         {
+          "x": -4,
+          "y": -24,
+          "tile": 89120,
+          "chr": 145,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 16,
+          "y": -4,
+          "tile": 89120,
+          "chr": 145,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -4,
+          "y": 16,
+          "tile": 89120,
+          "chr": 145,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -24,
+          "y": -4,
+          "tile": 89120,
+          "chr": 145,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 4,
+          "y": -24,
+          "tile": 89136,
+          "chr": 146,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 24,
+          "y": -4,
+          "tile": 89136,
+          "chr": 146,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 4,
+          "y": 16,
+          "tile": 89136,
+          "chr": 146,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -16,
+          "y": -4,
+          "tile": 89136,
+          "chr": 146,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 2,
+        "frame_id": 85,
+        "duration": 4,
+        "frame_file": "0x28BC0",
+        "sprites": [
+         {
+          "x": -4,
+          "y": -24,
+          "tile": 89152,
+          "chr": 147,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 16,
+          "y": -4,
+          "tile": 89152,
+          "chr": 147,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -4,
+          "y": 16,
+          "tile": 89152,
+          "chr": 147,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -24,
+          "y": -4,
+          "tile": 89152,
+          "chr": 147,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 4,
+          "y": -24,
+          "tile": 89168,
+          "chr": 148,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 24,
+          "y": -4,
+          "tile": 89168,
+          "chr": 148,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 4,
+          "y": 16,
+          "tile": 89168,
+          "chr": 148,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -16,
+          "y": -4,
+          "tile": 89168,
+          "chr": 148,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       }
+      ]
+     }
+    }
+   },
+   "damage": {
+    "enemy_table": {
+     "label": "weapon_dmg_leaf_tbl",
+     "addr": "$EB04",
+     "file": "0x3EB14",
+     "entries": 120,
+     "index": "enemy ent_type ($00-$77/$7B), 1 byte each"
+    },
+    "boss_table": {
+     "label": "weapon_leaf_shield_damage_table",
+     "addr": "$A96C",
+     "bank": "0B",
+     "file": "0x2E97C",
+     "entries": 14,
+     "index": "boss_id 0-13",
+     "0xFF": "heals boss to 28"
+    },
+    "enemy_hit_handler": {
+     "label": "weapon_hit_leaf",
+     "addr": "$E772",
+     "file": "0x3E782"
+    },
+    "boss_hit_handler": {
+     "label": "boss_hit_leaf",
+     "addr": "$A725",
+     "bank": "0B",
+     "file": "0x2E735"
+    },
+    "difficulty": "Normal: damage << 1 (apply_difficulty_modifier $E97F / weapon_difficulty_scale bank0B $A929); Difficult: table value"
+   },
+   "max_on_screen": 1,
+   "slots": {
+    "forming": [
+     5,
+     4,
+     3,
+     2
+    ],
+    "shield": 2
+   },
+   "cost": "3 on throw (needs >=3 to deploy; deploying itself is free)",
+   "sound": "0x31 every 8 frames while held",
+   "launch_ai": {
+    "label": "leaf_shield_launch_ai",
+    "addr": "$DEED",
+    "file": "0x3DEFD"
+   },
+   "throw_y_vel": {
+    "up": {
+     "hex": "04.00",
+     "px_per_frame": 4.0
+    },
+    "down": {
+     "hex": "FC.00",
+     "px_per_frame": -4.0
+    },
+    "table": "$DF6D"
+   },
+   "throw_x_vel": {
+    "hex": "04.00",
+    "px_per_frame": 4.0
+   }
+  },
+  {
+   "id": 4,
+   "name": "Bubble Lead",
+   "letter": "B",
+   "source": "Bubble Man (stage 3)",
+   "menu": {
+    "page": 1,
+    "cursor": 5
+   },
+   "energy_ram": "$9F",
+   "fire_handler": {
+    "label": "fire_weapon_bubble",
+    "addr": "$DB0A",
+    "file": "0x3DB1A"
+   },
+   "spawn": [
+    {
+     "projectile_index": 4,
+     "type": "0x33",
+     "flags": "0x87",
+     "flags_meaning": "active, gravity, special weapon AI (entity_special_dispatch), hits enemies",
+     "x_offset_px": 16,
+     "x_vel": {
+      "hex": "01.00",
+      "px_per_frame": 1.0
+     },
+     "y_vel_up_positive": {
+      "hex": "02.00",
+      "px_per_frame": 2.0
+     },
+     "ent_weapon_type": 2
+    }
+   ],
+   "special_ai": {
+    "label": "bubble_lead_ai",
+    "addr": "$DF6F",
+    "file": "0x3DF7F"
+   },
+   "megaman_palette_sprite0_colors_1_3": [
+    "0F",
+    "30",
+    "00"
+   ],
+   "chr_tiles_90_9F_page": {
+    "bank": "05",
+    "addr": "$9800",
+    "file": "0x15810",
+    "bytes": 256,
+    "ppu": "$0900-$09FF (sprite tiles $90-$9F)"
+   },
+   "tiles_used": [
+    "90",
+    "91",
+    "92",
+    "93",
+    "94",
+    "95",
+    "96",
+    "97",
+    "98",
+    "99"
+   ],
+   "sprite_types": {
+    "33": {
+     "frames": {
+      "sprite_def": {
+       "table": "sprite_def_ptr_lo/hi $F900/$FA00 (player/weapon slots 0-$0F)",
+       "type": "0x33",
+       "addr": "$FBF9",
+       "file": "0x3FC09",
+       "max_anim_id": 2,
+       "ticks": 5
+      },
+      "sequence": [
+       {
+        "anim_id": 0,
+        "frame_id": 72,
+        "duration": 6,
+        "frame_file": "0x28B34",
+        "sprites": [
+         {
+          "x": -8,
+          "y": -8,
+          "tile": 88080,
+          "chr": 144,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -8,
+          "tile": 88096,
+          "chr": 145,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": 0,
+          "tile": 88096,
+          "chr": 145,
+          "palette": 0,
+          "hflip": true,
+          "vflip": true
+         },
+         {
+          "x": 0,
+          "y": 0,
+          "tile": 88096,
+          "chr": 145,
+          "palette": 0,
+          "hflip": false,
+          "vflip": true
+         }
+        ]
+       },
+       {
+        "anim_id": 1,
+        "frame_id": 73,
+        "duration": 6,
+        "frame_file": "0x28B3E",
+        "sprites": [
+         {
+          "x": -8,
+          "y": -8,
+          "tile": 88112,
+          "chr": 146,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -8,
+          "tile": 88128,
+          "chr": 147,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": 0,
+          "tile": 88144,
+          "chr": 148,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": 0,
+          "tile": 88160,
+          "chr": 149,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 2,
+        "frame_id": 74,
+        "duration": 6,
+        "frame_file": "0x28B48",
+        "sprites": [
+         {
+          "x": -8,
+          "y": -8,
+          "tile": 88176,
+          "chr": 150,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -8,
+          "tile": 88192,
+          "chr": 151,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": 0,
+          "tile": 88208,
+          "chr": 152,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": 0,
+          "tile": 88224,
+          "chr": 153,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       }
+      ]
+     }
+    }
+   },
+   "damage": {
+    "enemy_table": {
+     "label": "weapon_dmg_bubble_tbl",
+     "addr": "$EB7C",
+     "file": "0x3EB8C",
+     "entries": 120,
+     "index": "enemy ent_type ($00-$77/$7B), 1 byte each"
+    },
+    "boss_table": {
+     "label": "weapon_bubble_lead_damage_table",
+     "addr": "$A97A",
+     "bank": "0B",
+     "file": "0x2E98A",
+     "entries": 14,
+     "index": "boss_id 0-13",
+     "0xFF": "heals boss to 28"
+    },
+    "enemy_hit_handler": {
+     "label": "weapon_hit_bubble",
+     "addr": "$E7DB",
+     "file": "0x3E7EB"
+    },
+    "boss_hit_handler": {
+     "label": "boss_hit_bubble",
+     "addr": "$A789",
+     "bank": "0B",
+     "file": "0x2E799"
+    },
+    "difficulty": "Normal: damage << 1 (apply_difficulty_modifier $E97F / weapon_difficulty_scale bank0B $A929); Difficult: table value"
+   },
+   "max_on_screen": 2,
+   "slots": [
+    3,
+    2
+   ],
+   "cost": "1 unit per 2 shots (weapon_counter_2)",
+   "sound": "0x24"
+  },
+  {
+   "id": 5,
+   "name": "Quick Boomerang",
+   "letter": "Q",
+   "source": "Quick Man (stage 4)",
+   "menu": {
+    "page": 1,
+    "cursor": 6
+   },
+   "energy_ram": "$A0",
+   "fire_handler": {
+    "label": "fire_weapon_quick",
+    "addr": "$DB3B",
+    "file": "0x3DB4B"
+   },
+   "spawn": [
+    {
+     "projectile_index": 5,
+     "type": "0x34",
+     "flags": "0x83",
+     "flags_meaning": "active, special weapon AI (entity_special_dispatch), hits enemies",
+     "x_offset_px": 16,
+     "x_vel": {
+      "hex": "04.71",
+      "px_per_frame": 4.4414
+     },
+     "y_vel_up_positive": {
+      "hex": "02.AA",
+      "px_per_frame": 2.6641
+     },
+     "ent_weapon_type": 1
+    }
+   ],
+   "special_ai": {
+    "label": "quick_boomerang_ai",
+    "addr": "$DFCE",
+    "file": "0x3DFDE"
+   },
+   "megaman_palette_sprite0_colors_1_3": [
+    "0F",
+    "34",
+    "25"
+   ],
+   "chr_tiles_90_9F_page": {
+    "bank": "05",
+    "addr": "$9800",
+    "file": "0x15810",
+    "bytes": 256,
+    "ppu": "$0900-$09FF (sprite tiles $90-$9F)"
+   },
+   "tiles_used": [
+    "9A",
+    "9B"
+   ],
+   "sprite_types": {
+    "34": {
+     "frames": {
+      "sprite_def": {
+       "table": "sprite_def_ptr_lo/hi $F900/$FA00 (player/weapon slots 0-$0F)",
+       "type": "0x34",
+       "addr": "$FBFE",
+       "file": "0x3FC0E",
+       "max_anim_id": 3,
+       "ticks": 3
+      },
+      "sequence": [
+       {
+        "anim_id": 0,
+        "frame_id": 68,
+        "duration": 4,
+        "frame_file": "0x28B24",
+        "sprites": [
+         {
+          "x": -4,
+          "y": -4,
+          "tile": 88240,
+          "chr": 154,
+          "palette": 1,
+          "hflip": true,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 1,
+        "frame_id": 69,
+        "duration": 4,
+        "frame_file": "0x28B28",
+        "sprites": [
+         {
+          "x": -4,
+          "y": -4,
+          "tile": 88256,
+          "chr": 155,
+          "palette": 1,
+          "hflip": true,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 2,
+        "frame_id": 70,
+        "duration": 4,
+        "frame_file": "0x28B2C",
+        "sprites": [
+         {
+          "x": -4,
+          "y": -4,
+          "tile": 88240,
+          "chr": 154,
+          "palette": 1,
+          "hflip": true,
+          "vflip": true
+         }
+        ]
+       },
+       {
+        "anim_id": 3,
+        "frame_id": 71,
+        "duration": 4,
+        "frame_file": "0x28B30",
+        "sprites": [
+         {
+          "x": -4,
+          "y": -4,
+          "tile": 88256,
+          "chr": 155,
+          "palette": 1,
+          "hflip": true,
+          "vflip": true
+         }
+        ]
+       }
+      ]
+     }
+    },
+    "3C": {
+     "frames": {
+      "sprite_def": {
+       "table": "sprite_def_ptr_lo/hi $F900/$FA00 (player/weapon slots 0-$0F)",
+       "type": "0x3C",
+       "addr": "$FC4C",
+       "file": "0x3FC5C",
+       "max_anim_id": 0,
+       "ticks": 0
+      },
+      "sequence": [
+       {
+        "anim_id": 0,
+        "frame_id": 68,
+        "duration": 1,
+        "frame_file": "0x28B24",
+        "sprites": [
+         {
+          "x": -4,
+          "y": -4,
+          "tile": 88240,
+          "chr": 154,
+          "palette": 1,
+          "hflip": true,
+          "vflip": false
+         }
+        ]
+       }
+      ]
+     }
+    }
+   },
+   "damage": {
+    "enemy_table": {
+     "label": "weapon_dmg_quick_tbl",
+     "addr": "$EBF4",
+     "file": "0x3EC04",
+     "entries": 120,
+     "index": "enemy ent_type ($00-$77/$7B), 1 byte each"
+    },
+    "boss_table": {
+     "label": "weapon_quick_boomerang_damage_table",
+     "addr": "$A988",
+     "bank": "0B",
+     "file": "0x2E998",
+     "entries": 14,
+     "index": "boss_id 0-13",
+     "0xFF": "heals boss to 28"
+    },
+    "enemy_hit_handler": {
+     "label": "weapon_hit_quick",
+     "addr": "$E837",
+     "file": "0x3E847"
+    },
+    "boss_hit_handler": {
+     "label": "boss_hit_quick",
+     "addr": "$A7E0",
+     "bank": "0B",
+     "file": "0x2E7F0"
+    },
+    "difficulty": "Normal: damage << 1 (apply_difficulty_modifier $E97F / weapon_difficulty_scale bank0B $A929); Difficult: table value"
+   },
+   "max_on_screen": 4,
+   "slots": [
+    5,
+    4,
+    3,
+    2
+   ],
+   "cost": "1 unit per 8 shots (weapon_counter_2)",
+   "sound": "0x24",
+   "autofire": "new B press fires; while B held weapon_counter_1 ($AB) counts to $0B then fires -> one shot every 12 frames; counter_1 cleared when B released"
+  },
+  {
+   "id": 6,
+   "name": "Time Stopper",
+   "letter": "F",
+   "source": "Flash Man (stage 5)",
+   "menu": {
+    "page": 2,
+    "cursor": 1
+   },
+   "energy_ram": "$A1",
+   "fire_handler": {
+    "label": "fire_weapon_time_stopper",
+    "addr": "$DC31",
+    "file": "0x3DC41"
+   },
+   "spawn": [
+    {
+     "projectile_index": 8,
+     "type": "0x37",
+     "flags": "0x82",
+     "flags_meaning": "active, special weapon AI (entity_special_dispatch), does not hit enemies",
+     "x_offset_px": 0,
+     "x_vel": {
+      "hex": "00.0F",
+      "px_per_frame": 0.0586
+     },
+     "y_vel_up_positive": {
+      "hex": "00.00",
+      "px_per_frame": 0.0
+     },
+     "ent_weapon_type": 0
+    }
+   ],
+   "special_ai": {
+    "label": "time_stopper_ai",
+    "addr": "$E158",
+    "file": "0x3E168"
+   },
+   "megaman_palette_sprite0_colors_1_3": [
+    "0F",
+    "34",
+    "14"
+   ],
+   "chr_tiles_90_9F_page": {
+    "bank": "05",
+    "addr": "$9A00",
+    "file": "0x15A10",
+    "bytes": 256,
+    "ppu": "$0900-$09FF (sprite tiles $90-$9F)"
+   },
+   "tiles_used": [
+    "9C",
+    "9D",
+    "9E"
+   ],
+   "sprite_types": {
+    "37": {
+     "frames": {
+      "sprite_def": {
+       "table": "sprite_def_ptr_lo/hi $F900/$FA00 (player/weapon slots 0-$0F)",
+       "type": "0x37",
+       "addr": "$FC10",
+       "file": "0x3FC20",
+       "max_anim_id": 8,
+       "ticks": 6
+      },
+      "sequence": [
+       {
+        "anim_id": 0,
+        "frame_id": 48,
+        "duration": 7,
+        "frame_file": "0x28A08",
+        "sprites": [
+         {
+          "x": -96,
+          "y": -96,
+          "tile": 88784,
+          "chr": 156,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -72,
+          "y": -64,
+          "tile": 88784,
+          "chr": 156,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 8,
+          "y": -96,
+          "tile": 88784,
+          "chr": 156,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 96,
+          "y": -80,
+          "tile": 88784,
+          "chr": 156,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 64,
+          "y": -16,
+          "tile": 88784,
+          "chr": 156,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -80,
+          "y": 16,
+          "tile": 88784,
+          "chr": 156,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 32,
+          "y": 48,
+          "tile": 88784,
+          "chr": 156,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 104,
+          "y": 64,
+          "tile": 88784,
+          "chr": 156,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -104,
+          "y": 80,
+          "tile": 88784,
+          "chr": 156,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 1,
+        "frame_id": 49,
+        "duration": 7,
+        "frame_file": "0x28A1C",
+        "sprites": [
+         {
+          "x": -96,
+          "y": -96,
+          "tile": 88800,
+          "chr": 157,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -72,
+          "y": -64,
+          "tile": 88800,
+          "chr": 157,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 8,
+          "y": -96,
+          "tile": 88800,
+          "chr": 157,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 96,
+          "y": -80,
+          "tile": 88800,
+          "chr": 157,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 64,
+          "y": -16,
+          "tile": 88800,
+          "chr": 157,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -80,
+          "y": 16,
+          "tile": 88800,
+          "chr": 157,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 32,
+          "y": 48,
+          "tile": 88800,
+          "chr": 157,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 104,
+          "y": 64,
+          "tile": 88800,
+          "chr": 157,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -104,
+          "y": 80,
+          "tile": 88800,
+          "chr": 157,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 2,
+        "frame_id": 50,
+        "duration": 7,
+        "frame_file": "0x28A30",
+        "sprites": [
+         {
+          "x": -96,
+          "y": -96,
+          "tile": 88816,
+          "chr": 158,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -72,
+          "y": -64,
+          "tile": 88816,
+          "chr": 158,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 8,
+          "y": -96,
+          "tile": 88816,
+          "chr": 158,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 96,
+          "y": -80,
+          "tile": 88816,
+          "chr": 158,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 64,
+          "y": -16,
+          "tile": 88816,
+          "chr": 158,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -80,
+          "y": 16,
+          "tile": 88816,
+          "chr": 158,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 32,
+          "y": 48,
+          "tile": 88816,
+          "chr": 158,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 104,
+          "y": 64,
+          "tile": 88816,
+          "chr": 158,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -104,
+          "y": 80,
+          "tile": 88816,
+          "chr": 158,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 3,
+        "frame_id": 51,
+        "duration": 7,
+        "frame_file": "0x28A44",
+        "sprites": [
+         {
+          "x": -112,
+          "y": -40,
+          "tile": 88784,
+          "chr": 156,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -96,
+          "y": -48,
+          "tile": 88784,
+          "chr": 156,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 80,
+          "y": -64,
+          "tile": 88784,
+          "chr": 156,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -32,
+          "tile": 88784,
+          "chr": 156,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 104,
+          "y": -16,
+          "tile": 88784,
+          "chr": 156,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -88,
+          "y": 24,
+          "tile": 88784,
+          "chr": 156,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 48,
+          "y": 8,
+          "tile": 88784,
+          "chr": 156,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -32,
+          "y": 88,
+          "tile": 88784,
+          "chr": 156,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 64,
+          "y": 80,
+          "tile": 88784,
+          "chr": 156,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 4,
+        "frame_id": 52,
+        "duration": 7,
+        "frame_file": "0x28A58",
+        "sprites": [
+         {
+          "x": -112,
+          "y": -40,
+          "tile": 88800,
+          "chr": 157,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -96,
+          "y": -48,
+          "tile": 88800,
+          "chr": 157,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 80,
+          "y": -64,
+          "tile": 88800,
+          "chr": 157,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -32,
+          "tile": 88800,
+          "chr": 157,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 104,
+          "y": -16,
+          "tile": 88800,
+          "chr": 157,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -88,
+          "y": 24,
+          "tile": 88800,
+          "chr": 157,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 48,
+          "y": 8,
+          "tile": 88800,
+          "chr": 157,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -32,
+          "y": 88,
+          "tile": 88800,
+          "chr": 157,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 64,
+          "y": 80,
+          "tile": 88800,
+          "chr": 157,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 5,
+        "frame_id": 53,
+        "duration": 7,
+        "frame_file": "0x28A6C",
+        "sprites": [
+         {
+          "x": -112,
+          "y": -40,
+          "tile": 88816,
+          "chr": 158,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -96,
+          "y": -48,
+          "tile": 88816,
+          "chr": 158,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 80,
+          "y": -64,
+          "tile": 88816,
+          "chr": 158,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -32,
+          "tile": 88816,
+          "chr": 158,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 104,
+          "y": -16,
+          "tile": 88816,
+          "chr": 158,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -88,
+          "y": 24,
+          "tile": 88816,
+          "chr": 158,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 48,
+          "y": 8,
+          "tile": 88816,
+          "chr": 158,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -32,
+          "y": 88,
+          "tile": 88816,
+          "chr": 158,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 64,
+          "y": 80,
+          "tile": 88816,
+          "chr": 158,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 6,
+        "frame_id": 54,
+        "duration": 7,
+        "frame_file": "0x28A80",
+        "sprites": [
+         {
+          "x": 72,
+          "y": -104,
+          "tile": 88784,
+          "chr": 156,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -64,
+          "y": -80,
+          "tile": 88784,
+          "chr": 156,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 32,
+          "y": -72,
+          "tile": 88784,
+          "chr": 156,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -64,
+          "y": -40,
+          "tile": 88784,
+          "chr": 156,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -8,
+          "tile": 88784,
+          "chr": 156,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 104,
+          "y": 8,
+          "tile": 88784,
+          "chr": 156,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -80,
+          "y": 56,
+          "tile": 88784,
+          "chr": 156,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 72,
+          "y": 64,
+          "tile": 88784,
+          "chr": 156,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 88,
+          "y": 88,
+          "tile": 88784,
+          "chr": 156,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 7,
+        "frame_id": 55,
+        "duration": 7,
+        "frame_file": "0x28A94",
+        "sprites": [
+         {
+          "x": 72,
+          "y": -104,
+          "tile": 88800,
+          "chr": 157,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -64,
+          "y": -80,
+          "tile": 88800,
+          "chr": 157,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 32,
+          "y": -72,
+          "tile": 88800,
+          "chr": 157,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -64,
+          "y": -40,
+          "tile": 88800,
+          "chr": 157,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -8,
+          "tile": 88800,
+          "chr": 157,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 104,
+          "y": 8,
+          "tile": 88800,
+          "chr": 157,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -80,
+          "y": 56,
+          "tile": 88800,
+          "chr": 157,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 72,
+          "y": 64,
+          "tile": 88800,
+          "chr": 157,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 88,
+          "y": 88,
+          "tile": 88800,
+          "chr": 157,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 8,
+        "frame_id": 56,
+        "duration": 7,
+        "frame_file": "0x28AA8",
+        "sprites": [
+         {
+          "x": 72,
+          "y": -104,
+          "tile": 88816,
+          "chr": 158,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -64,
+          "y": -80,
+          "tile": 88816,
+          "chr": 158,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 32,
+          "y": -72,
+          "tile": 88816,
+          "chr": 158,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -64,
+          "y": -40,
+          "tile": 88816,
+          "chr": 158,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -8,
+          "tile": 88816,
+          "chr": 158,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 104,
+          "y": 8,
+          "tile": 88816,
+          "chr": 158,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -80,
+          "y": 56,
+          "tile": 88816,
+          "chr": 158,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 72,
+          "y": 64,
+          "tile": 88816,
+          "chr": 158,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 88,
+          "y": 88,
+          "tile": 88816,
+          "chr": 158,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       }
+      ]
+     }
+    }
+   },
+   "damage": {
+    "difficulty": "Normal: damage << 1 (apply_difficulty_modifier $E97F / weapon_difficulty_scale bank0B $A929); Difficult: table value"
+   },
+   "max_on_screen": 1,
+   "slots": [
+    2
+   ],
+   "cost": "1 unit per 15 frames until empty (cannot be cancelled)",
+   "sound": "0x21",
+   "boss_effect": {
+    "routine": {
+     "label": "boss_spawn_check (bank0B $8063)",
+     "addr": "$8063",
+     "file": "0x2C073"
+    },
+    "period_table": {
+     "addr": "bank0B $802B",
+     "file": "0x2C03B",
+     "entries": 14
+    },
+    "damage_table": {
+     "addr": "bank0B $8039",
+     "file": "0x2C049",
+     "entries": 14
+    },
+    "summary": "boss frozen (AI skipped) while Time Stopper active; Quick Man -1 HP every 30 frames (not doubled on Normal); Flash Man and Alien HP forced to 28; others no damage; needs boss_phase>=2"
+   }
+  },
+  {
+   "id": 7,
+   "name": "Metal Blade",
+   "letter": "M",
+   "source": "Metal Man (stage 6)",
+   "menu": {
+    "page": 2,
+    "cursor": 2
+   },
+   "energy_ram": "$A2",
+   "fire_handler": {
+    "label": "fire_weapon_metal",
+    "addr": "$DB9F",
+    "file": "0x3DBAF"
+   },
+   "spawn": [
+    {
+     "projectile_index": 7,
+     "type": "0x36",
+     "flags": "0x81",
+     "flags_meaning": "active, plain physics only, hits enemies",
+     "x_offset_px": 0,
+     "x_vel": {
+      "hex": "00.00",
+      "px_per_frame": 0.0
+     },
+     "y_vel_up_positive": {
+      "hex": "00.00",
+      "px_per_frame": 0.0
+     },
+     "ent_weapon_type": 2
+    }
+   ],
+   "special_ai": null,
+   "megaman_palette_sprite0_colors_1_3": [
+    "0F",
+    "37",
+    "18"
+   ],
+   "chr_tiles_90_9F_page": {
+    "bank": "05",
+    "addr": "$9800",
+    "file": "0x15810",
+    "bytes": 256,
+    "ppu": "$0900-$09FF (sprite tiles $90-$9F)"
+   },
+   "tiles_used": [
+    "9C",
+    "9D",
+    "9E",
+    "9F"
+   ],
+   "sprite_types": {
+    "36": {
+     "frames": {
+      "sprite_def": {
+       "table": "sprite_def_ptr_lo/hi $F900/$FA00 (player/weapon slots 0-$0F)",
+       "type": "0x36",
+       "addr": "$FC0C",
+       "file": "0x3FC1C",
+       "max_anim_id": 1,
+       "ticks": 4
+      },
+      "sequence": [
+       {
+        "anim_id": 0,
+        "frame_id": 75,
+        "duration": 5,
+        "frame_file": "0x28B52",
+        "sprites": [
+         {
+          "x": -8,
+          "y": -8,
+          "tile": 88272,
+          "chr": 156,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -8,
+          "tile": 88288,
+          "chr": 157,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": 0,
+          "tile": 88288,
+          "chr": 157,
+          "palette": 1,
+          "hflip": true,
+          "vflip": true
+         },
+         {
+          "x": 0,
+          "y": 0,
+          "tile": 88272,
+          "chr": 156,
+          "palette": 1,
+          "hflip": true,
+          "vflip": true
+         }
+        ]
+       },
+       {
+        "anim_id": 1,
+        "frame_id": 76,
+        "duration": 5,
+        "frame_file": "0x28B5C",
+        "sprites": [
+         {
+          "x": -8,
+          "y": -8,
+          "tile": 88304,
+          "chr": 158,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -8,
+          "tile": 88320,
+          "chr": 159,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": 0,
+          "tile": 88320,
+          "chr": 159,
+          "palette": 1,
+          "hflip": true,
+          "vflip": true
+         },
+         {
+          "x": 0,
+          "y": 0,
+          "tile": 88304,
+          "chr": 158,
+          "palette": 1,
+          "hflip": true,
+          "vflip": true
+         }
+        ]
+       }
+      ]
+     }
+    }
+   },
+   "damage": {
+    "enemy_table": {
+     "label": "weapon_dmg_metal_tbl",
+     "addr": "$ECE4",
+     "file": "0x3ECF4",
+     "entries": 120,
+     "index": "enemy ent_type ($00-$77/$7B), 1 byte each"
+    },
+    "boss_table": {
+     "label": "weapon_metal_blade_damage_table",
+     "addr": "$A9A4",
+     "bank": "0B",
+     "file": "0x2E9B4",
+     "entries": 14,
+     "index": "boss_id 0-13",
+     "0xFF": "heals boss to 28"
+    },
+    "enemy_hit_handler": {
+     "label": "weapon_hit_metal",
+     "addr": "$E915",
+     "file": "0x3E925"
+    },
+    "boss_hit_handler": {
+     "label": "boss_hit_metal",
+     "addr": "$A8B6",
+     "bank": "0B",
+     "file": "0x2E8C6"
+    },
+    "difficulty": "Normal: damage << 1 (apply_difficulty_modifier $E97F / weapon_difficulty_scale bank0B $A929); Difficult: table value"
+   },
+   "max_on_screen": 3,
+   "slots": [
+    4,
+    3,
+    2
+   ],
+   "cost": "1 unit per 4 shots (weapon_counter_2)",
+   "sound": "0x23",
+   "aim_tables": {
+    "yvel_sub": "$DBF1",
+    "yvel": "$DC01",
+    "xvel_sub": "$DC11",
+    "xvel": "$DC21",
+    "file_first": "0x3DC01",
+    "index": "(controller_1 & $F0) >> 4: bit0 Up, bit1 Down, bit2 Left, bit3 Right"
+   },
+   "aim": {
+    "none": {
+     "x_vel": {
+      "hex": "04.00",
+      "px_per_frame": 4.0
+     },
+     "y_vel_up_positive": {
+      "hex": "00.00",
+      "px_per_frame": 0.0
+     }
+    },
+    "up": {
+     "x_vel": {
+      "hex": "00.00",
+      "px_per_frame": 0.0
+     },
+     "y_vel_up_positive": {
+      "hex": "04.00",
+      "px_per_frame": 4.0
+     }
+    },
+    "down": {
+     "x_vel": {
+      "hex": "00.00",
+      "px_per_frame": 0.0
+     },
+     "y_vel_up_positive": {
+      "hex": "FC.00",
+      "px_per_frame": -4.0
+     }
+    },
+    "left": {
+     "x_vel": {
+      "hex": "04.00",
+      "px_per_frame": 4.0
+     },
+     "y_vel_up_positive": {
+      "hex": "00.00",
+      "px_per_frame": 0.0
+     }
+    },
+    "right": {
+     "x_vel": {
+      "hex": "04.00",
+      "px_per_frame": 4.0
+     },
+     "y_vel_up_positive": {
+      "hex": "00.00",
+      "px_per_frame": 0.0
+     }
+    },
+    "up+left": {
+     "x_vel": {
+      "hex": "02.D4",
+      "px_per_frame": 2.8281
+     },
+     "y_vel_up_positive": {
+      "hex": "02.D4",
+      "px_per_frame": 2.8281
+     }
+    },
+    "up+right": {
+     "x_vel": {
+      "hex": "02.D4",
+      "px_per_frame": 2.8281
+     },
+     "y_vel_up_positive": {
+      "hex": "02.D4",
+      "px_per_frame": 2.8281
+     }
+    },
+    "down+left": {
+     "x_vel": {
+      "hex": "02.D4",
+      "px_per_frame": 2.8281
+     },
+     "y_vel_up_positive": {
+      "hex": "FD.2C",
+      "px_per_frame": -2.8281
+     }
+    },
+    "down+right": {
+     "x_vel": {
+      "hex": "02.D4",
+      "px_per_frame": 2.8281
+     },
+     "y_vel_up_positive": {
+      "hex": "FD.2C",
+      "px_per_frame": -2.8281
+     }
+    }
+   },
+   "pose": "weapon_fire_dir=3 (throw), general_timer=$0F"
+  },
+  {
+   "id": 8,
+   "name": "Crash Bomber",
+   "letter": "C",
+   "source": "Crash Man (stage 7)",
+   "menu": {
+    "page": 2,
+    "cursor": 3
+   },
+   "energy_ram": "$A3",
+   "fire_handler": {
+    "label": "fire_weapon_crash",
+    "addr": "$DB7A",
+    "file": "0x3DB8A"
+   },
+   "spawn": [
+    {
+     "projectile_index": 6,
+     "type": "0x35",
+     "flags": "0x83",
+     "flags_meaning": "active, special weapon AI (entity_special_dispatch), hits enemies",
+     "x_offset_px": 16,
+     "x_vel": {
+      "hex": "04.00",
+      "px_per_frame": 4.0
+     },
+     "y_vel_up_positive": {
+      "hex": "00.00",
+      "px_per_frame": 0.0
+     },
+     "ent_weapon_type": 2
+    },
+    {
+     "projectile_index": 12,
+     "type": "0x2F",
+     "flags": "0x81",
+     "flags_meaning": "active, plain physics only, hits enemies",
+     "x_offset_px": 0,
+     "x_vel": {
+      "hex": "00.00",
+      "px_per_frame": 0.0
+     },
+     "y_vel_up_positive": {
+      "hex": "00.00",
+      "px_per_frame": 0.0
+     },
+     "ent_weapon_type": 2
+    }
+   ],
+   "special_ai": {
+    "label": "crash_bomber_ai",
+    "addr": "$E016",
+    "file": "0x3E026"
+   },
+   "megaman_palette_sprite0_colors_1_3": [
+    "0F",
+    "30",
+    "26"
+   ],
+   "chr_tiles_90_9F_page": {
+    "bank": "05",
+    "addr": "$9B00",
+    "file": "0x15B10",
+    "bytes": 256,
+    "ppu": "$0900-$09FF (sprite tiles $90-$9F)"
+   },
+   "tiles_used": [
+    "83",
+    "84",
+    "85",
+    "86",
+    "8F",
+    "90",
+    "91",
+    "92",
+    "93",
+    "94",
+    "95",
+    "96",
+    "97",
+    "98",
+    "99",
+    "9A",
+    "9B",
+    "9C",
+    "9D",
+    "9E",
+    "9F"
+   ],
+   "sprite_types": {
+    "35": {
+     "frames": {
+      "sprite_def": {
+       "table": "sprite_def_ptr_lo/hi $F900/$FA00 (player/weapon slots 0-$0F)",
+       "type": "0x35",
+       "addr": "$FC04",
+       "file": "0x3FC14",
+       "max_anim_id": 5,
+       "ticks": 6
+      },
+      "sequence": [
+       {
+        "anim_id": 0,
+        "frame_id": 42,
+        "duration": 7,
+        "frame_file": "0x289DC",
+        "sprites": [
+         {
+          "x": -8,
+          "y": -8,
+          "tile": 88864,
+          "chr": 145,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -8,
+          "tile": 88848,
+          "chr": 144,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": 0,
+          "tile": 88896,
+          "chr": 147,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": 0,
+          "tile": 88880,
+          "chr": 146,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 1,
+        "frame_id": 43,
+        "duration": 7,
+        "frame_file": "0x289E6",
+        "sprites": [
+         {
+          "x": -8,
+          "y": -8,
+          "tile": 88928,
+          "chr": 149,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -8,
+          "tile": 88912,
+          "chr": 148,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": 0,
+          "tile": 88960,
+          "chr": 151,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": 0,
+          "tile": 88944,
+          "chr": 150,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 2,
+        "frame_id": 44,
+        "duration": 7,
+        "frame_file": "0x289F0",
+        "sprites": [
+         {
+          "x": -8,
+          "y": -8,
+          "tile": 88992,
+          "chr": 153,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -8,
+          "tile": 88976,
+          "chr": 152,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": 0,
+          "tile": 89024,
+          "chr": 155,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": 0,
+          "tile": 89008,
+          "chr": 154,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 3,
+        "frame_id": 45,
+        "duration": 7,
+        "frame_file": "0x289FA",
+        "sprites": [
+         {
+          "x": -8,
+          "y": -8,
+          "tile": 89056,
+          "chr": 157,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -8,
+          "tile": 89040,
+          "chr": 156,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": 0,
+          "tile": 89088,
+          "chr": 159,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": 0,
+          "tile": 89072,
+          "chr": 158,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 4,
+        "frame_id": 44,
+        "duration": 7,
+        "frame_file": "0x289F0",
+        "sprites": [
+         {
+          "x": -8,
+          "y": -8,
+          "tile": 88992,
+          "chr": 153,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -8,
+          "tile": 88976,
+          "chr": 152,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": 0,
+          "tile": 89024,
+          "chr": 155,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": 0,
+          "tile": 89008,
+          "chr": 154,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 5,
+        "frame_id": 46,
+        "duration": 7,
+        "frame_file": "0x28A04",
+        "sprites": [
+         {
+          "x": -4,
+          "y": -4,
+          "tile": 6400,
+          "chr": 143,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       }
+      ]
+     }
+    },
+    "2F": {
+     "frames": {
+      "sprite_def": {
+       "table": "sprite_def_ptr_lo/hi $F900/$FA00 (player/weapon slots 0-$0F)",
+       "type": "0x2F",
+       "addr": "$FBD8",
+       "file": "0x3FBE8",
+       "max_anim_id": 4,
+       "ticks": 2
+      },
+      "sequence": [
+       {
+        "anim_id": 0,
+        "frame_id": 57,
+        "duration": 3,
+        "frame_file": "0x28ABC",
+        "sprites": [
+         {
+          "x": -8,
+          "y": -8,
+          "tile": 6208,
+          "chr": 131,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -8,
+          "tile": 6208,
+          "chr": 131,
+          "palette": 1,
+          "hflip": true,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": 0,
+          "tile": 6208,
+          "chr": 131,
+          "palette": 1,
+          "hflip": false,
+          "vflip": true
+         },
+         {
+          "x": 0,
+          "y": 0,
+          "tile": 6208,
+          "chr": 131,
+          "palette": 1,
+          "hflip": true,
+          "vflip": true
+         }
+        ]
+       },
+       {
+        "anim_id": 1,
+        "frame_id": 58,
+        "duration": 3,
+        "frame_file": "0x28AC6",
+        "sprites": [
+         {
+          "x": -8,
+          "y": -8,
+          "tile": 6224,
+          "chr": 132,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -8,
+          "tile": 6224,
+          "chr": 132,
+          "palette": 1,
+          "hflip": true,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": 0,
+          "tile": 6224,
+          "chr": 132,
+          "palette": 1,
+          "hflip": false,
+          "vflip": true
+         },
+         {
+          "x": 0,
+          "y": 0,
+          "tile": 6224,
+          "chr": 132,
+          "palette": 1,
+          "hflip": true,
+          "vflip": true
+         }
+        ]
+       },
+       {
+        "anim_id": 2,
+        "frame_id": 59,
+        "duration": 3,
+        "frame_file": "0x28AD0",
+        "sprites": [
+         {
+          "x": -8,
+          "y": -8,
+          "tile": 6240,
+          "chr": 133,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -8,
+          "tile": 6240,
+          "chr": 133,
+          "palette": 1,
+          "hflip": true,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": 0,
+          "tile": 6240,
+          "chr": 133,
+          "palette": 1,
+          "hflip": false,
+          "vflip": true
+         },
+         {
+          "x": 0,
+          "y": 0,
+          "tile": 6240,
+          "chr": 133,
+          "palette": 1,
+          "hflip": true,
+          "vflip": true
+         }
+        ]
+       },
+       {
+        "anim_id": 3,
+        "frame_id": 60,
+        "duration": 3,
+        "frame_file": "0x28ADA",
+        "sprites": [
+         {
+          "x": -4,
+          "y": -4,
+          "tile": 6256,
+          "chr": 134,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 4,
+        "frame_id": 0,
+        "duration": 3,
+        "end": true,
+        "sprites": []
+       }
+      ]
+     }
+    }
+   },
+   "damage": {
+    "enemy_table": {
+     "label": "weapon_dmg_crash_tbl",
+     "addr": "$EC6C",
+     "file": "0x3EC7C",
+     "entries": 120,
+     "index": "enemy ent_type ($00-$77/$7B), 1 byte each"
+    },
+    "boss_table": {
+     "label": "weapon_crash_bomber_damage_table",
+     "addr": "$A996",
+     "bank": "0B",
+     "file": "0x2E9A6",
+     "entries": 14,
+     "index": "boss_id 0-13",
+     "0xFF": "heals boss to 28"
+    },
+    "enemy_hit_handler": {
+     "label": "weapon_hit_crash",
+     "addr": "$E8AE",
+     "file": "0x3E8BE"
+    },
+    "boss_hit_handler": {
+     "label": "boss_hit_crash",
+     "addr": "$A854",
+     "bank": "0B",
+     "file": "0x2E864"
+    },
+    "difficulty": "Normal: damage << 1 (apply_difficulty_modifier $E97F / weapon_difficulty_scale bank0B $A929); Difficult: table value"
+   },
+   "max_on_screen": "1 bomb (slot 2) + 4 explosions at a time (slots 3-6)",
+   "slots": {
+    "bomb": 2,
+    "explosions": [
+     6,
+     5,
+     4,
+     3
+    ]
+   },
+   "cost": 4,
+   "sound": {
+    "fire": "0x24",
+    "stick": "0x2E",
+    "each_burst": "0x2B"
+   },
+   "scatter_tables": {
+    "y": "$E11F",
+    "x_lo": "$E12F",
+    "x_hi": "$E13F",
+    "file_first": "0x3E12F",
+    "entries": 16,
+    "offsets_xy": [
+     [
+      -8,
+      -8
+     ],
+     [
+      8,
+      -16
+     ],
+     [
+      0,
+      8
+     ],
+     [
+      16,
+      0
+     ],
+     [
+      -8,
+      -8
+     ],
+     [
+      16,
+      -8
+     ],
+     [
+      -16,
+      8
+     ],
+     [
+      8,
+      0
+     ],
+     [
+      0,
+      -16
+     ],
+     [
+      0,
+      0
+     ],
+     [
+      -8,
+      16
+     ],
+     [
+      16,
+      16
+     ],
+     [
+      -16,
+      -16
+     ],
+     [
+      16,
+      -8
+     ],
+     [
+      -16,
+      8
+     ],
+     [
+      8,
+      8
+     ]
+    ]
+   },
+   "fuse_frames_on_wall": 126,
+   "burst_phase_frames": 57,
+   "bursts": 8,
+   "burst_every_frames": 8
+  },
+  {
+   "id": 9,
+   "name": "Item-1",
+   "letter": "1",
+   "source": "Heat Man (beaten_bosses_hi bit0)",
+   "menu": {
+    "page": 2,
+    "cursor": 4
+   },
+   "energy_ram": "$A4",
+   "fire_handler": {
+    "label": "fire_weapon_item1",
+    "addr": "$DC58",
+    "file": "0x3DC68"
+   },
+   "spawn": [
+    {
+     "projectile_index": 9,
+     "type": "0x38",
+     "flags": "0x82",
+     "flags_meaning": "active, special weapon AI (entity_special_dispatch), does not hit enemies",
+     "x_offset_px": 32,
+     "x_vel": {
+      "hex": "00.00",
+      "px_per_frame": 0.0
+     },
+     "y_vel_up_positive": {
+      "hex": "00.41",
+      "px_per_frame": 0.2539
+     },
+     "ent_weapon_type": 0
+    }
+   ],
+   "special_ai": {
+    "label": "item1_platform_ai",
+    "addr": "$E190",
+    "file": "0x3E1A0"
+   },
+   "megaman_palette_sprite0_colors_1_3": [
+    "0F",
+    "30",
+    "16"
+   ],
+   "chr_tiles_90_9F_page": {
+    "bank": "00",
+    "addr": "$9B00",
+    "file": "0x01B10",
+    "bytes": 256,
+    "ppu": "$0900-$09FF (sprite tiles $90-$9F)"
+   },
+   "tiles_used": [
+    "83",
+    "84",
+    "85",
+    "86",
+    "8F",
+    "95",
+    "96",
+    "97"
+   ],
+   "sprite_types": {
+    "38": {
+     "frames": {
+      "sprite_def": {
+       "table": "sprite_def_ptr_lo/hi $F900/$FA00 (player/weapon slots 0-$0F)",
+       "type": "0x38",
+       "addr": "$FC1B",
+       "file": "0x3FC2B",
+       "max_anim_id": 12,
+       "ticks": 2
+      },
+      "sequence": [
+       {
+        "anim_id": 0,
+        "frame_id": 90,
+        "duration": 3,
+        "frame_file": "0x28BFA",
+        "sprites": [
+         {
+          "x": -12,
+          "y": -4,
+          "tile": 7008,
+          "chr": 149,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -4,
+          "y": -4,
+          "tile": 7024,
+          "chr": 150,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 4,
+          "y": -4,
+          "tile": 7008,
+          "chr": 149,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         },
+         {
+          "x": -6,
+          "y": 4,
+          "tile": 7040,
+          "chr": 151,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 1,
+        "frame_id": 91,
+        "duration": 3,
+        "frame_file": "0x28C04",
+        "sprites": [
+         {
+          "x": -12,
+          "y": -4,
+          "tile": 7008,
+          "chr": 149,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -4,
+          "y": -4,
+          "tile": 7024,
+          "chr": 150,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 4,
+          "y": -4,
+          "tile": 7008,
+          "chr": 149,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         },
+         {
+          "x": -2,
+          "y": 4,
+          "tile": 7040,
+          "chr": 151,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 2,
+        "frame_id": 90,
+        "duration": 3,
+        "frame_file": "0x28BFA",
+        "sprites": [
+         {
+          "x": -12,
+          "y": -4,
+          "tile": 7008,
+          "chr": 149,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -4,
+          "y": -4,
+          "tile": 7024,
+          "chr": 150,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 4,
+          "y": -4,
+          "tile": 7008,
+          "chr": 149,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         },
+         {
+          "x": -6,
+          "y": 4,
+          "tile": 7040,
+          "chr": 151,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 3,
+        "frame_id": 90,
+        "duration": 3,
+        "frame_file": "0x28BFA",
+        "sprites": [
+         {
+          "x": -12,
+          "y": -4,
+          "tile": 7008,
+          "chr": 149,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -4,
+          "y": -4,
+          "tile": 7024,
+          "chr": 150,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 4,
+          "y": -4,
+          "tile": 7008,
+          "chr": 149,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         },
+         {
+          "x": -6,
+          "y": 4,
+          "tile": 7040,
+          "chr": 151,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 4,
+        "frame_id": 46,
+        "duration": 3,
+        "frame_file": "0x28A04",
+        "sprites": [
+         {
+          "x": -4,
+          "y": -4,
+          "tile": 6400,
+          "chr": 143,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 5,
+        "frame_id": 91,
+        "duration": 3,
+        "frame_file": "0x28C04",
+        "sprites": [
+         {
+          "x": -12,
+          "y": -4,
+          "tile": 7008,
+          "chr": 149,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -4,
+          "y": -4,
+          "tile": 7024,
+          "chr": 150,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 4,
+          "y": -4,
+          "tile": 7008,
+          "chr": 149,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         },
+         {
+          "x": -2,
+          "y": 4,
+          "tile": 7040,
+          "chr": 151,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 6,
+        "frame_id": 46,
+        "duration": 3,
+        "frame_file": "0x28A04",
+        "sprites": [
+         {
+          "x": -4,
+          "y": -4,
+          "tile": 6400,
+          "chr": 143,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 7,
+        "frame_id": 90,
+        "duration": 3,
+        "frame_file": "0x28BFA",
+        "sprites": [
+         {
+          "x": -12,
+          "y": -4,
+          "tile": 7008,
+          "chr": 149,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -4,
+          "y": -4,
+          "tile": 7024,
+          "chr": 150,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 4,
+          "y": -4,
+          "tile": 7008,
+          "chr": 149,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         },
+         {
+          "x": -6,
+          "y": 4,
+          "tile": 7040,
+          "chr": 151,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 8,
+        "frame_id": 57,
+        "duration": 3,
+        "frame_file": "0x28ABC",
+        "sprites": [
+         {
+          "x": -8,
+          "y": -8,
+          "tile": 6208,
+          "chr": 131,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -8,
+          "tile": 6208,
+          "chr": 131,
+          "palette": 1,
+          "hflip": true,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": 0,
+          "tile": 6208,
+          "chr": 131,
+          "palette": 1,
+          "hflip": false,
+          "vflip": true
+         },
+         {
+          "x": 0,
+          "y": 0,
+          "tile": 6208,
+          "chr": 131,
+          "palette": 1,
+          "hflip": true,
+          "vflip": true
+         }
+        ]
+       },
+       {
+        "anim_id": 9,
+        "frame_id": 58,
+        "duration": 3,
+        "frame_file": "0x28AC6",
+        "sprites": [
+         {
+          "x": -8,
+          "y": -8,
+          "tile": 6224,
+          "chr": 132,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -8,
+          "tile": 6224,
+          "chr": 132,
+          "palette": 1,
+          "hflip": true,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": 0,
+          "tile": 6224,
+          "chr": 132,
+          "palette": 1,
+          "hflip": false,
+          "vflip": true
+         },
+         {
+          "x": 0,
+          "y": 0,
+          "tile": 6224,
+          "chr": 132,
+          "palette": 1,
+          "hflip": true,
+          "vflip": true
+         }
+        ]
+       },
+       {
+        "anim_id": 10,
+        "frame_id": 59,
+        "duration": 3,
+        "frame_file": "0x28AD0",
+        "sprites": [
+         {
+          "x": -8,
+          "y": -8,
+          "tile": 6240,
+          "chr": 133,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -8,
+          "tile": 6240,
+          "chr": 133,
+          "palette": 1,
+          "hflip": true,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": 0,
+          "tile": 6240,
+          "chr": 133,
+          "palette": 1,
+          "hflip": false,
+          "vflip": true
+         },
+         {
+          "x": 0,
+          "y": 0,
+          "tile": 6240,
+          "chr": 133,
+          "palette": 1,
+          "hflip": true,
+          "vflip": true
+         }
+        ]
+       },
+       {
+        "anim_id": 11,
+        "frame_id": 60,
+        "duration": 3,
+        "frame_file": "0x28ADA",
+        "sprites": [
+         {
+          "x": -4,
+          "y": -4,
+          "tile": 6256,
+          "chr": 134,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 12,
+        "frame_id": 0,
+        "duration": 3,
+        "end": true,
+        "sprites": []
+       }
+      ]
+     }
+    }
+   },
+   "damage": {
+    "difficulty": "Normal: damage << 1 (apply_difficulty_modifier $E97F / weapon_difficulty_scale bank0B $A929); Difficult: table value"
+   },
+   "max_on_screen": 3,
+   "slots": [
+    4,
+    3,
+    2
+   ],
+   "cost": 2,
+   "platform": {
+    "half_width": 20,
+    "top": "y-4",
+    "rise_frames": 187,
+    "hold_frames": 62
+   }
+  },
+  {
+   "id": 10,
+   "name": "Item-2",
+   "letter": "2",
+   "source": "Air Man (beaten_bosses_hi bit1)",
+   "menu": {
+    "page": 2,
+    "cursor": 5
+   },
+   "energy_ram": "$A5",
+   "fire_handler": {
+    "label": "fire_weapon_item2",
+    "addr": "$DC7D",
+    "file": "0x3DC8D"
+   },
+   "spawn": [
+    {
+     "projectile_index": 10,
+     "type": "0x39",
+     "flags": "0x82",
+     "flags_meaning": "active, special weapon AI (entity_special_dispatch), does not hit enemies",
+     "x_offset_px": 32,
+     "x_vel": {
+      "hex": "00.00",
+      "px_per_frame": 0.0
+     },
+     "y_vel_up_positive": {
+      "hex": "00.00",
+      "px_per_frame": 0.0
+     },
+     "ent_weapon_type": 0
+    }
+   ],
+   "special_ai": {
+    "label": "item2_jet_ai",
+    "addr": "$E210",
+    "file": "0x3E220"
+   },
+   "megaman_palette_sprite0_colors_1_3": [
+    "0F",
+    "30",
+    "16"
+   ],
+   "chr_tiles_90_9F_page": {
+    "bank": "00",
+    "addr": "$9B00",
+    "file": "0x01B10",
+    "bytes": 256,
+    "ppu": "$0900-$09FF (sprite tiles $90-$9F)"
+   },
+   "tiles_used": [
+    "83",
+    "84",
+    "85",
+    "86",
+    "90",
+    "91",
+    "92",
+    "93",
+    "94"
+   ],
+   "sprite_types": {
+    "39": {
+     "frames": {
+      "sprite_def": {
+       "table": "sprite_def_ptr_lo/hi $F900/$FA00 (player/weapon slots 0-$0F)",
+       "type": "0x39",
+       "addr": "$FC2A",
+       "file": "0x3FC3A",
+       "max_anim_id": 9,
+       "ticks": 2
+      },
+      "sequence": [
+       {
+        "anim_id": 0,
+        "frame_id": 92,
+        "duration": 3,
+        "frame_file": "0x28C0E",
+        "sprites": [
+         {
+          "x": -8,
+          "y": -4,
+          "tile": 6944,
+          "chr": 145,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -4,
+          "tile": 6960,
+          "chr": 146,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -16,
+          "y": -4,
+          "tile": 6928,
+          "chr": 144,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 8,
+          "y": -4,
+          "tile": 6976,
+          "chr": 147,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 1,
+        "frame_id": 92,
+        "duration": 3,
+        "frame_file": "0x28C0E",
+        "sprites": [
+         {
+          "x": -8,
+          "y": -4,
+          "tile": 6944,
+          "chr": 145,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -4,
+          "tile": 6960,
+          "chr": 146,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -16,
+          "y": -4,
+          "tile": 6928,
+          "chr": 144,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 8,
+          "y": -4,
+          "tile": 6976,
+          "chr": 147,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 2,
+        "frame_id": 93,
+        "duration": 3,
+        "frame_file": "0x28C18",
+        "sprites": [
+         {
+          "x": -8,
+          "y": -4,
+          "tile": 6944,
+          "chr": 145,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -4,
+          "tile": 6960,
+          "chr": 146,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -16,
+          "y": -4,
+          "tile": 6928,
+          "chr": 144,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 8,
+          "y": -4,
+          "tile": 6992,
+          "chr": 148,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 3,
+        "frame_id": 93,
+        "duration": 3,
+        "frame_file": "0x28C18",
+        "sprites": [
+         {
+          "x": -8,
+          "y": -4,
+          "tile": 6944,
+          "chr": 145,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -4,
+          "tile": 6960,
+          "chr": 146,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -16,
+          "y": -4,
+          "tile": 6928,
+          "chr": 144,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 8,
+          "y": -4,
+          "tile": 6992,
+          "chr": 148,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 4,
+        "frame_id": 92,
+        "duration": 3,
+        "frame_file": "0x28C0E",
+        "sprites": [
+         {
+          "x": -8,
+          "y": -4,
+          "tile": 6944,
+          "chr": 145,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -4,
+          "tile": 6960,
+          "chr": 146,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -16,
+          "y": -4,
+          "tile": 6928,
+          "chr": 144,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 8,
+          "y": -4,
+          "tile": 6976,
+          "chr": 147,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 5,
+        "frame_id": 57,
+        "duration": 3,
+        "frame_file": "0x28ABC",
+        "sprites": [
+         {
+          "x": -8,
+          "y": -8,
+          "tile": 6208,
+          "chr": 131,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -8,
+          "tile": 6208,
+          "chr": 131,
+          "palette": 1,
+          "hflip": true,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": 0,
+          "tile": 6208,
+          "chr": 131,
+          "palette": 1,
+          "hflip": false,
+          "vflip": true
+         },
+         {
+          "x": 0,
+          "y": 0,
+          "tile": 6208,
+          "chr": 131,
+          "palette": 1,
+          "hflip": true,
+          "vflip": true
+         }
+        ]
+       },
+       {
+        "anim_id": 6,
+        "frame_id": 58,
+        "duration": 3,
+        "frame_file": "0x28AC6",
+        "sprites": [
+         {
+          "x": -8,
+          "y": -8,
+          "tile": 6224,
+          "chr": 132,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -8,
+          "tile": 6224,
+          "chr": 132,
+          "palette": 1,
+          "hflip": true,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": 0,
+          "tile": 6224,
+          "chr": 132,
+          "palette": 1,
+          "hflip": false,
+          "vflip": true
+         },
+         {
+          "x": 0,
+          "y": 0,
+          "tile": 6224,
+          "chr": 132,
+          "palette": 1,
+          "hflip": true,
+          "vflip": true
+         }
+        ]
+       },
+       {
+        "anim_id": 7,
+        "frame_id": 59,
+        "duration": 3,
+        "frame_file": "0x28AD0",
+        "sprites": [
+         {
+          "x": -8,
+          "y": -8,
+          "tile": 6240,
+          "chr": 133,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -8,
+          "tile": 6240,
+          "chr": 133,
+          "palette": 1,
+          "hflip": true,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": 0,
+          "tile": 6240,
+          "chr": 133,
+          "palette": 1,
+          "hflip": false,
+          "vflip": true
+         },
+         {
+          "x": 0,
+          "y": 0,
+          "tile": 6240,
+          "chr": 133,
+          "palette": 1,
+          "hflip": true,
+          "vflip": true
+         }
+        ]
+       },
+       {
+        "anim_id": 8,
+        "frame_id": 60,
+        "duration": 3,
+        "frame_file": "0x28ADA",
+        "sprites": [
+         {
+          "x": -4,
+          "y": -4,
+          "tile": 6256,
+          "chr": 134,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 9,
+        "frame_id": 0,
+        "duration": 3,
+        "end": true,
+        "sprites": []
+       }
+      ]
+     }
+    }
+   },
+   "damage": {
+    "difficulty": "Normal: damage << 1 (apply_difficulty_modifier $E97F / weapon_difficulty_scale bank0B $A929); Difficult: table value"
+   },
+   "max_on_screen": 1,
+   "slots": [
+    2
+   ],
+   "cost": "1 unit per 19 ($13) frames after a 62 ($3E)-frame start delay",
+   "platform": {
+    "half_width": 24,
+    "top": "y-4",
+    "x_accel": "00.08 per frame",
+    "max_x_vel": {
+     "hex": "02.00",
+     "px_per_frame": 2.0
+    }
+   }
+  },
+  {
+   "id": 11,
+   "name": "Item-3",
+   "letter": "3",
+   "source": "Flash Man (beaten_bosses_hi bit2)",
+   "menu": {
+    "page": 2,
+    "cursor": 6
+   },
+   "energy_ram": "$A6",
+   "fire_handler": {
+    "label": "fire_weapon_item3",
+    "addr": "$DC9D",
+    "file": "0x3DCAD"
+   },
+   "spawn": [
+    {
+     "projectile_index": 11,
+     "type": "0x3A",
+     "flags": "0x86",
+     "flags_meaning": "active, gravity, special weapon AI (entity_special_dispatch), does not hit enemies",
+     "x_offset_px": 0,
+     "x_vel": {
+      "hex": "01.27",
+      "px_per_frame": 1.1523
+     },
+     "y_vel_up_positive": {
+      "hex": "03.76",
+      "px_per_frame": 3.4609
+     },
+     "ent_weapon_type": 0
+    }
+   ],
+   "special_ai": {
+    "label": "item3_climber_ai",
+    "addr": "$E2DD",
+    "file": "0x3E2ED"
+   },
+   "megaman_palette_sprite0_colors_1_3": [
+    "0F",
+    "30",
+    "16"
+   ],
+   "chr_tiles_90_9F_page": {
+    "bank": "00",
+    "addr": "$9B00",
+    "file": "0x01B10",
+    "bytes": 256,
+    "ppu": "$0900-$09FF (sprite tiles $90-$9F)"
+   },
+   "tiles_used": [
+    "83",
+    "84",
+    "85",
+    "86",
+    "8F",
+    "98",
+    "99",
+    "9A",
+    "9B",
+    "9C",
+    "9D"
+   ],
+   "sprite_types": {
+    "3A": {
+     "frames": {
+      "sprite_def": {
+       "table": "sprite_def_ptr_lo/hi $F900/$FA00 (player/weapon slots 0-$0F)",
+       "type": "0x3A",
+       "addr": "$FC36",
+       "file": "0x3FC46",
+       "max_anim_id": 14,
+       "ticks": 2
+      },
+      "sequence": [
+       {
+        "anim_id": 0,
+        "frame_id": 94,
+        "duration": 3,
+        "frame_file": "0x28C22",
+        "sprites": [
+         {
+          "x": -12,
+          "y": -8,
+          "tile": 7056,
+          "chr": 152,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -4,
+          "y": -8,
+          "tile": 7072,
+          "chr": 153,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 4,
+          "y": -8,
+          "tile": 7056,
+          "chr": 152,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         },
+         {
+          "x": -12,
+          "y": 0,
+          "tile": 7088,
+          "chr": 154,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -4,
+          "y": 0,
+          "tile": 7104,
+          "chr": 155,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 4,
+          "y": 0,
+          "tile": 7088,
+          "chr": 154,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 1,
+        "frame_id": 94,
+        "duration": 3,
+        "frame_file": "0x28C22",
+        "sprites": [
+         {
+          "x": -12,
+          "y": -8,
+          "tile": 7056,
+          "chr": 152,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -4,
+          "y": -8,
+          "tile": 7072,
+          "chr": 153,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 4,
+          "y": -8,
+          "tile": 7056,
+          "chr": 152,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         },
+         {
+          "x": -12,
+          "y": 0,
+          "tile": 7088,
+          "chr": 154,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -4,
+          "y": 0,
+          "tile": 7104,
+          "chr": 155,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 4,
+          "y": 0,
+          "tile": 7088,
+          "chr": 154,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 2,
+        "frame_id": 95,
+        "duration": 3,
+        "frame_file": "0x28C30",
+        "sprites": [
+         {
+          "x": -12,
+          "y": -8,
+          "tile": 7120,
+          "chr": 156,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -4,
+          "y": -8,
+          "tile": 7072,
+          "chr": 153,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 4,
+          "y": -8,
+          "tile": 7120,
+          "chr": 156,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         },
+         {
+          "x": -12,
+          "y": 0,
+          "tile": 7136,
+          "chr": 157,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -4,
+          "y": 0,
+          "tile": 7104,
+          "chr": 155,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 4,
+          "y": 0,
+          "tile": 7136,
+          "chr": 157,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 3,
+        "frame_id": 95,
+        "duration": 3,
+        "frame_file": "0x28C30",
+        "sprites": [
+         {
+          "x": -12,
+          "y": -8,
+          "tile": 7120,
+          "chr": 156,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -4,
+          "y": -8,
+          "tile": 7072,
+          "chr": 153,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 4,
+          "y": -8,
+          "tile": 7120,
+          "chr": 156,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         },
+         {
+          "x": -12,
+          "y": 0,
+          "tile": 7136,
+          "chr": 157,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -4,
+          "y": 0,
+          "tile": 7104,
+          "chr": 155,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 4,
+          "y": 0,
+          "tile": 7136,
+          "chr": 157,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 4,
+        "frame_id": 94,
+        "duration": 3,
+        "frame_file": "0x28C22",
+        "sprites": [
+         {
+          "x": -12,
+          "y": -8,
+          "tile": 7056,
+          "chr": 152,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -4,
+          "y": -8,
+          "tile": 7072,
+          "chr": 153,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 4,
+          "y": -8,
+          "tile": 7056,
+          "chr": 152,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         },
+         {
+          "x": -12,
+          "y": 0,
+          "tile": 7088,
+          "chr": 154,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -4,
+          "y": 0,
+          "tile": 7104,
+          "chr": 155,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 4,
+          "y": 0,
+          "tile": 7088,
+          "chr": 154,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 5,
+        "frame_id": 94,
+        "duration": 3,
+        "frame_file": "0x28C22",
+        "sprites": [
+         {
+          "x": -12,
+          "y": -8,
+          "tile": 7056,
+          "chr": 152,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -4,
+          "y": -8,
+          "tile": 7072,
+          "chr": 153,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 4,
+          "y": -8,
+          "tile": 7056,
+          "chr": 152,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         },
+         {
+          "x": -12,
+          "y": 0,
+          "tile": 7088,
+          "chr": 154,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -4,
+          "y": 0,
+          "tile": 7104,
+          "chr": 155,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 4,
+          "y": 0,
+          "tile": 7088,
+          "chr": 154,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 6,
+        "frame_id": 46,
+        "duration": 3,
+        "frame_file": "0x28A04",
+        "sprites": [
+         {
+          "x": -4,
+          "y": -4,
+          "tile": 6400,
+          "chr": 143,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 7,
+        "frame_id": 95,
+        "duration": 3,
+        "frame_file": "0x28C30",
+        "sprites": [
+         {
+          "x": -12,
+          "y": -8,
+          "tile": 7120,
+          "chr": 156,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -4,
+          "y": -8,
+          "tile": 7072,
+          "chr": 153,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 4,
+          "y": -8,
+          "tile": 7120,
+          "chr": 156,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         },
+         {
+          "x": -12,
+          "y": 0,
+          "tile": 7136,
+          "chr": 157,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -4,
+          "y": 0,
+          "tile": 7104,
+          "chr": 155,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 4,
+          "y": 0,
+          "tile": 7136,
+          "chr": 157,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 8,
+        "frame_id": 46,
+        "duration": 3,
+        "frame_file": "0x28A04",
+        "sprites": [
+         {
+          "x": -4,
+          "y": -4,
+          "tile": 6400,
+          "chr": 143,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 9,
+        "frame_id": 94,
+        "duration": 3,
+        "frame_file": "0x28C22",
+        "sprites": [
+         {
+          "x": -12,
+          "y": -8,
+          "tile": 7056,
+          "chr": 152,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -4,
+          "y": -8,
+          "tile": 7072,
+          "chr": 153,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 4,
+          "y": -8,
+          "tile": 7056,
+          "chr": 152,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         },
+         {
+          "x": -12,
+          "y": 0,
+          "tile": 7088,
+          "chr": 154,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -4,
+          "y": 0,
+          "tile": 7104,
+          "chr": 155,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 4,
+          "y": 0,
+          "tile": 7088,
+          "chr": 154,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 10,
+        "frame_id": 57,
+        "duration": 3,
+        "frame_file": "0x28ABC",
+        "sprites": [
+         {
+          "x": -8,
+          "y": -8,
+          "tile": 6208,
+          "chr": 131,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -8,
+          "tile": 6208,
+          "chr": 131,
+          "palette": 1,
+          "hflip": true,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": 0,
+          "tile": 6208,
+          "chr": 131,
+          "palette": 1,
+          "hflip": false,
+          "vflip": true
+         },
+         {
+          "x": 0,
+          "y": 0,
+          "tile": 6208,
+          "chr": 131,
+          "palette": 1,
+          "hflip": true,
+          "vflip": true
+         }
+        ]
+       },
+       {
+        "anim_id": 11,
+        "frame_id": 58,
+        "duration": 3,
+        "frame_file": "0x28AC6",
+        "sprites": [
+         {
+          "x": -8,
+          "y": -8,
+          "tile": 6224,
+          "chr": 132,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -8,
+          "tile": 6224,
+          "chr": 132,
+          "palette": 1,
+          "hflip": true,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": 0,
+          "tile": 6224,
+          "chr": 132,
+          "palette": 1,
+          "hflip": false,
+          "vflip": true
+         },
+         {
+          "x": 0,
+          "y": 0,
+          "tile": 6224,
+          "chr": 132,
+          "palette": 1,
+          "hflip": true,
+          "vflip": true
+         }
+        ]
+       },
+       {
+        "anim_id": 12,
+        "frame_id": 59,
+        "duration": 3,
+        "frame_file": "0x28AD0",
+        "sprites": [
+         {
+          "x": -8,
+          "y": -8,
+          "tile": 6240,
+          "chr": 133,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -8,
+          "tile": 6240,
+          "chr": 133,
+          "palette": 1,
+          "hflip": true,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": 0,
+          "tile": 6240,
+          "chr": 133,
+          "palette": 1,
+          "hflip": false,
+          "vflip": true
+         },
+         {
+          "x": 0,
+          "y": 0,
+          "tile": 6240,
+          "chr": 133,
+          "palette": 1,
+          "hflip": true,
+          "vflip": true
+         }
+        ]
+       },
+       {
+        "anim_id": 13,
+        "frame_id": 60,
+        "duration": 3,
+        "frame_file": "0x28ADA",
+        "sprites": [
+         {
+          "x": -4,
+          "y": -4,
+          "tile": 6256,
+          "chr": 134,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 14,
+        "frame_id": 0,
+        "duration": 3,
+        "end": true,
+        "sprites": []
+       }
+      ]
+     }
+    }
+   },
+   "damage": {
+    "difficulty": "Normal: damage << 1 (apply_difficulty_modifier $E97F / weapon_difficulty_scale bank0B $A929); Difficult: table value"
+   },
+   "max_on_screen": 1,
+   "slots": [
+    2
+   ],
+   "cost": "1 unit per 31 ($1F) frames from deployment",
+   "platform": {
+    "half_width": 20,
+    "top": "y-8",
+    "climb_vel": {
+     "hex": "00.62",
+     "px_per_frame": 0.3828
+    },
+    "descend_vel": {
+     "hex": "FF.9E",
+     "px_per_frame": -0.3828
+    },
+    "hop_vel": {
+     "hex": "03.76",
+     "px_per_frame": 3.4609
+    },
+    "top_wait_frames": 62
+   }
+  }
+ ]
+}

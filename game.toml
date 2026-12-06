@@ -470,3 +470,303 @@ id = "mm6.coop.rider-touch"
 addr = 0x8FAD
 length = 8
 crc32 = 0x023644EF
+
+[[mod_function_hook]]
+id = "mm6.select.ready"
+addr = 0xF100
+length = 8
+crc32 = 0xC8E65A98
+
+[[mod_function_hook]]
+id = "mm6.select.input"
+addr = 0xF13A
+length = 8
+crc32 = 0x9D549CBB
+
+[[mod_function_hook]]
+id = "mm6.select.choose"
+addr = 0xF18A
+length = 8
+crc32 = 0xB031D64A
+
+[[mod_function_hook]]
+id = "mm6.intro.sprite"
+addr = 0x8147
+length = 8
+crc32 = 0xD7D333A1
+
+[[mod_function_hook]]
+id = "mm6.intro.palette"
+addr = 0x8185
+length = 8
+crc32 = 0x8D91E9A8
+
+[[mod_function_hook]]
+id = "mm6.enemy.ai"
+addr = 0xE482
+length = 8
+crc32 = 0x36C53FAD
+
+[[mod_function_hook]]
+id = "mm6.enemy.chr"
+addr = 0x826F
+length = 8
+crc32 = 0x0E669DA8
+
+[[mod_function_hook]]
+id = "mm6.enemy.frame"
+addr = 0xE41C
+length = 8
+crc32 = 0xC3AB279B
+
+[[mod_function_hook]]
+id = "mm6.boss.record"
+addr = 0xF4E7
+length = 8
+crc32 = 0xBDC35E29
+
+[[mod_function_hook]]
+id = "mm6.boss.beaten"
+addr = 0xF523
+length = 8
+crc32 = 0x152DD622
+
+[[mod_function_hook]]
+id = "mm6.boss.beaten2"
+addr = 0xF52F
+length = 8
+crc32 = 0xBCE23FC6
+
+[[mod_function_hook]]
+id = "mm6.boss.weapon-get"
+addr = 0xF6FB
+length = 8
+crc32 = 0x7256BB0C
+
+[[mod_function_hook]]
+id = "mm6.boss.victory-walk"
+addr = 0xF9C6
+length = 8
+crc32 = 0x334E0508
+
+[[mod_function_hook]]
+id = "mm6.wpn.fire"
+addr = 0x856A
+length = 8
+crc32 = 0x68A9FA14
+
+[[mod_function_hook]]
+id = "mm6.wpn.shot"
+addr = 0xE482
+length = 8
+crc32 = 0x36C53FAD
+
+[[mod_function_hook]]
+id = "mm6.wpn.palette"
+addr = 0xC9EF
+length = 8
+crc32 = 0xE4D757E5
+
+[[mod_function_hook]]
+id = "mm6.wpn.frame"
+addr = 0xE41C
+length = 8
+crc32 = 0xC3AB279B
+
+[[mod_function_hook]]
+id = "mm6.wpn.stage-entry"
+addr = 0xBA3F
+length = 8
+crc32 = 0x3B5089BD
+
+[[mod_function_hook]]
+id = "mm6.wpn.menu-open"
+addr = 0x9366
+length = 8
+crc32 = 0x19844E7A
+
+[[mod_function_hook]]
+id = "mm6.wpn.menu-loop"
+addr = 0x9465
+length = 8
+crc32 = 0x5DE7E867
+
+[[mod_function_hook]]
+id = "mm6.wpn.menu-close"
+addr = 0x958E
+length = 8
+crc32 = 0x56BA580B
+
+[[mod_function_hook]]
+id = "mm6.wpn.menu-closed"
+addr = 0x95F8
+length = 8
+crc32 = 0x33C3E276
+
+[[mod_function_hook]]
+id = "mm6.wpn.scene"
+addr = 0x9AC4
+length = 8
+crc32 = 0x2C68694E
+
+[[mod_function_hook]]
+id = "mm6.wpn.scene-end"
+addr = 0x9AE5
+length = 8
+crc32 = 0xC13AC1BE
+
+[[mod_function_hook]]
+id = "mm6.wpn.menu-form-loop"
+addr = 0x9391
+length = 8
+crc32 = 0xE32A9244
+
+[[mod_function_hook]]
+id = "mm6.wpn.menu-tank-loop"
+addr = 0x950F
+length = 8
+crc32 = 0x5DE7E867
+
+[[mod_function_hook]]
+id = "mm6.wpn.menu-block"
+addr = 0x924D
+length = 8
+crc32 = 0x765A3C40
+
+[[mod_function_hook]]
+id = "mm6.wpn.tough-hit"
+addr = 0xEAB3
+length = 8
+crc32 = 0x20300247
+
+[[mod_function_hook]]
+id = "mm6.save.password-shown"
+addr = 0xF2B4
+length = 8
+crc32 = 0xE6C2F308
+
+[[mod_function_hook]]
+id = "mm6.save.title"
+addr = 0xCEB3
+length = 8
+crc32 = 0x6022B137
+
+[[mod_function_hook]]
+id = "mm6.save.password-entry"
+addr = 0xF2C2
+length = 8
+crc32 = 0x8CF3DBD0
+
+[[mod_function_hook]]
+id = "mm6.save.new-game"
+addr = 0xCD24
+length = 8
+crc32 = 0xBFE0E96B
+
+[[mod_function_hook]]
+id = "mm6.save.select"
+addr = 0xCD41
+length = 8
+crc32 = 0xF733A6B5
+
+[[mod_function_hook]]
+id = "mm6.music.request"
+addr = 0xC8B2
+length = 8
+crc32 = 0x606F1CB8
+
+[[mod_function_hook]]
+id = "mm6.wpn.get-demo"
+addr = 0xBE42
+length = 8
+crc32 = 0x4E86990D
+
+[[mod_function_hook]]
+id = "mm6.enemy.reset"
+addr = 0xCE4A
+length = 8
+crc32 = 0x9D36CCCE
+
+[[mod_function_hook]]
+id = "mm6.enemy.oneway"
+addr = 0x8F96
+length = 8
+crc32 = 0x88667126
+
+[[mod_function_hook]]
+id = "mm6.wpn.draw"
+addr = 0xE1DD
+length = 8
+crc32 = 0xB8CC757B
+
+[[mod_function_hook]]
+id = "mm6.shadow.stars"
+addr = 0xE1E1
+length = 8
+crc32 = 0x4A136D57
+
+[[mod_function_hook]]
+id = "mm6.wpn.sprites"
+addr = 0xE1E1
+length = 8
+crc32 = 0x4A136D57
+
+[[mod_function_hook]]
+id = "mm6.mm4.quicksand-land"
+addr = 0x887E
+length = 8
+crc32 = 0x7879438C
+
+[[mod_function_hook]]
+id = "mm6.mm4.quicksand-wall"
+addr = 0x8A96
+length = 8
+crc32 = 0xAA2F7EDD
+
+[[mod_function_hook]]
+id = "mm6.mm4.quicksand-crush"
+addr = 0x8E62
+length = 8
+crc32 = 0x1891EAA3
+
+[[mod_function_hook]]
+id = "mm6.x4.split"
+addr = 0xE27A
+length = 8
+crc32 = 0x2C864330
+
+[[mod_function_hook]]
+id = "mm6.x4.split-full"
+addr = 0xE283
+length = 8
+crc32 = 0x5B8B7308
+
+[[mod_function_hook]]
+id = "mm6.x4.layer-probe"
+addr = 0xDA11
+length = 7
+crc32 = 0x2F1E06CE
+
+[[mod_function_hook]]
+id = "mm6.x4.layer-sound"
+addr = 0xC0A9
+length = 8
+crc32 = 0xEC9A4D36
+
+[[mod_function_hook]]
+id = "mm6.x4.layer-irq"
+addr = 0xC104
+length = 8
+crc32 = 0x5890E04A
+
+[[mod_function_hook]]
+id = "mm6.x4.layer-v"
+addr = 0xC1EF
+length = 8
+crc32 = 0x435E49C0
+
+[[mod_function_hook]]
+id = "mm6.enemy.hurt"
+addr = 0x8F80
+length = 8
+crc32 = 0xAAD2CC4A

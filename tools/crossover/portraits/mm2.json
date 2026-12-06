@@ -1,0 +1,181 @@
+{
+ "game": "mm2",
+ "rom": "Mega Man 2 (USA).nes",
+ "chr_source": "CHR-RAM (UxROM). BG portrait tiles: PRG bank $08 (file 0x20B10-0x213FF, CPU $8B00-$93FF; disassembly bank08_menu_chr.asm), 16 consecutive tiles per boss in nametable order with occasional blank (null) tiles. Overlay sprite tiles: PRG bank $05 (file 0x15010-0x152FF). All copied verbatim.",
+ "note": "3x3 grid, Dr. Wily emblem in the center (cell 4, center_icon=true, not a boss). Each portrait = 4x4 BG tiles (32x32) inside a frame, attr = BG palette per 16x16 block (2x2, row-major), palettes = the 4 BG palettes. Most portraits add sprite overlays ('sprites': x,y px relative to the portrait's top-left, may be negative / exceed 32 -- Quick Man's crest pokes 8px above the box; pal indexes 'sprite_palettes') for eyes/extra colors. Defeated bosses get their portrait blanked by the game (bank0D stage_select_init). Selection cursor sprite (tile $47) excluded.",
+ "capture": "fceux 2.6.6, frame 800 (Start at 200 and 300, then Start on the empty password grid); palettes static",
+ "tile_offsets": "file offsets incl. 16-byte iNES header; each tile 16 bytes NES 2bpp; null = blank tile (all color 0)",
+ "bosses": [
+  {
+   "name": "Bubble Man",
+   "cell": 0,
+   "w": 4,
+   "h": 4,
+   "layer": "bg",
+   "tiles": [133904, 133920, 133936, null, 133968, 133984, 134000, 134016, 134032, 134048, 134064, 134080, 134096, 134112, 134128, 134144],
+   "attr": [1, 1, 1, 1],
+   "palettes": [[15, 32, 17, 44], [15, 32, 41, 25], [15, 25, 55, 23], [15, 40, 21, 5]],
+   "sprites": [
+    {"tile": 86192, "x": 1, "y": 10, "pal": 1, "hflip": false, "vflip": false, "palette": [15, 15, 40, 5], "behind": false },
+    {"tile": 86208, "x": 13, "y": 9, "pal": 0, "hflip": false, "vflip": false, "palette": [15, 48, 54, 38], "behind": false },
+    {"tile": 86224, "x": 21, "y": 9, "pal": 0, "hflip": false, "vflip": false, "palette": [15, 48, 54, 38], "behind": false }
+   ],
+   "sprite_palettes": [[15, 48, 54, 38], [15, 15, 40, 5], [15, 48, 56, 38], [15, 15, 54, 38]],
+   "screen_tile": [6, 4]
+  },
+  {
+   "name": "Air Man",
+   "cell": 1,
+   "w": 4,
+   "h": 4,
+   "layer": "bg",
+   "tiles": [134160, 134176, 134192, 134208, 134224, 134240, 134256, 134272, 134288, 134304, 134320, 134336, 134352, 134368, 134384, 134400],
+   "attr": [0, 0, 0, 0],
+   "palettes": [[15, 32, 17, 44], [15, 32, 41, 25], [15, 25, 55, 23], [15, 40, 21, 5]],
+   "sprites": [
+    {"tile": 86656, "x": 8, "y": 7, "pal": 2, "hflip": false, "vflip": false, "palette": [15, 48, 56, 38], "behind": false },
+    {"tile": 86624, "x": 6, "y": 15, "pal": 1, "hflip": false, "vflip": false, "palette": [15, 15, 40, 5], "behind": false },
+    {"tile": 86640, "x": 14, "y": 15, "pal": 1, "hflip": false, "vflip": false, "palette": [15, 15, 40, 5], "behind": false },
+    {"tile": 86592, "x": 0, "y": 23, "pal": 1, "hflip": false, "vflip": false, "palette": [15, 15, 40, 5], "behind": false },
+    {"tile": 86608, "x": 19, "y": 23, "pal": 1, "hflip": false, "vflip": false, "palette": [15, 15, 40, 5], "behind": false }
+   ],
+   "sprite_palettes": [[15, 48, 54, 38], [15, 15, 40, 5], [15, 48, 56, 38], [15, 15, 54, 38]],
+   "screen_tile": [14, 4]
+  },
+  {
+   "name": "Quick Man",
+   "cell": 2,
+   "w": 4,
+   "h": 4,
+   "layer": "bg",
+   "tiles": [134416, 134432, 134448, 134464, 134480, 134496, 134512, 134528, 134544, 134560, 134576, 134592, 134608, null, 134640, 134656],
+   "attr": [3, 3, 3, 3],
+   "palettes": [[15, 32, 17, 44], [15, 32, 41, 25], [15, 25, 55, 23], [15, 40, 21, 5]],
+   "sprites": [
+    {"tile": 86768, "x": 24, "y": -8, "pal": 1, "hflip": false, "vflip": false, "palette": [15, 15, 40, 5], "behind": false },
+    {"tile": 86672, "x": 16, "y": 7, "pal": 0, "hflip": false, "vflip": false, "palette": [15, 48, 54, 38], "behind": false },
+    {"tile": 86688, "x": 0, "y": 15, "pal": 0, "hflip": false, "vflip": false, "palette": [15, 48, 54, 38], "behind": false },
+    {"tile": 86704, "x": 8, "y": 15, "pal": 0, "hflip": false, "vflip": false, "palette": [15, 48, 54, 38], "behind": false },
+    {"tile": 86720, "x": 16, "y": 15, "pal": 0, "hflip": false, "vflip": false, "palette": [15, 48, 54, 38], "behind": false },
+    {"tile": 86736, "x": 8, "y": 23, "pal": 0, "hflip": false, "vflip": false, "palette": [15, 48, 54, 38], "behind": false },
+    {"tile": 86752, "x": 16, "y": 23, "pal": 0, "hflip": false, "vflip": false, "palette": [15, 48, 54, 38], "behind": false }
+   ],
+   "sprite_palettes": [[15, 48, 54, 38], [15, 15, 40, 5], [15, 48, 56, 38], [15, 15, 54, 38]],
+   "screen_tile": [22, 4]
+  },
+  {
+   "name": "Heat Man",
+   "cell": 3,
+   "w": 4,
+   "h": 4,
+   "layer": "bg",
+   "tiles": [134672, 134688, 134704, 134720, 134736, 134752, 134768, 134784, 134800, 134816, null, null, 134864, 134880, 134896, 134912],
+   "attr": [3, 3, 3, 3],
+   "palettes": [[15, 32, 17, 44], [15, 32, 41, 25], [15, 25, 55, 23], [15, 40, 21, 5]],
+   "sprites": [
+    {"tile": 86128, "x": 11, "y": 13, "pal": 0, "hflip": false, "vflip": false, "palette": [15, 48, 54, 38], "behind": false },
+    {"tile": 86144, "x": 19, "y": 13, "pal": 0, "hflip": false, "vflip": false, "palette": [15, 48, 54, 38], "behind": false },
+    {"tile": 86160, "x": 11, "y": 21, "pal": 0, "hflip": false, "vflip": false, "palette": [15, 48, 54, 38], "behind": false },
+    {"tile": 86176, "x": 19, "y": 21, "pal": 0, "hflip": false, "vflip": false, "palette": [15, 48, 54, 38], "behind": false }
+   ],
+   "sprite_palettes": [[15, 48, 54, 38], [15, 15, 40, 5], [15, 48, 56, 38], [15, 15, 54, 38]],
+   "screen_tile": [6, 12]
+  },
+  {
+   "name": "Dr. Wily",
+   "cell": 4,
+   "center_icon": true,
+   "w": 4,
+   "h": 4,
+   "layer": "bg",
+   "tiles": [134928, 134944, 134960, 134976, 134992, 135008, 135024, 135040, 135056, 135072, 135088, 135104, 135120, 135136, 135152, 135168],
+   "attr": [0, 0, 0, 0],
+   "palettes": [[15, 32, 17, 44], [15, 32, 41, 25], [15, 25, 55, 23], [15, 40, 21, 5]],
+   "screen_tile": [14, 12]
+  },
+  {
+   "name": "Wood Man",
+   "cell": 5,
+   "w": 4,
+   "h": 4,
+   "layer": "bg",
+   "tiles": [null, null, 135216, 135232, 135248, 135264, 135280, 135296, 135312, 135328, 135344, 135360, 135376, 135392, 135408, 135424],
+   "attr": [2, 2, 2, 2],
+   "palettes": [[15, 32, 17, 44], [15, 32, 41, 25], [15, 25, 55, 23], [15, 40, 21, 5]],
+   "sprites": [
+    {"tile": 86240, "x": 0, "y": 0, "pal": 0, "hflip": false, "vflip": false, "palette": [15, 48, 54, 38], "behind": false },
+    {"tile": 86256, "x": 8, "y": 0, "pal": 0, "hflip": false, "vflip": false, "palette": [15, 48, 54, 38], "behind": false },
+    {"tile": 86272, "x": 16, "y": 0, "pal": 0, "hflip": false, "vflip": false, "palette": [15, 48, 54, 38], "behind": false },
+    {"tile": 86288, "x": 0, "y": 8, "pal": 0, "hflip": false, "vflip": false, "palette": [15, 48, 54, 38], "behind": false },
+    {"tile": 86304, "x": 8, "y": 8, "pal": 0, "hflip": false, "vflip": false, "palette": [15, 48, 54, 38], "behind": false },
+    {"tile": 86320, "x": 16, "y": 8, "pal": 0, "hflip": false, "vflip": false, "palette": [15, 48, 54, 38], "behind": false },
+    {"tile": 86336, "x": 7, "y": 16, "pal": 0, "hflip": false, "vflip": false, "palette": [15, 48, 54, 38], "behind": false },
+    {"tile": 86352, "x": 15, "y": 16, "pal": 0, "hflip": false, "vflip": false, "palette": [15, 48, 54, 38], "behind": false },
+    {"tile": 86368, "x": 7, "y": 24, "pal": 0, "hflip": false, "vflip": false, "palette": [15, 48, 54, 38], "behind": false },
+    {"tile": 86384, "x": 15, "y": 24, "pal": 0, "hflip": false, "vflip": false, "palette": [15, 48, 54, 38], "behind": false }
+   ],
+   "sprite_palettes": [[15, 48, 54, 38], [15, 15, 40, 5], [15, 48, 56, 38], [15, 15, 54, 38]],
+   "screen_tile": [22, 12]
+  },
+  {
+   "name": "Metal Man",
+   "cell": 6,
+   "w": 4,
+   "h": 4,
+   "layer": "bg",
+   "tiles": [135440, 135456, 135472, 135488, 135504, 135520, 135536, 135552, 135568, 135584, 135600, 135616, 135632, 135648, 135664, 135680],
+   "attr": [3, 0, 3, 3],
+   "palettes": [[15, 32, 17, 44], [15, 32, 41, 25], [15, 25, 55, 23], [15, 40, 21, 5]],
+   "sprites": [
+    {"tile": 86528, "x": 8, "y": 0, "pal": 0, "hflip": false, "vflip": false, "palette": [15, 48, 54, 38], "behind": false },
+    {"tile": 86544, "x": 8, "y": 8, "pal": 0, "hflip": false, "vflip": false, "palette": [15, 48, 54, 38], "behind": false },
+    {"tile": 86560, "x": 11, "y": 16, "pal": 0, "hflip": false, "vflip": false, "palette": [15, 48, 54, 38], "behind": false },
+    {"tile": 86576, "x": 19, "y": 16, "pal": 0, "hflip": false, "vflip": false, "palette": [15, 48, 54, 38], "behind": false }
+   ],
+   "sprite_palettes": [[15, 48, 54, 38], [15, 15, 40, 5], [15, 48, 56, 38], [15, 15, 54, 38]],
+   "screen_tile": [6, 20]
+  },
+  {
+   "name": "Flash Man",
+   "cell": 7,
+   "w": 4,
+   "h": 4,
+   "layer": "bg",
+   "tiles": [135696, 135712, 135728, 135744, 135760, 135776, 135792, 135808, 135824, 135840, 135856, 135872, 135888, 135904, 135920, 135936],
+   "attr": [0, 0, 0, 0],
+   "palettes": [[15, 32, 17, 44], [15, 32, 41, 25], [15, 25, 55, 23], [15, 40, 21, 5]],
+   "sprites": [
+    {"tile": 86400, "x": 1, "y": 8, "pal": 1, "hflip": false, "vflip": false, "palette": [15, 15, 40, 5], "behind": false },
+    {"tile": 86416, "x": 9, "y": 8, "pal": 0, "hflip": false, "vflip": false, "palette": [15, 48, 54, 38], "behind": false },
+    {"tile": 86432, "x": 17, "y": 8, "pal": 2, "hflip": false, "vflip": false, "palette": [15, 48, 56, 38], "behind": false },
+    {"tile": 86448, "x": 1, "y": 16, "pal": 1, "hflip": false, "vflip": false, "palette": [15, 15, 40, 5], "behind": false },
+    {"tile": 86464, "x": 9, "y": 16, "pal": 0, "hflip": false, "vflip": false, "palette": [15, 48, 54, 38], "behind": false },
+    {"tile": 86480, "x": 17, "y": 16, "pal": 0, "hflip": false, "vflip": false, "palette": [15, 48, 54, 38], "behind": false },
+    {"tile": 86496, "x": 9, "y": 24, "pal": 0, "hflip": false, "vflip": false, "palette": [15, 48, 54, 38], "behind": false },
+    {"tile": 86512, "x": 17, "y": 24, "pal": 0, "hflip": false, "vflip": false, "palette": [15, 48, 54, 38], "behind": false }
+   ],
+   "sprite_palettes": [[15, 48, 54, 38], [15, 15, 40, 5], [15, 48, 56, 38], [15, 15, 54, 38]],
+   "screen_tile": [14, 20]
+  },
+  {
+   "name": "Crash Man",
+   "cell": 8,
+   "w": 4,
+   "h": 4,
+   "layer": "bg",
+   "tiles": [135952, 135968, 135984, 136000, 136016, 136032, 136048, 136064, 136080, 136096, 136112, 136128, null, null, 136176, 136192],
+   "attr": [0, 3, 0, 3],
+   "palettes": [[15, 32, 17, 44], [15, 32, 41, 25], [15, 25, 55, 23], [15, 40, 21, 5]],
+   "sprites": [
+    {"tile": 86096, "x": 16, "y": -2, "pal": 0, "hflip": false, "vflip": false, "palette": [15, 48, 54, 38], "behind": false },
+    {"tile": 86112, "x": 16, "y": 6, "pal": 0, "hflip": false, "vflip": false, "palette": [15, 48, 54, 38], "behind": false },
+    {"tile": 86032, "x": 6, "y": 14, "pal": 0, "hflip": false, "vflip": false, "palette": [15, 48, 54, 38], "behind": false },
+    {"tile": 86048, "x": 14, "y": 14, "pal": 0, "hflip": false, "vflip": false, "palette": [15, 48, 54, 38], "behind": false },
+    {"tile": 86064, "x": 6, "y": 22, "pal": 0, "hflip": false, "vflip": false, "palette": [15, 48, 54, 38], "behind": false },
+    {"tile": 86080, "x": 14, "y": 22, "pal": 0, "hflip": false, "vflip": false, "palette": [15, 48, 54, 38], "behind": false }
+   ],
+   "sprite_palettes": [[15, 48, 54, 38], [15, 15, 40, 5], [15, 48, 56, 38], [15, 15, 54, 38]],
+   "screen_tile": [22, 20]
+  }
+ ]
+}

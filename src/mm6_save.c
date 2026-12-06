@@ -1,0 +1,217 @@
+/* Progress saves (replaces MM6's passwords; mm6_save.h).
+ *
+ * MM6's whole password is 5 bytes of RAM: $0692-$0695 (Robot Masters beaten,
+ * Beat parts, the Energy Balancer: the bits 3F:F3CC decodes) and $0696 (the
+ * password variant). A save holds those, the E-tank count $06A1 (which a
+ * password cannot keep) and the crossover bosses beaten (mm6_bosses.c, which
+ * also gives the MM2 weapons): MM2 bits 0-7, MM3 bits 8-15, MM4 bits 16-23.
+ *
+ *   3F:F2B4  the password screen (after a boss, after a game over): write the save
+ *   3E:CEB3  the title menu, every frame: PASS WORD reads CONTINUE when a save exists
+ *   3F:F2C2  password entry (title's second choice): load the save instead
+ *   3E:CD24  new game set-up (after the title): GAME START clears the MM2 progress
+ *   3E:CD41  first stage select after a load: the E-tanks back ($CD3A cleared them)
+ *
+ * File: "MM6X", 1 version byte, the 9 bytes (5 password, E-tanks, the 24-bit
+ * beaten mask low byte first), a checksum byte. Written atomically.
+ * Older files still load: version 1 (one mask byte: MM2 bosses only) and
+ * version 2 (two mask bytes: MM2 + MM3). */
+#include "mm6_save.h"
+#include "mm6_bosses.h"
+#include "cyc_core.h"
+#include "cyc_mod.h"
+#include "mod_function_hooks.h"
+#include "mod_savestate.h"
+#include "recomp_persistence/atomic_file.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#ifdef _WIN32
+#include <windows.h>
+#include <direct.h>
+#define save_mkdir(p) _mkdir(p)
+#else
+#include <errno.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#define save_mkdir(p) mkdir((p), 0755)
+#endif
+
+#define R(a) cyc_mod_peek((uint16_t)(a))
+#define W(a, v) cyc_mod_poke((uint16_t)(a), (uint8_t)(v))
+
+enum { SAVE_BYTES = 9, FILE_BYTES = 4 + 1 + SAVE_BYTES + 1, VERSION = 3 };
+/* file size of version v (1-3): the mask has v bytes */
+static size_t file_bytes(int v) { return (size_t)(4 + 1 + 6 + v + 1); }
+static char s_path[1024];
+static int s_explicit, s_on;
+static uint8_t s_pending, s_etanks;      /* a save was loaded: E-tanks wait for CD41 */
+
+int mm6_save_set_path(const char *path)
+{
+    if (!path || !path[0] || strlen(path) >= sizeof s_path) return 0;
+    snprintf(s_path, sizeof s_path, "%s", path);
+    s_explicit = 1;
+    return 1;
+}
+/* <executable dir>/saves/mega-man-6-crossover.progress, as the runner's
+ * cartridge saves (cyc_save.inc). Headless runs only use --progress-file. */
+static const char *path(void)
+{
+    if (s_explicit) return s_path;
+    if (cyc_mod_headless()) return NULL;
+    if (s_path[0]) return s_path;
+    char dir[900] = ".";
+#ifdef _WIN32
+    DWORD n = GetModuleFileNameA(NULL, dir, sizeof dir);
+    if (n == 0 || n >= sizeof dir) strcpy(dir, ".");
+#else
+    const char *image = getenv("APPIMAGE");
+    if (image && image[0] == '/' && strlen(image) < sizeof dir) snprintf(dir, sizeof dir, "%s", image);
+    else {
+        ssize_t n = readlink("/proc/self/exe", dir, sizeof dir - 1);
+        if (n > 0) dir[n] = 0; else strcpy(dir, ".");
+    }
+#endif
+    char *cut = strrchr(dir, '/'), *bcut = strrchr(dir, '\\');
+    if (bcut > cut) cut = bcut;
+    if (cut) *cut = 0;
+    char saves[960];
+    snprintf(saves, sizeof saves, "%s/saves", dir);
+    save_mkdir(saves);
+    snprintf(s_path, sizeof s_path, "%s/mega-man-6-crossover.progress", saves);
+    return s_path;
+}
+static uint8_t sum(const uint8_t *b, int n)
+{
+    uint8_t s = 0x5A;
+    for (int i = 0; i < n; ++i) s = (uint8_t)((s << 1 | s >> 7) + b[i]);
+    return s;
+}
+static int read_save(uint8_t out[SAVE_BYTES])
+{
+    const char *p = path();
+    if (!p) return 0;
+    FILE *f = fopen(p, "rb");
+    if (!f) return 0;
+    uint8_t b[FILE_BYTES + 1];
+    size_t n = fread(b, 1, sizeof b, f);
+    fclose(f);
+    if (n < 5 || memcmp(b, "MM6X", 4) || b[4] < 1 || b[4] > VERSION) return 0;
+    size_t want = file_bytes(b[4]);
+    if (n != want || b[want - 1] != sum(b, (int)want - 1)) return 0;
+    memset(out, 0, SAVE_BYTES);
+    memcpy(out, b + 5, want - 6);
+    return 1;
+}
+static int have_save(void) { uint8_t b[SAVE_BYTES]; return read_save(b); }
+static void write_save(void)
+{
+    const char *p = path();
+    if (!p) return;
+    uint8_t b[FILE_BYTES];
+    memcpy(b, "MM6X", 4);
+    b[4] = VERSION;
+    for (int i = 0; i < 5; ++i) b[5 + i] = R(0x0692 + i);
+    b[10] = R(0x06A1);
+    b[11] = (uint8_t)mm6_bosses_beaten();
+    b[12] = (uint8_t)(mm6_bosses_beaten() >> 8);
+    b[13] = (uint8_t)(mm6_bosses_beaten() >> 16);
+    b[FILE_BYTES - 1] = sum(b, FILE_BYTES - 1);
+    if (!recomp_atomic_file_store(p, b, sizeof b)) fprintf(stderr, "[save] cannot write %s\n", p);
+}
+
+/* ---- hooks ---------------------------------------------------------------- */
+static int on_password_shown(uint16_t addr) { (void)addr; write_save(); return 0; }
+
+/* The title's second line P A S S _ W O R D becomes CONTINUE. The title has
+ * its own small letter set (A $04, C $05, D $06, E $07, M $08, O $09, P $0A,
+ * R $0B, S $0C, T $0D, W $0E) without N, I, U: those are drawn (in the same
+ * 7x7 colour-2 style) into three BG tiles the title screen does not show. */
+static const uint8_t k_glyph[3][8] = {
+    {0x63, 0x73, 0x7B, 0x6F, 0x67, 0x63, 0x63, 0x00},   /* N */
+    {0x7E, 0x18, 0x18, 0x18, 0x18, 0x18, 0x7E, 0x00},   /* I */
+    {0x63, 0x63, 0x63, 0x63, 0x63, 0x63, 0x3E, 0x00},   /* U */
+};
+static int on_title(uint16_t addr)
+{
+    (void)addr;
+    static const uint8_t pass[6] = {0x0A, 0x04, 0x0C, 0x0C, 0x00, 0x0E};   /* P A S S _ W */
+    size_t len = 0;
+    const uint8_t *ci = cyc_ppu_ciram(&len);
+    if (!ci || len < 0x400) return 0;
+    size_t at = 0;
+    for (size_t i = 0; i + 9 <= 0x3C0 && !at; ++i) if (!memcmp(ci + i, pass, sizeof pass)) at = i;
+    if (!at || !have_save()) return 0;
+    uint8_t used[256] = {0}, free_tile[3];
+    for (size_t i = 0; i < 0x3C0; ++i) used[ci[i]] = 1;
+    int n = 0;
+    for (int tile = 0xFF; tile > 0x10 && n < 3; --tile) if (!used[tile]) free_tile[n++] = (uint8_t)tile;
+    if (n < 3) return 0;
+    for (int g = 0; g < 3; ++g)
+        for (int y = 0; y < 8; ++y) {
+            cyc_mod_chr_poke((uint16_t)(free_tile[g] * 16 + y), 0);              /* colour 2: plane 1 only */
+            cyc_mod_chr_poke((uint16_t)(free_tile[g] * 16 + 8 + y), k_glyph[g][y]);
+        }
+    const uint8_t N = free_tile[0], I = free_tile[1], U = free_tile[2];
+    const uint8_t text[9] = {0x05, 0x09, N, 0x0D, I, N, U, 0x07, 0x00};      /* C O N T I N U E _ */
+    cyc_mod_ciram_upload(at, text, sizeof text);
+    return 0;
+}
+static int on_password_entry(uint16_t addr)
+{
+    (void)addr;
+    uint8_t b[SAVE_BYTES];
+    if (!read_save(b)) return 0;                                           /* stock password entry */
+    for (int i = 0; i < 5; ++i) W(0x0692 + i, b[i]);
+    s_etanks = b[5] > 4 ? 4 : b[5];
+    mm6_bosses_set_beaten(b[6] | b[7] << 8 | b[8] << 16);
+    s_pending = 1;
+    return 1;                                                              /* RTS: start from the save */
+}
+static int on_new_game(uint16_t addr)
+{
+    (void)addr;
+    if (!s_pending) mm6_bosses_set_beaten(0);
+    return 0;
+}
+static int on_select(uint16_t addr)
+{
+    (void)addr;
+    if (s_pending) { W(0x06A1, s_etanks); s_pending = 0; }
+    return 0;
+}
+
+/* ---- savestate: the pending E-tanks ---------------------------------------- */
+static int ss_get(uint8_t *out, int cap)
+{
+    if (cap < 2) return -1;
+    out[0] = s_pending; out[1] = s_etanks;
+    return 2;
+}
+static int ss_valid(const uint8_t *in, int len) { return !len || (in && len == 2 && in[0] <= 1); }
+static int ss_set(const uint8_t *in, int len)
+{
+    if (!ss_valid(in, len)) return 0;
+    s_pending = len ? in[0] : 0; s_etanks = len ? in[1] : 0;
+    return 1;
+}
+
+static const char *const k_hooks[] = {"mm6.save.password-shown", "mm6.save.title", "mm6.save.password-entry",
+                                      "mm6.save.new-game", "mm6.save.select"};
+void mm6_save_enable(int on)
+{
+    s_on = on;
+    s_pending = 0;
+    for (unsigned i = 0; i < sizeof k_hooks / sizeof k_hooks[0]; ++i) nes_mod_set_function_hook_enabled(k_hooks[i], on);
+}
+void mm6_save_register(void)
+{
+    nes_mod_register_function_entry_plugin("mm6.save.password-shown", 0xF2B4, on_password_shown);
+    nes_mod_register_function_entry_plugin("mm6.save.title", 0xCEB3, on_title);
+    nes_mod_register_function_entry_plugin("mm6.save.password-entry", 0xF2C2, on_password_entry);
+    nes_mod_register_function_entry_plugin("mm6.save.new-game", 0xCD24, on_new_game);
+    nes_mod_register_function_entry_plugin("mm6.save.select", 0xCD41, on_select);
+    nes_mod_register_savestate_hook("mm6.save", ss_get, ss_set);
+    nes_mod_register_savestate_validator("mm6.save", ss_valid);
+}

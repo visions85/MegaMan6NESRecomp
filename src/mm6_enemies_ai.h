@@ -1,0 +1,345 @@
+/* Shared by the MM2 enemy AI files (mm6_enemies_<stage>.c) and the framework
+ * (mm6_enemies.c). How it works:
+ *
+ * - Every frame MM6's object loop reaches each of our objects; the framework
+ *   loads its slot into an Obj, calls the kind's AI, then writes it back
+ *   (store) and deletes it when it left the screen (en_offscreen, as 3F:E485).
+ * - All state lives in MM6's object RAM (savestates, rewind and netplay need
+ *   nothing else): Obj.phase ($060D), timer ($0624), aux ($03CE), the speeds
+ *   ($05B1/$05C8 x, $05DF/$05F6 y; 8.8 signed, + = right / down), hp ($03E5).
+ *   Never keep per-object state in C statics. Everything is 8-bit in RAM:
+ *   phase/timer/aux are stored as bytes (0-255), speeds as 16-bit.
+ * - Coordinates: world pixels, x = page * 256 + pixel; MM6 page = MM2 screen.
+ *   Obj.x/y are in 1/256 px (px() converts). y is the object's origin, the
+ *   same as MM2's; MM2 sprite offsets are relative to it.
+ * - First frame: the framework set class/contact, hitbox, hp, sprite bank and
+ *   anim 0; phase/timer/aux/speeds are 0 for list-spawned objects, or what
+ *   the parent wrote (en_spawn + en_set_speed / W(O_TIMER + slot, ...)).
+ * - Collision with the player is MM6's: Obj.cls = class << 4 | contact damage.
+ *   Classes: 0 none, 1 hurts, 3 hurts + shield in front (shots from the front
+ *   bounce), 6 hurts + shield on every side (every shot bounces, whatever its
+ *   direction: MM2's ent_flags bit 3 "shield", MM3's "reflects shots"; set it
+ *   with en_shield()), 5 solid platform (player stands on it; R(O_INBOX + slot)
+ *   == $20 while he does, from the previous frame), 7 pickup. Weapon hits land
+ *   in the inbox; call en_take_hits() once per frame in every shootable AI (it
+ *   ignores the hits a class-6 shield bounced).
+ * - Death: en_take_hits sets fate 1 (MM6 explosion + its random item drop).
+ *   fate 2 = vanish, 3 = MM6's big explosion ($25) without drop, 4 = Robot
+ *   Master death (MM6's rings, then its victory / teleport / stage clear),
+ *   5 = the small explosion without drop (MM2's death explosion $06, MM3's
+ *   anim $71: the kind's own $71 when it has one, else MM6's enemy-death burst
+ *   of type $17; harmless), 6 = as 5, but it keeps touching the player for 0
+ *   damage with the object's hitbox (MM3 routine $00 with the hitbox kept:
+ *   Copipi, Komasaburo's tops).
+ * - Kinds placed in MM2's secondary ("BG") list that MM2 lets weapons hit
+ *   (Anko) keep their hp per list entry when they leave the screen and come
+ *   back (MM2's ent_child_hp); the framework does it, until the stage restarts.
+ * - Robot Masters (mm6_boss_<stage>.c): the body is kind $80+stage, one kind
+ *   for all its MM2 sprite types (anim id = BOSS_<NAME>_<TYPE> + MM2 anim id);
+ *   projectile j is kind $90+4*stage+j. MM6's boss room runs the intro (drop,
+ *   pose, bar fill: the AI starts after it, in slot 8, hp = bar) and the
+ *   victory. Call en_boss_hits() every frame instead of en_take_hits(); the
+ *   framework never deletes the body as offscreen. k_mm2_boss[stage] has its
+ *   numbers. $0640 is the hit timer. Class 6 (cls $6x) = hurts, every
+ *   shot bounces off: a shield (en_boss_hits then does no damage); class $D
+ *   = hurts, shots pass through (projectiles that cannot be shot).
+ * - Sprites: en_hold(o, anim id) shows one MM2 anim id (frames as MM2 draws
+ *   them, facing left; Obj.right mirrors); en_cycle() steps through ids on a
+ *   counter; en_loop_all() lets MM6 loop every id with MM2's durations.
+ *   Obj.hidden = 1 draws nothing this frame.
+ * - Terrain is MM2's own collision: en_tile() (0 air, 1 solid, 4 ladder,
+ *   5 ice, 8 water, 15 spikes / lava), en_solid().
+ * - Sound: SOUND(id) uses MM6's sound ids ($35 enemy hit, $3B appearing block).
+ * - Other engine calls available here (cyc_mod.h): cyc_mod_ciram_upload(off,
+ *   bytes, n) writes the nametables (offset 0 = PPU $2000), cyc_mod_chr_poke;
+ *   BG palette buffer $0360-$036F and sprite $0370-$037F, then W(0x46, 1).
+ *   en_mm2() is the MM2 PRG (256 KB, no header) for reading MM2 data.
+ *
+ * MM3 Robot Masters (mm6_boss3_<stage>.c, k_mm2_boss[8 + stage]): the body is the
+ *   MM3 kind $47+stage, holding every boss anim by MM3 id (body, projectiles, and
+ *   $59 impact / $5A dust / $5B debris where they fit the room's 96 tiles: check
+ *   en_anim_frames). Projectiles are spawned as the same type (en_spawn(o->stage,
+ *   $47+stage, ...)) and marked in RAM (e.g. phase | $80) by their first frame,
+ *   with their own cls / hitbox / hp. MM6 runs the intro as for MM2 (drop with
+ *   MM3's floor probe, MM3's intro anim held at its pose state, bar fill); the
+ *   body's AI starts after it in slot 8 at MM3's "morph" (state 0 of its state
+ *   machine), on the floor, hp = the bar. Call en_boss_hits() every frame: it
+ *   applies MM3's buster damage, the MM6 weakness (k_mm2_boss[].weak, MM3's best
+ *   damage), MM2 weapons by look-alike, ~28 frames of invulnerability, and
+ *   fate 4 at hp 0 (MM6's death rings and victory). Class $6x = MM3's "reflects
+ *   shots" (tink). MM3's y velocities are + = up: negate them.
+ *
+ * MM3 stages (Obj.stage 8-15 = MM3 stage 0-7; mm6_enemies3_<stage>.c):
+ * - Kinds are per stage and MM3 type (o->kd->type = MM3 global id, game 3).
+ *   A child (projectile, helper) is spawned as its PARENT's type with
+ *   en_spawn(o->stage, parent type, ...) and its own anim; mark it in RAM
+ *   (e.g. aux or phase) so the AI knows which role it has, and set its own
+ *   cls / hitbox / hp on its first frame. Kinds with no spawn list entry
+ *   (magnet blocks $A2, Gemini block bugs $A1) are spawned by the stage
+ *   tick mm6_tick3_<stage>(), which runs once per frame in that stage
+ *   (only while the stage is in play: a scroll object or the player loaded).
+ *   Stage-wide state of a tick goes in en_stage_ram(): EN_STAGE_RAM bytes,
+ *   zero when the stage is entered, kept in savestates (not C statics).
+ * - Sprites: the kind holds every MM3 animation it (and its children) use,
+ *   by MM3 anim id: en_anim(o, id, t, loop) shows animation id at t frames
+ *   since its start with MM3's frame durations; en_anim_hold(o, id, i)
+ *   holds its frame i; en_anim_frames / en_anim_len give its frame count
+ *   and total length. Frames face LEFT as stored; Obj.right mirrors.
+ * - hp is MM3's (the kind's kd->hp; $7F = cannot be hurt). en_take_hits does
+ *   MM3's buster damage (kd->buster per shot power unit; 0 = the shot does
+ *   nothing). For phases where MM3 deflects shots, use class 3 (shield in
+ *   front) or 6 (every shot bounces) in Obj.cls, or skip en_take_hits.
+ * - MM3 numbers: y speeds in MM3 gravity movers are + = up; ours + = down.
+ *   MM3 entity gravity: en_gravity3() (0x55/256 per frame, cap 7 px/f).
+ *   Random numbers: MM6's RNG is not to be disturbed; derive from RAM state
+ *   (e.g. the frame counter R(0xF3) or the object's own counters).
+ * - Terrain: en_tile() works for MM3 stages too (MM3's collision mapped to
+ *   the same codes; 3 = ladder top, counts as solid in en_solid);
+ *   en_tile_here(o, dx, dy) = the tile at the object's position + (dx, dy).
+ *   Gemini's breakable blocks are handled by the framework (a buster shot
+ *   breaks one and spawns a $A1 bug at the cell's centre, phase 0, at most 3).
+ * - en_mm3() is the MM3 ROM without header (256 KB PRG, then 128 KB CHR).
+ *
+ * MM4 stages (Obj.stage 16-23 = MM4 stage 0-7: bright toad drill pharaoh ring
+ * dust dive skull; mm6_enemies4_<stage>.c, mm6_boss4_<stage>.c). As MM3, with:
+ * - Kinds are per stage and MM4 type (o->kd->type = MM4 type, game 4); the
+ *   anims of every descendant are merged into the placed root kind (en_anim by
+ *   MM4 anim id = MM4 sub-type; a child listing several roots in "parents"
+ *   joins each, and effects / forms the research left out come from
+ *   tools/crossover/enemies/mm4_extra_anims.json). Children are spawned as the parent's type
+ *   (en_spawn(o->stage, o->kd->type, ...)) and told apart by RAM (phase | $80).
+ *   Owners of shared types: tools/crossover/enemies/MM6_OBJECT_NOTES.md.
+ *   Kinds without an AI are not spawned (MM6_MM4_IDLE=1: shown standing, QA).
+ * - MM4 anim phase = (ticks + 1) frames: phase i of anim id runs frames
+ *   [i*d, (i+1)*d) with d = en_anim_len / en_anim_frames; MM4's "step moment"
+ *   (var3 == ticks) is frame (i+1)*d - 1. See the Met in mm6_enemies4_drill.c.
+ * - Movement: en_fall4(o, foot, head, xs, n) (entity_player_collide, gravity
+ *   $40/256 cap 7, probe v$NN), en_walk4(o, hx, ys, n) (entity_horiz_dispatch,
+ *   probe h$NN), en_move_free; MM4 yvel + = up: negate it. Their probes use
+ *   MM4's solid bit (walls, spikes, shutters, Dust / Drill cells; not ladder
+ *   tops, water or quicksand); a switched cell reads as MM6's map has it.
+ * - Damage: en_take_hits: MM4 hp (kd->hp, $7F immune; the framework sets it on
+ *   the first frame, the Robot Master's body keeps the bar), buster x shot power
+ *   (charged 3), MM4 weapons by mm6_weapons_mm4_damage (W's table), no
+ *   invulnerability. Shape bit6 clear (not shootable) = class $D or no
+ *   en_take_hits; MM4's "shots bounce" = class 6.
+ * - Robot Masters: the body is MM4's routine type (k_mm2_boss[16 + s].body),
+ *   one kind with every anim of the fight (projectiles too; ids from
+ *   mm4_bosses.json sprite_types). The reference is mm6_boss4_toad.c; the
+ *   body runs in slot 8, en_boss_hits every frame (MM4 weapon row dmg4, 48
+ *   frames of invulnerability, fate 4 = MM6's death / victory / stage end).
+ *   Only slot 8 (the body the intro made) starts with phase / timer / aux /
+ *   speeds cleared; a child keeps what the body wrote after en_spawn.
+ * - Random numbers: MM4's own RNG, the 32-bit LFSR $E4-$E7 (fixed $C4D9: once
+ *   a frame the feedback bit1($E4) ^ bit1($E5) is rotated in at $E4 bit 7, the
+ *   four bytes shifting right as one; seed $88). Its bytes live in NES RAM that
+ *   MM6 leaves unused in play (EN_RNG4_E4.._E7) and step once a frame in an MM4
+ *   stage (the object loop start, 3F:E41C). en_rng4(i) reads MM4's $E4 + i;
+ *   en_rng4_mix(a, b, st) is MM4's "LDA $E4+a / ADC $E4+b (carry 0) [/ STA
+ *   $E4+st]" (st < 0: no store). Use them where MM4 reads $E4-$E7, with MM4's
+ *   operands, store and mask (that keeps each site's probabilities). MM2 / MM3
+ *   AIs keep their own mixes (MM6's RNG $DF-$E2 is never touched).
+ * - Sprite tiles are read from the MM4 PRG at room load and re-uploaded per
+ *   frame when a room's kinds need more than 96 tiles (show_tiles): nothing
+ *   to do in the AIs.
+ * - Terrain (the stage step left these gimmicks to the AIs):
+ *   en_tile() is MM6's collision; en4_coll(stage, x, y) the raw MM4 collision
+ *   nibble at a world px ($6 water, $8/$A Toad currents, $9 Dust blocks,
+ *   $C Toad downdraft / Pharaoh quicksand, $5 boss shutter), -1 outside;
+ *   en4_metatile(stage, MM4 screen, x16, y16, tiles, &pal) reads any MM4
+ *   screen's metatile (also screens not in the layout, e.g. Escaroo's $1C);
+ *   en_put_cell(x, y, tiles, pal) draws a 16x16 cell at a world px into the
+ *   nametable that shows it now (tiles + attribute quadrant; graphics only:
+ *   the collision stays the stage's); en_push_player(stage, dx) pushes the
+ *   player by dx (8.8) with wall checks; en4_placers_on(stage) wakes the
+ *   inert placers: $80 sub $37 (Toad) become solid, the other placed $80s
+ *   (Dive's arena parts) appear with their sub-type's anim. Switchable cells:
+ *   mm6_crossover_switch_at / _switch / _switch_group (mm6_crossover.h; MM4
+ *   group 2 = Dust's blocks, 4 = Drill's flood cells; one way: a switched
+ *   cell stays switched until the stage is entered again).
+ */
+#ifndef MM6_ENEMIES_AI_H
+#define MM6_ENEMIES_AI_H
+#include "mm6_enemies_data.h"
+#include "cyc_mod.h"
+#include <stdint.h>
+
+/* ---- MM6 RAM ------------------------------------------------------------ */
+enum {
+    O_TYPE = 0x03A0, O_FLAGS = 0x03B7, O_AUX = 0x03CE, O_HP = 0x03E5, O_INDEX = 0x03FC,
+    O_CONT_HI = 0x0413, O_CONT_LO = 0x042A, O_BANK = 0x0441, O_SPRBANK = 0x0458,
+    O_XPAGE = 0x046F, O_X = 0x0486, O_XSUB = 0x049D, O_YPAGE = 0x04B4, O_Y = 0x04CB, O_YSUB = 0x04E2,
+    O_ANIM_LEN = 0x04F9, O_ANIM_PAIR = 0x0510, O_ANIM_HI = 0x0527, O_ANIM_LO = 0x053E, O_ANIM_TIMER = 0x0555,
+    O_INBOX = 0x056C, O_CLASS = 0x0583, O_HITBOX = 0x059A,
+    O_VXSUB = 0x05B1, O_VX = 0x05C8, O_VYSUB = 0x05DF, O_VY = 0x05F6, O_PHASE = 0x060D, O_TIMER = 0x0624,
+};
+#define R(a) cyc_mod_peek((uint16_t)(a))
+#define W(a, v) cyc_mod_poke((uint16_t)(a), (uint8_t)(v))
+#define SOUND(id) W(0xDC, id)
+#define CAM_X ((int)R(0x57) << 8 | R(0x56))
+#define FIRST_SLOT 0x08
+#define LAST_SLOT 0x15
+#define SCROLL_SLOT 0x16
+/* MM6 player: feet are this far below its Y (hitbox $00 is 8x12 half-size) */
+#define PLAYER_FEET 12
+
+typedef struct {
+    int slot, stage, local;
+    const Mm2Kind *kd;
+    int32_t x, y;                     /* world, 1/256 px */
+    int vx, vy;                       /* 1/256 px per frame, + = right / down */
+    int phase, timer, aux, hp;
+    int right, hidden;                /* facing right; not drawn this frame */
+    uint8_t cls, hitbox;
+    int fs;                           /* frameset to show (-1 = keep) */
+    int fate;                         /* 0 live, 1 explode with drop, 2 delete, 3 big explosion no drop,
+                                         4 boss death, 5 small explosion no drop, 6 = 5 with a 0-damage touch */
+    int flash;                        /* hit this frame: blink */
+} Obj;
+
+static inline int px(int32_t v) { return (int)(v >> 8); }
+typedef void (*AiFn)(Obj *);
+
+int32_t en_get_x(int slot);
+int32_t en_get_y(int slot);
+void en_player_pos(int *x, int *y);           /* player's world position in px */
+/* 0 while MM6 has not placed the player yet (a checkpoint restart spawns the page's
+ * objects first): MM4 objects do not start until it is 1 (the framework waits) */
+int en_player_placed(void);
+void en_face_player(Obj *o);
+/* shield on every side (class 6), keeping the contact damage */
+static inline void en_shield(Obj *o) { o->cls = (uint8_t)(0x60 | (o->cls & 0x0F)); }
+void en_hold(Obj *o, int anim);
+void en_loop_all(Obj *o);
+void en_cycle(Obj *o, int first, int last, int counter);
+int en_tile(int stage, int x, int y);         /* MM2 collision at world px */
+int en_solid(int tile);
+/* move by the speeds; walls stop x, floors/ceilings stop y (MM2's
+ * check_horiz_tile_collision with half-sizes hx, hy); 1 = landed */
+int en_move_terrain(Obj *o, int hx, int hy);
+void en_move_free(Obj *o);
+void en_gravity(Obj *o);                      /* MM2: +0.254 px/f down, cap 7 */
+void en_gravity3(Obj *o);                     /* MM3: +0.332 px/f down, cap 7 */
+void en_gravity4(Obj *o);                     /* MM4: +0.25 px/f down ($99 = $40), cap 7 */
+/* MM4 entity_player_collide (the gravity move, probe v$NN = y offset foot / head, x points):
+ * 1 landed (vy = +1.00, MM4's FF.00), 2 ceiling, 0 in the air (gravity applied) */
+int en_fall4(Obj *o, int foot, int head, const int8_t *xs, int n);
+/* MM4 entity_horiz_dispatch: x by vx, wall probe h$NN at x +- hx, rows ys; 1 = wall */
+int en_walk4(Obj *o, int hx, const int8_t *ys, int n);
+/* MM4 terrain hooks (see the MM4 section above) */
+int en4_coll(int stage, int x, int y);
+int en4_metatile(int stage, int screen, int x16, int y16, uint8_t tiles[4], uint8_t *pal);
+void en_put_cell(int x, int y, const uint8_t tiles[4], int pal);
+void en_push_player(int stage, int dx);
+void en4_placers_on(int stage);
+int en_offscreen(const Obj *o);
+int en_take_hits(Obj *o);                     /* 0 none, 1 hurt, 2 killed */
+int en_boss_hits(Obj *o);                     /* Robot Master body: 0 none, 1 hurt, 2 killed (fate 4) */
+int en_hitbox(int w, int h);                  /* the MM6 hitbox id nearest a w x h px box */
+int en_count(int stage, uint8_t mm2);         /* live objects of an MM2 kind */
+int en_spawn(int stage, uint8_t mm2, int x, int y, int right);   /* slot or -1 */
+void en_set_speed(int slot, int vx, int vy);
+const uint8_t *en_mm2(void);
+const uint8_t *en_mm3(void);
+const uint8_t *en_mm4(void);                  /* MM4 PRG, 512 KB, no header (MM4 has no CHR-ROM) */
+#define EN_STAGE_RAM 16
+uint8_t *en_stage_ram(void);
+/* MM4's LFSR $E4-$E7 (see the MM4 section above). NES RAM no stock MM6 instruction
+ * uses in play: $0670 and $0683 are never referenced; $067E / $067F are the attract
+ * demo's input timer / index, used only while the demo flag $067D is set (3E:C73F,
+ * set up again by 3E:CF0C when a demo starts). */
+enum { EN_RNG4_E4 = 0x0670, EN_RNG4_E5 = 0x0683, EN_RNG4_E6 = 0x067E, EN_RNG4_E7 = 0x067F };
+uint8_t en_rng4(int i);                       /* MM4's $E4 + i, i 0-3 */
+uint8_t en_rng4_mix(int a, int b, int st);    /* ($E4+a + $E4+b) & $FF, stored to $E4+st if st >= 0 */
+int en_tile_here(const Obj *o, int dx, int dy);
+/* One-way platform (MM2 platforms, MM3 flags bit0): Obj.cls = CLS_ONEWAY is
+ * class 5 that the player only stands on: while he is not rising and his
+ * centre is above the object's, landing from above (pushed up at most 8 px a
+ * frame, MM3's snap); he passes it from below and from the sides (hook
+ * 38:8F96, mm6.enemy.oneway). Shots pass through it, as class 5. en_oneway()
+ * sets the class and returns 1 while he stands on it (the inbox $20 of the
+ * previous frame, his centre above the object's). Any object (Rush too) may
+ * use the class byte. */
+#define CLS_ONEWAY 0x5F
+int en_oneway(Obj *o);
+/* Obj.cls = CLS_DEFLECT: every shot bounces off it and the player passes through it
+ * (no damage, no push: Skull Man's barrier, MM4 shape $94). Class 2, which MM6's shots
+ * (and mm6_weapons.c's) deflect, with the solid handler that class 2 would get skipped
+ * (hook 38:8F96, mm6.enemy.oneway). en_take_hits / en_boss_hits ignore what it bounced. */
+#define CLS_DEFLECT 0x2F
+/* Proto Man has left (MM3 proto_man_flag): his wall / floor opening on this
+ * stage's page becomes air and is blanked (Magnet page 5, Hard 19, Shadow 5). */
+void en_open_proto_walls(int stage);
+void en_anim(Obj *o, int id, int t, int loop);
+void en_anim_hold(Obj *o, int id, int i);
+int en_anim_frames(const Obj *o, int id);
+int en_anim_len(const Obj *o, int id);
+
+/* Per-file lookups: the AI of an MM2 kind, or NULL. */
+AiFn mm6_ai_heat(uint8_t mm2);
+AiFn mm6_ai_air(uint8_t mm2);
+AiFn mm6_ai_wood(uint8_t mm2);
+AiFn mm6_ai_bubble(uint8_t mm2);
+AiFn mm6_ai_quick(uint8_t mm2);
+AiFn mm6_ai_metal(uint8_t mm2);
+AiFn mm6_ai3_needle(uint8_t mm3);
+AiFn mm6_ai3_magnet(uint8_t mm3);
+AiFn mm6_ai3_gemini(uint8_t mm3);
+AiFn mm6_ai3_hard(uint8_t mm3);
+AiFn mm6_ai3_top(uint8_t mm3);
+AiFn mm6_ai3_snake(uint8_t mm3);
+AiFn mm6_ai3_spark(uint8_t mm3);
+AiFn mm6_ai3_shadow(uint8_t mm3);
+void mm6_tick3_needle(void);
+void mm6_tick3_magnet(void);
+void mm6_tick3_gemini(void);
+void mm6_tick3_hard(void);
+void mm6_tick3_top(void);
+void mm6_tick3_snake(void);
+void mm6_tick3_spark(void);
+void mm6_tick3_shadow(void);
+/* MM4 (mm6_enemies4_<stage>.c, mm6_boss4_<stage>.c): lookups by MM4 type (bosses: the
+ * routine type, e.g. $8D Toad Man); the stage tick runs once per frame in play */
+AiFn mm6_ai4_bright(uint8_t mm4);
+AiFn mm6_ai4_toad(uint8_t mm4);
+AiFn mm6_ai4_drill(uint8_t mm4);
+AiFn mm6_ai4_pharaoh(uint8_t mm4);
+AiFn mm6_ai4_ring(uint8_t mm4);
+AiFn mm6_ai4_dust(uint8_t mm4);
+AiFn mm6_ai4_dive(uint8_t mm4);
+AiFn mm6_ai4_skull(uint8_t mm4);
+void mm6_tick4_bright(void);
+void mm6_tick4_toad(void);
+void mm6_tick4_drill(void);
+void mm6_tick4_pharaoh(void);
+void mm6_tick4_ring(void);
+void mm6_tick4_dust(void);
+void mm6_tick4_dive(void);
+void mm6_tick4_skull(void);
+AiFn mm6_boss4_bright(uint8_t mm4);
+AiFn mm6_boss4_toad(uint8_t mm4);
+AiFn mm6_boss4_drill(uint8_t mm4);
+AiFn mm6_boss4_pharaoh(uint8_t mm4);
+AiFn mm6_boss4_ring(uint8_t mm4);
+AiFn mm6_boss4_dust(uint8_t mm4);
+AiFn mm6_boss4_dive(uint8_t mm4);
+AiFn mm6_boss4_skull(uint8_t mm4);
+AiFn mm6_boss_heat(uint8_t kind);
+AiFn mm6_boss_air(uint8_t kind);
+AiFn mm6_boss_wood(uint8_t kind);
+AiFn mm6_boss_bubble(uint8_t kind);
+AiFn mm6_boss_quick(uint8_t kind);
+AiFn mm6_boss_flash(uint8_t kind);
+AiFn mm6_boss_metal(uint8_t kind);
+AiFn mm6_boss_crash(uint8_t kind);
+/* MM3 Robot Masters (mm6_boss3_<stage>.c): lookup by MM3 type ($47+stage = the body;
+ * its projectiles are spawned as the same type, marked in RAM). */
+AiFn mm6_boss3_needle(uint8_t mm3);
+AiFn mm6_boss3_magnet(uint8_t mm3);
+AiFn mm6_boss3_gemini(uint8_t mm3);
+AiFn mm6_boss3_hard(uint8_t mm3);
+AiFn mm6_boss3_top(uint8_t mm3);
+AiFn mm6_boss3_snake(uint8_t mm3);
+AiFn mm6_boss3_spark(uint8_t mm3);
+AiFn mm6_boss3_shadow(uint8_t mm3);
+#endif

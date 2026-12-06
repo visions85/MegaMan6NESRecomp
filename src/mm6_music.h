@@ -1,0 +1,12 @@
+/* MM2 / MM3 / MM4 music for their stages (mm6_music.c): that game's own sound driver, run
+ * isolated each frame, rendered on an audio-only 2A03 voice. */
+#ifndef MM6_MUSIC_H
+#define MM6_MUSIC_H
+#include <stddef.h>
+#include <stdint.h>
+void mm6_music_register(void);
+void mm6_music_enable(int mm2, int mm3);
+void mm6_music_frame(void);                            /* host frame_end */
+void mm6_music_mix(int16_t *samples, size_t count);    /* host audio_mix */
+void mm6_music_mm3(uint8_t track);                     /* an MM3 track requested by an MM3 stage object */
+#endif

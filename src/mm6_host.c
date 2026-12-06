@@ -6,6 +6,8 @@
 #include "mm6_charge.h"
 #include "mm6_net.h"
 #include "mm6_menu.h"
+#include "mm6_crossover.h"
+#include "mm6_select.h"
 #include "cyc_core.h"
 #include "cyc_host_extras.h"
 #include "cyc_tcp.h"
@@ -20,6 +22,9 @@
 #include "cyc_widescreen.h"
 #include "mod_function_hooks.h"
 #include "mod_savestate.h"
+#include "mm6_save.h"
+#include "mm6_music.h"
+static void audio_mix(void *ctx,int16_t *s,size_t n){(void)ctx;mm6_music_mix(s,n);}
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -154,8 +159,10 @@ static void input(void *ctx,uint8_t buttons[2]) {
 }
 static void power(void *ctx) {
     (void)ctx;memset(s_players,0,sizeof s_players);mm6_coop_power();mm6_proto_power();mm6_wide_power();free(s_cart);s_cart=NULL;
+    mm6_crossover_power();
+    mm6_select_power();
     s_size=cyc_mod_copy_cart_payload(NULL,0);
-    if(s_size==0x80000) {
+    if(s_size>=0x80000) {
         s_cart=malloc(s_size);
         if(s_cart && cyc_mod_copy_cart_payload(s_cart,s_size)!=s_size){free(s_cart);s_cart=NULL;}
     }
@@ -163,7 +170,7 @@ static void power(void *ctx) {
 }
 static void state_loaded(void *ctx){(void)ctx;cyc_set_extra_scanlines(s_lines);}
 static void end(void *ctx) {
-    (void)ctx;if(!safe())S.pending=0;mm6_proto_end();mm6_coop_end();mm6_charge_end();mm6_menu_frame();
+    (void)ctx;if(!safe())S.pending=0;mm6_proto_end();mm6_coop_end();mm6_charge_end();mm6_menu_frame();mm6_crossover_frame(cyc_ring_frame);mm6_music_frame();
     char fields[512],coop[2048],wide[256];mm6_proto_json(fields,sizeof fields);mm6_coop_json(coop,sizeof coop);mm6_wide_json(wide,sizeof wide);
     if(s_log)fprintf(s_log,"{\"frame\":%u,\"weapon\":%u,\"form\":%u,\"terrain\":%u,\"pose_kind\":%u,\"hurt\":%u,\"hp\":%u,\"charge\":%u,\"held\":%u,\"cpu_lines\":%u,\"changes\":%llu,%s,%s,%s}\n",
         cyc_ring_frame,R(0x699),R(0x9b),R(0xa7),R(0x94),S.hurt,R(0x3e5),R(0x9e),S.previous,cyc_extra_scanlines(),(unsigned long long)S.changes,fields,coop,wide);
@@ -193,6 +200,16 @@ static bool option(void *ctx,const char *name,const char *value) {
         mm6_coop_set(s_coop,s_roster);mm6_controls_refresh();return true;
     }
     if(!strcmp(name,"--mm6-controls-log")){if(s_log)fclose(s_log);s_log=fopen(value,"w");return s_log!=NULL;}
+    if(!strcmp(name,"--mm2-rom")){mm6_select_add_rom(value,2);return mm6_crossover_set_mm2_rom(value);}
+    if(!strcmp(name,"--mm1-rom"))return mm6_select_add_rom(value,1)!=0;
+    if(!strcmp(name,"--mm3-rom")){mm6_select_add_rom(value,3);return mm6_crossover_set_mm3_rom(value);}
+    if(!strcmp(name,"--mm4-rom")){mm6_select_add_rom(value,4);return mm6_crossover_set_mm4_rom(value);}
+    if(!strcmp(name,"--mm5-rom"))return mm6_select_add_rom(value,5)!=0;
+    if(!strcmp(name,"--mm-rom-dir"))return mm6_select_add_dir(value);
+    if(!strcmp(name,"--progress-file"))return mm6_save_set_path(value);
+    if(!strcmp(name,"--mm2-stage"))return mm6_crossover_set_stage(value);
+    if(!strcmp(name,"--mm2-dump"))return mm6_crossover_set_dump(value);
+    if(!strcmp(name,"--mm2-checkpoint"))return mm6_crossover_set_checkpoint(value);
     if(!strcmp(name,"--world-audit"))return mm6_world_audit_file(value)!=0;
     if(!strcmp(name,"--wide")){
         if(strcmp(value,"on") && strcmp(value,"off"))return false;
@@ -279,6 +296,8 @@ NES_MOD_CONSTRUCTOR(register_mm6_controls) {
     mm6_proto_register();
     mm6_coop_register();
     mm6_wide_register();
+    mm6_crossover_register();
+    mm6_select_register();
     nes_mod_register_function_entry_plugin("mm6.player.inventory",0x924d,dispatch);
     nes_mod_register_function_entry_plugin("mm6.controls.hurt",0x84b0,hurt_begin);
     nes_mod_register_function_entry_plugin("mm6.controls.hurt-end",0x851a,hurt_end);
@@ -298,7 +317,10 @@ static void tcp_state(int id,const char *line){
     char fields[2048];int n=snprintf(fields,sizeof fields,"\"view\":%d,",mm6_coop_view_mode());
     mm6_coop_json(fields+n,sizeof fields-n);cyc_tcp_ok(id,fields);
 }
-static void tcp(void *ctx){(void)ctx;cyc_tcp_register("mm6_state","MM6 co-op state and local view selection",tcp_state);}
+static void tcp_crossover(int id,const char *line){(void)line;char f[768];int n=mm6_crossover_json(f,sizeof f);
+    f[n++]=',';mm6_select_json(f+n,sizeof f-(unsigned long)n);cyc_tcp_ok(id,f);}
+static void tcp(void *ctx){(void)ctx;cyc_tcp_register("mm6_state","MM6 co-op state and local view selection",tcp_state);
+    cyc_tcp_register("mm6_crossover","Expanded cartridge size and Mega Man 2 data presence",tcp_crossover);}
 #ifdef CYC_WITH_RECOMP_UI
 static int menu_get(void *ctx,const RecompRuntimeUiItem *item,int *out){
     (void)ctx;if(!strcmp(item->key,"mm6.coop_wait")){*out=mm6_coop_wait_both();return 1;}
@@ -344,12 +366,22 @@ const CycHostExtras *cyc_host_extras(void) {
         {"--coop-wait",true,"either|both: room exit admission policy"},
         {"--no-flicker",true,"on|off: complete native sprite presentation"},
         {"--slowdown-reduction",true,"on|off: extra native CPU time to reduce slowdown"},
+        {"--mm2-rom",true,"FILE: Mega Man 2 (USA) for the crossover banks"},
+        {"--mm1-rom",true,"FILE: Mega Man (USA), boss portraits for the stage select"},
+        {"--mm3-rom",true,"FILE: Mega Man 3 (USA) for the crossover banks"},
+        {"--mm4-rom",true,"FILE: Mega Man 4 (USA) (Rev 1 or Rev 0) for the crossover banks"},
+        {"--mm5-rom",true,"FILE: Mega Man 5 (USA), boss portraits for the stage select"},
+        {"--mm-rom-dir",true,"DIR: find Mega Man 1-5 (USA) ROMs in DIR by checksum"},
+        {"--progress-file",true,"FILE: crossover progress save (headless runs save only with this)"},
+        {"--mm2-dump",true,"FILE: QA, write the patched PRG (holds ROM data; keep local)"},
+        {"--mm2-checkpoint",true,"FRAME:PAGE: QA, respawn page after the next death"},
+        {"--mm2-stage",true,"heat|air|wood|bubble|quick|flash|metal|crash: test an MM2 stage in the Blizzard Man slot"},
         {"--world-audit",true,"FILE: native horizontal terrain conformance for QA"},
         {"--wide",true,"on|off: development authored horizontal terrain"},
         {"--aspect",true,"fit|stock|16-9|21-9|32-9: development terrain aspect"},
         {"--coop-view",true,"shared|split|player1|player2: local co-op presentation"},
         {"--mm6-coop-poke",true,"FRAME:SEAT:HEX_ADDRESS:HEX_VALUE: personal QA prerequisite"}};
-    static const CycHostExtras extras={.power_on=power,.input=input,.frame_end=end,.state_loaded=state_loaded,.option=option,.tcp_setup=tcp,
+    static const CycHostExtras extras={.power_on=power,.input=input,.frame_end=end,.audio_mix=audio_mix,.state_loaded=state_loaded,.option=option,.tcp_setup=tcp,
         .options=options,.option_count=sizeof options/sizeof *options,.input_profile=&profile,
 #ifdef CYC_WITH_RECOMP_UI
         .menu_items=menu_items,.menu_item_count=sizeof menu_items/sizeof *menu_items,.menu_callbacks=&menu_callbacks,

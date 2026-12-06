@@ -1,0 +1,165 @@
+{
+ "game": "mm6",
+ "rom": "Mega Man 6 (USA).nes",
+ "notes": "BG tiles come from gfxset $8A (bank $11, file 0x22010 = CHR $0000-$0FFF). attr values index palettes[] (= MM6 BG palettes 0-3 on the select screen). 'sprites' are the extra 8x8 sprite overlays MM6 draws over each portrait (objects $43-$4A; x/y in pixels from the cell's top-left; tile = file offset; palette = 4 colors, index 0 transparent). 'stage' = MM6 stage/boss number (written to $51).",
+ "bosses": [
+  {
+   "name": "Blizzard Man",
+   "stage": 0,
+   "cell": 0,
+   "w": 4,
+   "h": 4,
+   "tiles": [141328, 141344, 141360, 141376, 141584, 141600, 141616, 141632, 141840, 141856, 141872, 141888, 142096, 142112, 142128, 142144],
+   "attr": [3, 3, 3, 3],
+   "palettes": [[15, 32, 33, 17], [15, 32, 39, 22], [15, 32, 38, 26], [15, 32, 34, 22]],
+   "sprites": [
+    {"x": 4, "y": 24, "tile": 25760, "palette": [15, 39, 55, 38], "hflip": false, "vflip": false, "behind": false},
+    {"x": 24, "y": 24, "tile": 25776, "palette": [15, 39, 55, 38], "hflip": false, "vflip": false, "behind": false}
+   ]
+  },
+  {
+   "name": "Wind Man",
+   "stage": 1,
+   "cell": 1,
+   "w": 4,
+   "h": 4,
+   "tiles": [141392, 141408, 141424, 141440, 141648, 141664, 141680, 141696, 141904, 141920, 141936, 141952, 142160, 142176, 142192, 142208],
+   "attr": [2, 2, 2, 2],
+   "palettes": [[15, 32, 33, 17], [15, 32, 39, 22], [15, 32, 38, 26], [15, 32, 34, 22]],
+   "sprites": [
+    {"x": 5, "y": 0, "tile": 25792, "palette": [15, 39, 55, 38], "hflip": false, "vflip": false, "behind": false},
+    {"x": 18, "y": 0, "tile": 25808, "palette": [15, 39, 55, 38], "hflip": false, "vflip": false, "behind": false},
+    {"x": 5, "y": 8, "tile": 25824, "palette": [15, 39, 55, 38], "hflip": false, "vflip": false, "behind": false},
+    {"x": 18, "y": 8, "tile": 25840, "palette": [15, 39, 55, 38], "hflip": false, "vflip": false, "behind": false},
+    {"x": 8, "y": 17, "tile": 25856, "palette": [15, 39, 55, 38], "hflip": false, "vflip": false, "behind": false},
+    {"x": 16, "y": 17, "tile": 25856, "palette": [15, 39, 55, 38], "hflip": true, "vflip": false, "behind": false}
+   ]
+  },
+  {
+   "name": "Plant Man",
+   "stage": 2,
+   "cell": 3,
+   "w": 4,
+   "h": 4,
+   "tiles": [141520, 141536, 141552, 141568, 141776, 141792, 141808, 141824, 142032, 142048, 142064, 142080, 142288, 142304, 142320, 142336],
+   "attr": [1, 1, 1, 1],
+   "palettes": [[15, 32, 33, 17], [15, 32, 39, 22], [15, 32, 38, 26], [15, 32, 34, 22]],
+   "sprites": [
+    {"x": 10, "y": 16, "tile": 25920, "palette": [15, 39, 55, 38], "hflip": false, "vflip": false, "behind": false},
+    {"x": 18, "y": 16, "tile": 25936, "palette": [15, 39, 55, 38], "hflip": false, "vflip": false, "behind": false},
+    {"x": 10, "y": 24, "tile": 25952, "palette": [15, 39, 55, 38], "hflip": false, "vflip": false, "behind": false},
+    {"x": 18, "y": 24, "tile": 25968, "palette": [15, 39, 55, 38], "hflip": false, "vflip": false, "behind": false}
+   ]
+  },
+  {
+   "name": "Flame Man",
+   "stage": 3,
+   "cell": 2,
+   "w": 4,
+   "h": 4,
+   "tiles": [141456, 141472, 141488, 141504, 141712, 141728, 141744, 141760, 141968, 141984, 142000, 142016, 142224, 142240, 142256, 142272],
+   "attr": [1, 1, 1, 1],
+   "palettes": [[15, 32, 33, 17], [15, 32, 39, 22], [15, 32, 38, 26], [15, 32, 34, 22]],
+   "sprites": [
+    {"x": 14, "y": 8, "tile": 25872, "palette": [15, 39, 55, 38], "hflip": false, "vflip": false, "behind": false},
+    {"x": 6, "y": 16, "tile": 25888, "palette": [15, 39, 55, 38], "hflip": false, "vflip": false, "behind": false},
+    {"x": 14, "y": 16, "tile": 25904, "palette": [15, 39, 55, 38], "hflip": false, "vflip": false, "behind": false}
+   ]
+  },
+  {
+   "name": "Yamato Man",
+   "stage": 4,
+   "cell": 6,
+   "w": 4,
+   "h": 4,
+   "tiles": [142416, 142432, 142448, 142464, 142672, 142688, 142704, 142720, 142928, 142944, 142960, 142976, 143184, 143200, 143216, 143232],
+   "attr": [3, 3, 3, 3],
+   "palettes": [[15, 32, 33, 17], [15, 32, 39, 22], [15, 32, 38, 26], [15, 32, 34, 22]],
+   "sprites": [
+    {"x": 0, "y": 0, "tile": 26080, "palette": [15, 39, 55, 38], "hflip": false, "vflip": false, "behind": false},
+    {"x": 12, "y": 0, "tile": 26096, "palette": [15, 39, 55, 38], "hflip": false, "vflip": false, "behind": false},
+    {"x": 24, "y": 0, "tile": 26080, "palette": [15, 39, 55, 38], "hflip": true, "vflip": false, "behind": false},
+    {"x": 4, "y": 8, "tile": 26112, "palette": [15, 39, 55, 38], "hflip": false, "vflip": false, "behind": false},
+    {"x": 12, "y": 8, "tile": 26128, "palette": [15, 39, 55, 38], "hflip": false, "vflip": false, "behind": false},
+    {"x": 20, "y": 8, "tile": 26112, "palette": [15, 39, 55, 38], "hflip": true, "vflip": false, "behind": false},
+    {"x": 8, "y": 16, "tile": 26144, "palette": [15, 39, 55, 38], "hflip": false, "vflip": false, "behind": false},
+    {"x": 16, "y": 16, "tile": 26144, "palette": [15, 39, 55, 38], "hflip": true, "vflip": false, "behind": false},
+    {"x": 8, "y": 24, "tile": 26160, "palette": [15, 39, 55, 38], "hflip": false, "vflip": false, "behind": false},
+    {"x": 16, "y": 24, "tile": 26160, "palette": [15, 39, 55, 38], "hflip": true, "vflip": false, "behind": false}
+   ]
+  },
+  {
+   "name": "Tomahawk Man",
+   "stage": 5,
+   "cell": 5,
+   "w": 4,
+   "h": 4,
+   "tiles": [142352, 142368, 142384, 142400, 142608, 142624, 142640, 142656, 142864, 142880, 142896, 142912, 143120, 143136, 143152, 143168],
+   "attr": [3, 3, 3, 3],
+   "palettes": [[15, 32, 33, 17], [15, 32, 39, 22], [15, 32, 38, 26], [15, 32, 34, 22]],
+   "sprites": [
+    {"x": 5, "y": 8, "tile": 25984, "palette": [15, 39, 55, 38], "hflip": false, "vflip": false, "behind": false},
+    {"x": 13, "y": 8, "tile": 26000, "palette": [15, 39, 55, 38], "hflip": false, "vflip": false, "behind": false},
+    {"x": 5, "y": 16, "tile": 26016, "palette": [15, 39, 55, 38], "hflip": false, "vflip": false, "behind": false},
+    {"x": 13, "y": 16, "tile": 26032, "palette": [15, 39, 55, 38], "hflip": false, "vflip": false, "behind": false},
+    {"x": 5, "y": 24, "tile": 26048, "palette": [15, 39, 55, 38], "hflip": false, "vflip": false, "behind": false},
+    {"x": 13, "y": 24, "tile": 26064, "palette": [15, 39, 55, 38], "hflip": false, "vflip": false, "behind": false}
+   ]
+  },
+  {
+   "name": "Knight Man",
+   "stage": 6,
+   "cell": 7,
+   "w": 4,
+   "h": 4,
+   "tiles": [142480, 142496, 142512, 142528, 142736, 142752, 142768, 142784, 142992, 143008, 143024, 143040, 143248, 143264, 143280, 143296],
+   "attr": [3, 3, 3, 3],
+   "palettes": [[15, 32, 33, 17], [15, 32, 39, 22], [15, 32, 38, 26], [15, 32, 34, 22]],
+   "sprites": [
+    {"x": 0, "y": 8, "tile": 26176, "palette": [15, 39, 55, 38], "hflip": false, "vflip": false, "behind": false},
+    {"x": 8, "y": 8, "tile": 26192, "palette": [15, 39, 55, 38], "hflip": false, "vflip": false, "behind": false},
+    {"x": 16, "y": 8, "tile": 26208, "palette": [15, 39, 55, 38], "hflip": false, "vflip": false, "behind": false},
+    {"x": 0, "y": 16, "tile": 26224, "palette": [15, 39, 55, 38], "hflip": false, "vflip": false, "behind": false},
+    {"x": 8, "y": 16, "tile": 26240, "palette": [15, 39, 55, 38], "hflip": false, "vflip": false, "behind": false},
+    {"x": 16, "y": 16, "tile": 26256, "palette": [15, 39, 55, 38], "hflip": false, "vflip": false, "behind": false},
+    {"x": 5, "y": 24, "tile": 26272, "palette": [15, 39, 55, 38], "hflip": false, "vflip": false, "behind": false},
+    {"x": 13, "y": 24, "tile": 26288, "palette": [15, 39, 55, 38], "hflip": false, "vflip": false, "behind": false}
+   ]
+  },
+  {
+   "name": "Centaur Man",
+   "stage": 7,
+   "cell": 8,
+   "w": 4,
+   "h": 4,
+   "tiles": [142544, 142560, 142576, 142592, 142800, 142816, 142832, 142848, 143056, 143072, 143088, 143104, 143312, 143328, 143344, 143360],
+   "attr": [2, 2, 2, 2],
+   "palettes": [[15, 32, 33, 17], [15, 32, 39, 22], [15, 32, 38, 26], [15, 32, 34, 22]],
+   "sprites": [
+    {"x": 4, "y": 16, "tile": 26304, "palette": [15, 39, 55, 38], "hflip": false, "vflip": false, "behind": false},
+    {"x": 12, "y": 16, "tile": 26320, "palette": [15, 39, 55, 38], "hflip": false, "vflip": false, "behind": false},
+    {"x": 8, "y": 24, "tile": 26336, "palette": [15, 39, 55, 38], "hflip": false, "vflip": false, "behind": false}
+   ]
+  }
+ ],
+ "frame_palette": [15, 32, 33, 17],
+ "center": {
+  "name": "Mega Man",
+  "cell": 4,
+  "w": 4,
+  "h": 4,
+  "tiles": [140496, 140512, 140528, 140544, 140752, 140768, 140784, 140800, 141008, 141024, 141040, 141056, 141264, 139280, 139280, 141312],
+  "attr": [0, 0, 0, 0],
+  "palettes": [[15, 32, 33, 17], [15, 32, 39, 22], [15, 32, 38, 26], [15, 32, 34, 22]],
+  "sprites": [
+   {"x": 4, "y": 8, "tile": 25616, "palette": [15, 39, 55, 38], "hflip": false, "vflip": false, "behind": false},
+   {"x": 20, "y": 8, "tile": 25616, "palette": [15, 39, 55, 38], "hflip": true, "vflip": false, "behind": false},
+   {"x": 4, "y": 16, "tile": 25632, "palette": [15, 39, 55, 38], "hflip": false, "vflip": false, "behind": false},
+   {"x": 12, "y": 16, "tile": 25648, "palette": [15, 39, 55, 38], "hflip": false, "vflip": false, "behind": false},
+   {"x": 20, "y": 16, "tile": 25664, "palette": [15, 39, 55, 38], "hflip": false, "vflip": false, "behind": false},
+   {"x": 4, "y": 24, "tile": 25680, "palette": [15, 39, 55, 38], "hflip": false, "vflip": false, "behind": false},
+   {"x": 12, "y": 24, "tile": 25696, "palette": [15, 39, 55, 38], "hflip": false, "vflip": false, "behind": false},
+   {"x": 20, "y": 24, "tile": 25712, "palette": [15, 39, 55, 38], "hflip": false, "vflip": false, "behind": false}
+  ]
+ }
+}

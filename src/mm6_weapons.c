@@ -1,0 +1,1086 @@
+/* Mega Man 2's, 3's and 4's weapons in MM6: more pages of MM6's weapon menu.
+ * Weapons 1-8 are MM2's, 9-19 MM3's (8 weapons + Rush Coil/Jet/Marine),
+ * 20-22 MM2's items, 23-32 MM4's (8 weapons + Wire, Balloon); see
+ * mm6_weapons_ai.h, tools/crossover/mm3/MM3_WEAPONS.md and
+ * tools/crossover/mm4/MM4_WEAPONS.md.
+ *
+ * Notes: tools/crossover/weapons/MM6_WEAPON_NOTES.md (MM6 side, the plan in
+ * section 10) and MM2_WEAPONS.md (MM2 side). The weapon files and their API:
+ * mm6_weapons_ai.h.
+ *
+ * - Ownership: MM2 boss k beaten (mm6_bosses_beaten) = weapon k owned; its
+ *   energy $06AF+k is refilled at every stage entry (hook 3B:BA3F), like
+ *   MM6's own weapons.
+ * - Menu: Select flips between MM6's page and the MM2 page (hooks on the wait
+ *   loops of the three menu sections: 38:9391 forms, 9465 weapons, 950F tanks). The page has MM6's layout, so the stock
+ *   cursor, highlight and ownership skip work: while it shows, $0689-$0690
+ *   hold the page's energies (page 1's bytes are kept in s_saved) and rows 10-19
+ *   are redrawn. Open (38:9366) shows page 2 when an MM2 weapon is selected;
+ *   close (38:958E) restores the bytes and keeps $0699 = 0 so MM6 loads its
+ *   normal palette and tiles; 38:95F8 then sets $0699 = $27 + k.
+ * - Firing: hook 38:856A (every frame); shots: hook 3F:E482 for slots 1-7;
+ *   Mega Man's colours: hook 3E:C9EF (palette set $B0 = an MM2 weapon); shot
+ *   tiles $71-$7F poked every stage frame (hook 3F:E41C) while selected;
+ *   scenes that reload weapon gfx by $0699 (39:9AC4-9AE5) see $0699 = 0.
+ * - Damage: shot byte $E0 | n; mm6_enemies.c asks mm6_weapons_mm2_damage for
+ *   MM2 enemies and bosses; MM6 Robot Masters / fortress bosses take 1 (read
+ *   overrides of their id-E table entries, installed with the crossover). */
+#include "mm6_weapons.h"
+#include "mm6_weapons_ai.h"
+#include "mm6_bosses.h"
+#include "mm6_coop.h"
+#include "mm6_crossover.h"
+#include "mm6_enemies.h"
+#include "mm6_proto.h"
+#include "mm6_world.h"
+#include "mod_function_hooks.h"
+#include "mod_savestate.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define BANK_PHYS 144u
+#define BANK_ALIAS 0x70u
+#define BANK4_PHYS MM6X_WEAPONS4               /* MM4 kinds: second sprite bank pair */
+#define BANK4_ALIAS 0xE0u
+#define EXPL_BANK 0x20                         /* MM6's sprite bank of type $17's small explosion */
+#define EXPL_FS 9
+#define CARRIER 0x81                  /* MM6's Yamato spear type: AI bank $38, mover 38:9AF7 */
+#define PAL_SET 0xB0                  /* $AE while an MM2 weapon is selected */
+
+enum {
+    O_TYPE = 0x03A0, O_FLAGS = 0x03B7, O_DIR = 0x03CE, O_CONT_HI = 0x0413, O_CONT_LO = 0x042A, O_BANK = 0x0441,
+    O_SPRBANK = 0x0458, O_XPAGE = 0x046F, O_X = 0x0486, O_XSUB = 0x049D, O_YPAGE = 0x04B4, O_Y = 0x04CB,
+    O_YSUB = 0x04E2, O_ANIM_LEN = 0x04F9, O_ANIM_PAIR = 0x0510, O_ANIM_HI = 0x0527, O_ANIM_LO = 0x053E,
+    O_ANIM_TIMER = 0x0555, O_INBOX = 0x056C, O_CLASS = 0x0583, O_HITBOX = 0x059A, O_VXSUB = 0x05B1,
+    O_VX = 0x05C8, O_VYSUB = 0x05DF, O_VY = 0x05F6, O_PHASE = 0x060D, O_TIMER = 0x0624,
+};
+/* per shot slot 1-7 (index slot-1) */
+#define W_GET 0x0698                  /* weapon-get screen running for MM2 weapon k (free in MM6) */
+static void poke_tiles(int k);
+/* speeds in free RAM; the kind (+1) and aux in MM6's slot fields $05B1 / $03E5,
+ * which the carrier's mover 38:9AF7 and 8FDF never use for the shot itself
+ * (S_KIND + slot - 1 = $05B1 + slot) */
+enum { S_VXL = 0x06C8, S_VXH = 0x06CF, S_VYL = 0x06D6, S_VYH = 0x06DD, S_KIND = 0x05B2, S_AUX = 0x03E6 };
+#define EXPL_MARK 0xFE                         /* S_AUX of a visual-only explosion (wpn_explosion_at) */
+
+static int s_built, s_built4, s_on;
+static const uint8_t *s_mm2, *s_mm3, *s_mm4;
+/* menu: page shown (0 MM6, 1 MM2, 2 MM3, 3 Rush, 4 MM2 items), weapon chosen
+ * there (applied after the close), page 1's $0689-$0691 while another page
+ * shows (savestate) */
+static uint8_t s_page, s_pending, s_saved[9];
+#define NPAGES 6
+static const uint8_t k_page_next[NPAGES] = {1, 4, 5, 0, 2, 3};   /* Select: MM6 MM2 items MM3 MM4 Rush */
+static const uint8_t *src_of(int k)
+{
+    int g = k_wpn[k - 1].game;
+    return g == 4 ? (s_built4 ? s_mm4 : NULL) : g == 3 ? s_mm3 : s_mm2;
+}
+/* framesets per sprite bank pair (0: $70/$71 MM2+MM3, 1: $E0/$E1 MM4) */
+static uint16_t s_fs_ptr[2][256];
+static uint8_t s_fs_len[2][256], s_fs_empty[2][256], s_fs_base[WPN_KINDS];
+static uint8_t s_hbw[0x69], s_hbh[0x69];
+static uint16_t s_expl_ptr;
+static uint8_t s_expl_len, s_expl_frames;
+static int bank_of(int ki) { return ki >= WPN_KINDS4_FIRST; }
+static uint8_t alias_of(int ki) { return bank_of(ki) ? BANK4_ALIAS : BANK_ALIAS; }
+/* $0699 value of weapon k and back (k 1-22: $27 + k; 23-32: $45 + k) */
+static int val_of(int k) { return k <= 22 ? 0x27 + k : 0x45 + k; }
+static int k_of(int v) { return v >= 0x28 && v <= 0x3D ? v - 0x27 : v >= 0x5C && v <= 0x45 + WPN_COUNT ? v - 0x45 : 0; }
+static uint16_t ea(int k) { return (uint16_t)(0x0688 + val_of(k)); }   /* energy byte */
+
+static const WpnDef *def_of(int k)
+{
+    static const WpnDef *(*const f[WPN_COUNT])(void) = {mm6_wpn_heat, mm6_wpn_air, mm6_wpn_wood, mm6_wpn_bubble,
+        mm6_wpn_quick, mm6_wpn_flash, mm6_wpn_metal, mm6_wpn_crash, mm6_wpn3_needle, mm6_wpn3_magnet, mm6_wpn3_gemini,
+        mm6_wpn3_hard, mm6_wpn3_top, mm6_wpn3_snake, mm6_wpn3_spark, mm6_wpn3_shadow, mm6_wpn3_coil, mm6_wpn3_jet,
+        mm6_wpn3_marine, mm6_wpn_item1, mm6_wpn_item2, mm6_wpn_item3, mm6_wpn4_flash, mm6_wpn4_rain, mm6_wpn4_drill,
+        mm6_wpn4_pharaoh, mm6_wpn4_ring, mm6_wpn4_dust, mm6_wpn4_dive, mm6_wpn4_skull, mm6_wpn4_wire, mm6_wpn4_balloon};
+    return k >= 1 && k <= WPN_COUNT && src_of(k) ? f[k - 1]() : NULL;
+}
+/* crossover weapon selected: 1-32, else 0 */
+static int sel(void) { return s_on ? k_of(R(0x0699)) : 0; }
+int mm6_weapons_selected(void) { return sel(); }
+int wpn_sel_k(void) { return sel(); }
+int wpn_cam_x(void) { return R(0x57) << 8 | R(0x56); }
+
+/* ---- sprite bank (MM6 animation format, as mm6_enemies.c) ---------------- */
+static unsigned s_bank_phys;
+static uint8_t *bank_at(uint8_t *img, unsigned addr) { return img + s_bank_phys * 0x2000u + (addr - 0x8000u); }
+
+int mm6_weapons_build(uint8_t *img, const uint8_t *mm2, const uint8_t *mm3)
+{
+    s_mm2 = mm2; s_mm3 = mm3; s_mm4 = mm6_crossover_mm4(); s_built = s_built4 = 0;
+    mm6_rush_marine_rom(mm3);
+    if (!mm2 && !mm3 && !s_mm4) return 0;
+    memcpy(s_hbw, img + 0x7F7DC, sizeof s_hbw); memcpy(s_hbh, img + 0x7F845, sizeof s_hbh);
+    {   /* type $17's small explosion: frameset EXPL_FS of sprite bank $20 (as mm6_enemies.c) */
+        const uint8_t *b = img + (unsigned)EXPL_BANK * 0x2000u;
+        s_expl_ptr = (uint16_t)(b[0x0600 + EXPL_FS] | b[0x0700 + EXPL_FS] << 8);
+        s_expl_len = s_expl_ptr >= 0x8000 && s_expl_ptr < 0xC000 ? b[s_expl_ptr - 0x8000] & 0x7F : 0;
+        s_expl_frames = 0;
+        for (unsigned i = 0; i + 1 < s_expl_len; i += 2) s_expl_frames = (uint8_t)(s_expl_frames + b[s_expl_ptr - 0x8000 + 2 + i]);
+        if (s_expl_len != 10 || !s_expl_frames) { fprintf(stderr, "[weapons] MM6 explosion not found\n"); s_expl_len = 0; }
+    }
+    for (int bk = 0; bk < 2; ++bk) {
+    if (bk ? !s_mm4 : !mm2 && !mm3) continue;
+    s_bank_phys = bk ? BANK4_PHYS : BANK_PHYS;
+    memset(bank_at(img, 0x8000), 0, 0x4000);
+    unsigned at = 0x8800, sid = 0, fsid = 0;
+    #define PUT(v) (*bank_at(img, at++) = (uint8_t)(v))
+    for (unsigned k = bk ? WPN_KINDS4_FIRST : 0; k < (bk ? WPN_KINDS : WPN_KINDS4_FIRST); ++k) {
+        const WpnKind *kd = &k_wpn_kind[k];
+        if (fsid + kd->frames + 1 > 256 || sid + kd->frames > 256) { fprintf(stderr, "[weapons] too many frames\n"); return 0; }
+        s_fs_base[k] = (uint8_t)fsid;
+        unsigned first_sid = sid;
+        for (unsigned a = 0; a < kd->frames; ++a, ++sid) {
+            const WpnFrame *fr = &k_wpn_frame[kd->frame + a];
+            unsigned n = fr->n ? fr->n : 1;
+            *bank_at(img, 0x8400 + sid) = (uint8_t)at; *bank_at(img, 0x8500 + sid) = (uint8_t)(at >> 8);
+            for (unsigned s = 0; s < n; ++s) {
+                if (fr->n) { PUT(k_wpn_spr[fr->spr + s].y); PUT(k_wpn_spr[fr->spr + s].x); }
+                else { PUT(0); PUT(0); }
+            }
+            *bank_at(img, 0x8000 + sid) = (uint8_t)at; *bank_at(img, 0x8200 + sid) = (uint8_t)(at >> 8);
+            PUT(n - 1); PUT(sid);
+            for (unsigned s = 0; s < n; ++s) {
+                if (fr->n) { PUT(k_wpn_spr[fr->spr + s].tile); PUT(k_wpn_spr[fr->spr + s].attr); }
+                else { PUT(0x71); PUT(0); }
+            }
+            uint16_t fs = (uint16_t)at;
+            s_fs_ptr[bk][fsid + a] = fs; s_fs_len[bk][fsid + a] = 2; s_fs_empty[bk][fsid + a] = !fr->n;
+            *bank_at(img, 0x8600 + fsid + a) = (uint8_t)fs; *bank_at(img, 0x8700 + fsid + a) = (uint8_t)(fs >> 8);
+            PUT(2); PUT(sid); PUT(255);
+        }
+        unsigned loop = fsid + kd->frames;
+        uint16_t fs = (uint16_t)at;
+        s_fs_ptr[bk][loop] = fs; s_fs_len[bk][loop] = (uint8_t)(2 * kd->frames); s_fs_empty[bk][loop] = 0;
+        *bank_at(img, 0x8600 + loop) = (uint8_t)fs; *bank_at(img, 0x8700 + loop) = (uint8_t)(fs >> 8);
+        PUT(2 * kd->frames);
+        for (unsigned a = 0; a < kd->frames; ++a) { PUT(first_sid + a); PUT(k_wpn_frame[kd->frame + a].dur); }
+        fsid = loop + 1;
+        if (at > 0xBF00) { fprintf(stderr, "[weapons] sprite bank full\n"); return 0; }
+    }
+    #undef PUT
+    if (bk) s_built4 = 1;
+    }
+    s_built = 1;
+    return 1;
+}
+int mm6_weapons_aliases(void)
+{
+    return s_built && cyc_mod_set_prg_alias((uint8_t)BANK_ALIAS, BANK_PHYS) &&
+           cyc_mod_set_prg_alias((uint8_t)(BANK_ALIAS + 1), BANK_PHYS + 1) &&
+           (!s_built4 || (cyc_mod_set_prg_alias((uint8_t)BANK4_ALIAS, BANK4_PHYS) &&
+                          cyc_mod_set_prg_alias((uint8_t)(BANK4_ALIAS + 1), BANK4_PHYS + 1)));
+}
+
+/* ---- helpers for the weapon files --------------------------------------- */
+static int kind_index(int k, int kind) { return k_wpn[k - 1].kind + kind; }
+int wpn_frames(int k, int kind) { return k_wpn_kind[kind_index(k, kind)].frames; }
+int wpn_dur(int k, int kind, int anim) { const WpnKind *kd = &k_wpn_kind[kind_index(k, kind)]; return k_wpn_frame[kd->frame + anim].dur; }
+
+void wpn_player_pos(int *x, int *y) { *x = R(O_XPAGE) << 8 | R(O_X); *y = R(O_Y); }
+int wpn_player_right(void) { return (R(O_FLAGS) & 0x40) != 0; }
+int wpn_buttons_new(void) { return R(0x42); }
+int wpn_buttons_held(void) { return R(0x40); }
+/* 38:8605: $96 = E12C[$9B*8 | $94] (the player's shooting frameset), negative = cannot shoot */
+int wpn_can_shoot(void)
+{
+    uint8_t v = (uint8_t)mm6_controls_prg(0x3F, 0xE12C + ((R(0x9B) << 3 | R(0x94)) & 0xFF));
+    W(0x96, v);
+    return v < 0x80;
+}
+int wpn_energy(int k) { uint8_t e = R(ea(k)); return e >= 0x80 ? -1 : e; }
+void wpn_use(int k, int units)
+{
+    int e = wpn_energy(k);
+    if (e < 0) return;
+    e -= units;
+    W(ea(k), e < 0 ? 0xFF : e);   /* MM6: negative = empty (9E8E) */
+}
+int wpn_use_every(int k, int n)
+{
+    int c = R(W_COUNTER) + 1;
+    if (c >= n) { W(W_COUNTER, 0); wpn_use(k, 1); return 1; }
+    W(W_COUNTER, c);
+    return 0;
+}
+int wpn_hitbox(int w, int h)
+{
+    int best = 0x05, bd = 1 << 30;
+    for (int i = 0; i < 0x69; ++i) {
+        if (i == 0x00 || i == 0x19 || i == 0x4D) continue;
+        int d = (s_hbw[i] > w / 2 ? s_hbw[i] - w / 2 : w / 2 - s_hbw[i]) + (s_hbh[i] > h / 2 ? s_hbh[i] - h / 2 : h / 2 - s_hbh[i]);
+        if (d < bd) { bd = d; best = i; }
+    }
+    return best;
+}
+static int is_ours(int s)
+{
+    uint8_t b = R(O_SPRBANK + s);
+    return R(O_TYPE + s) == CARRIER && (b == BANK_ALIAS || b == BANK4_ALIAS || b == EXPL_BANK) && R(S_KIND + s - 1);
+}
+int wpn_count(int k, int kind)
+{
+    int n = 0;
+    for (int s = 1; s <= 7; ++s) {
+        if (!is_ours(s) || R(S_AUX + s - 1) == EXPL_MARK) continue;   /* wpn_explosion_at's are not shots */
+        int ki = R(S_KIND + s - 1) - 1;
+        n += kind < 0 ? ki >= k_wpn[k - 1].kind && ki < k_wpn[k - 1].kind + k_wpn[k - 1].nkinds : ki == kind_index(k, kind);
+    }
+    return n;
+}
+/* frameset fs (of kind ki's bank) on shot slot s */
+static void set_frameset(int s, int ki, int fs)
+{
+    int b = bank_of(ki);
+    uint16_t p = s_fs_ptr[b][fs];
+    if (R(O_SPRBANK + s) == alias_of(ki) && R(O_ANIM_LO + s) == (uint8_t)p && R(O_ANIM_HI + s) == (uint8_t)(p >> 8)) return;
+    W(O_SPRBANK + s, alias_of(ki));
+    W(O_ANIM_PAIR + s, 0xFE); W(O_ANIM_LO + s, p); W(O_ANIM_HI + s, p >> 8);
+    W(O_ANIM_LEN + s, s_fs_len[b][fs]); W(O_ANIM_TIMER + s, 1);
+}
+void wpn_set_speed(int s, int vx, int vy)
+{
+    if (s < 1 || s > 7) return;
+    W(S_VXL + s - 1, vx); W(S_VXH + s - 1, vx >> 8); W(S_VYL + s - 1, vy); W(S_VYH + s - 1, vy >> 8);
+}
+/* a shot in a free slot last..first (MM6 takes the highest free one) as 3A:81F0 does */
+int wpn_spawn(int k, int kind, int x, int y, int right, uint8_t shot, int hitbox, int first, int last)
+{
+    for (int s = last; s >= first && s >= 1; --s) {
+        if (s > 7 || R(O_TYPE + s)) continue;
+        int ki = kind_index(k, kind);
+        W(O_TYPE + s, CARRIER); W(O_CONT_LO + s, 0xF7); W(O_CONT_HI + s, 0x9A); W(O_BANK + s, 0x38);
+        W(O_SPRBANK + s, alias_of(ki)); W(O_FLAGS + s, right ? 0x40 : 0); W(0x03FC + s, 0xFF);
+        static const uint16_t clr[] = {O_VXSUB, O_VX, O_VYSUB, O_VY, O_PHASE, O_TIMER, O_INBOX, O_XSUB, O_YSUB, O_YPAGE};
+        for (unsigned i = 0; i < sizeof clr / sizeof clr[0]; ++i) W(clr[i] + s, 0);
+        W(O_XPAGE + s, x >> 8); W(O_X + s, x); W(O_Y + s, y);
+        W(O_CLASS + s, shot); W(O_HITBOX + s, hitbox); W(O_DIR + s, R(O_DIR));
+        W(S_KIND + s - 1, ki + 1); W(S_AUX + s - 1, 0);
+        wpn_set_speed(s, 0, 0);
+        W(0x03E5 + s, 0);
+        set_frameset(s, ki, s_fs_base[ki]);
+        return s;
+    }
+    return -1;
+}
+int wpn_solid(int x, int y)
+{
+    int stage = mm6_crossover_current();
+    if (stage >= 0 && R(0x51) == 0) {
+        int t = mm6_crossover_mm2_tile(stage, x, y);
+        return t == 1 || t == 5;
+    }
+    Mm6WorldTile t;
+    if (y < 0 || y > 255 || !mm6_world_tile(x, y, &t)) return 0;
+    int c = t.flags >> 4;
+    return c == 1 || c == 5;
+}
+void wpn_set_frozen(int on) { W(W_FROZEN, on ? (on == 2 ? 2 : 1) : 0); }
+int wpn_frozen(void) { return R(W_FROZEN) != 0; }
+/* MM2: Flash Man is immune to his own weapon (the only object not stopped).
+ * MM3 Spark Shock: a shock of its second sprite kind ($9D) holds the slot
+ * in its Shot.aux frozen (no AI, no hits) while it lives. */
+static int is_plat(int s);
+/* an object MM6's shots can hit (class not 0 / 5 / 7 / D), not a platform */
+static int hittable(int t)
+{
+    int c = R(O_CLASS + t);
+    return R(O_TYPE + t) && c && (c >> 4) != 5 && (c >> 4) != 7 && (c >> 4) != 0xD && R(O_HITBOX + t) < 0x69 && !is_plat(t);
+}
+/* MM4: Flash Stopper freezes what bank $2C marks (among MM4 bosses only Pharaoh
+ * Man); other games' objects freeze unless they are a Robot Master (a crossover
+ * stage's boss kind, or anything while MM6 shows a boss bar). An MM4 Robot
+ * Master's kind (body and its shots, one kind) follows the body's entry (3A:8097
+ * stun $82). MM4's self-pausing invisible spawners ($15, $40, $B4, $BD: entry 0,
+ * they test the stop timer) have class 0 here, so they take the generic stop. */
+static const uint8_t k_mm4_boss_body[8] = {0x8B, 0x8D, 0x7E, 0x84, 0x75, 0x79, 0x7C, 0x71};   /* stages 16-23 */
+static int flash_freezable(int t)
+{
+    int m = mm6_enemies_mm4_type(t);
+    if (m >= 0) return wpn4_tbl(0xC, m) > 0;
+    int st = mm6_crossover_current();
+    if (st >= 0 && R(0x51) == 0 && mm6_enemies_boss_type(st) >= 0 && R(O_TYPE + t) == mm6_enemies_boss_type(st))
+        return st >= 16 && st < 24 && wpn4_tbl(0xC, k_mm4_boss_body[st - 16]) > 0;
+    return !R(0x0642);
+}
+/* MM4 Rain Flush: hits each object once with a nonzero Rain value (inbox
+ * $E2; the AI takes it this frame), then it stays stunned for the rest */
+static int rain_freezes(int t)
+{
+    int bit = 1 << (t - 8), m = R(W4_RAIN_HIT) | R(W4_RAIN_HIT + 1) << 8;
+    if (m & bit) return R(O_INBOX + t) == 0;               /* a pending hit is taken first */
+    int m4 = mm6_enemies_mm4_type(t);
+    if (!hittable(t) || (m4 >= 0 && wpn4_tbl(4, m4) <= 0)) return 0;
+    m |= bit;
+    W(W4_RAIN_HIT, m); W(W4_RAIN_HIT + 1, m >> 8);
+    W(O_INBOX + t, 0xE2);
+    return 0;
+}
+int mm6_weapons_freezes(int slot)
+{
+    if (!s_on || slot < 8 || slot > 0x15) return 0;
+    if (s_mm3 && k_wpn[14].nkinds > 1)
+        for (int s = 1; s <= 7; ++s)
+            if (is_ours(s) && R(S_KIND + s - 1) - 1 == kind_index(15, 1) && R(S_AUX + s - 1) == slot) return 1;
+    int f = R(W_FROZEN);
+    if (f == 1) return !(slot == 8 && R(0x51) == 0 && mm6_crossover_mm2_current() == 5 && R(O_TYPE + 8) == mm6_enemies_boss_type(5));
+    if (!s_built4 || R(W_GET) || !R(O_TYPE + slot) || is_plat(slot)) return 0;
+    if (mm6_wpn4_rain_left() > 0 && rain_freezes(slot)) return 1;
+    if (f == 2) return !R(O_INBOX + slot) && flash_freezable(slot);   /* hits still land (MM4: damage while frozen) */
+    return 0;
+}
+
+/* ---- MM4 helpers ------------------------------------------------------------ */
+int wpn_target(const Shot *o, int from)
+{
+    int h0 = o->hitbox < 0x69 ? o->hitbox : 0x05, bw = s_hbw[h0], bh = s_hbh[h0], x = wpx(o->x), y = wpx(o->y);
+    for (int t = from > 0x15 ? 0x15 : from; t >= 8; --t) {
+        if (!hittable(t)) continue;
+        int h = R(O_HITBOX + t), dx = (R(O_XPAGE + t) << 8 | R(O_X + t)) - x, dy = R(O_Y + t) - (y & 0xFF);
+        if (abs(dx) <= bw + s_hbw[h] && abs(dy) <= bh + s_hbh[h]) return t;
+    }
+    return -1;
+}
+int wpn_hit(int t, uint8_t shot)
+{
+    int c = R(O_CLASS + t) >> 4;
+    if (c == 2 || c == 3 || c == 6 || c == 8) { SOUND(0x27); return 0; }   /* shields: MM4's tink */
+    W(O_INBOX + t, shot);
+    return 1;
+}
+int wpn_find(int k, int kind, int phase)
+{
+    for (int s = 1; s <= 7; ++s) {
+        if (!is_ours(s) || R(S_AUX + s - 1) == EXPL_MARK) continue;
+        int ki = R(S_KIND + s - 1) - 1;
+        if (ki < k_wpn[k - 1].kind || ki >= k_wpn[k - 1].kind + k_wpn[k - 1].nkinds) continue;
+        if ((kind < 0 || ki == kind_index(k, kind)) && (phase < 0 || R(O_PHASE + s) == phase)) return s;
+    }
+    return -1;
+}
+void wpn_kill(int s)
+{
+    if (s < 1 || s > 7) return;
+    W(O_TYPE + s, 0); W(0x03FC + s, 0xFF); W(S_KIND + s - 1, 0); W(S_AUX + s - 1, 0);
+}
+int wpn_hittable(int t) { return t >= 8 && t <= 0x15 && hittable(t); }
+/* MM4 Skull Barrier (weapon 30, mm6_wpn4_skull.c) */
+#define BARRIER_K 30
+#define BARRIER_HALF 22                                        /* its 44 x 44 box */
+int mm6_weapons_barrier_touches(int x, int y, int hw, int hh, int brk)
+{
+    if (!s_on || !s_built4) return 0;
+    int b = wpn_find(BARRIER_K, -1, -1);
+    if (b < 0) return 0;
+    int bx = R(O_XPAGE + b) << 8 | R(O_X + b), by = R(O_Y + b);
+    if (abs(bx - x) > BARRIER_HALF + hw || abs(by - y) > BARRIER_HALF + hh) return 0;
+    if (brk) wpn_kill(b);
+    return 1;
+}
+/* MM4 (3A:810B): the barrier against a contact-only object (MM6 class $D, which
+ * shots pass) of an MM4 Robot Master's kind: a type with Skull value >= $80
+ * goes with the barrier, any other only breaks it. A boss's shots are one kind
+ * here, so the stage's shot type stands for them all (Bright $8C, Drill's blast
+ * $83, Pharaoh $85/$86, Ring $76, Dust $7A/$7B, Dive $7D, Skull $72: all $FF but
+ * Drill's; Toad has none: his class-$D object is the rain's damage tick). */
+static const uint8_t k_mm4_boss_shot[8] = {0x8C, 0x00, 0x83, 0x85, 0x76, 0x7A, 0x7D, 0x72};
+int wpn4_barrier_boss_shot(const Shot *o, int *destroy)
+{
+    int st = mm6_crossover_current();
+    if (st < 16 || st > 23 || R(0x51) || !k_mm4_boss_shot[st - 16] || mm6_enemies_boss_type(st) < 0) return -1;
+    int h0 = o->hitbox < 0x69 ? o->hitbox : 0x05, x = wpx(o->x), y = wpx(o->y);
+    for (int t = 0x15; t >= 9; --t) {
+        if (R(O_TYPE + t) != mm6_enemies_boss_type(st) || (R(O_CLASS + t) >> 4) != 0xD) continue;
+        int h = R(O_HITBOX + t), dx = (R(O_XPAGE + t) << 8 | R(O_X + t)) - x, dy = R(O_Y + t) - (y & 0xFF);
+        if (h >= 0x69 || abs(dx) > s_hbw[h0] + s_hbw[h] || abs(dy) > s_hbh[h0] + s_hbh[h]) continue;
+        *destroy = wpn4_tbl(0xD, k_mm4_boss_shot[st - 16]) >= 0x80;
+        return t;
+    }
+    return -1;
+}
+const uint8_t *wpn4_rom(void) { return s_built4 ? s_mm4 : NULL; }
+int wpn_expl_frames(void) { return s_expl_frames ? s_expl_frames : 10; }
+void wpn_explode(Shot *o)
+{
+    o->anim = -1; o->loop = 0;
+    int s = o->slot;
+    if (!s_expl_len || s < 1 || s > 7) { o->hidden = 1; return; }
+    W(O_SPRBANK + s, EXPL_BANK); W(O_ANIM_PAIR + s, 0xFE); W(O_ANIM_LO + s, s_expl_ptr); W(O_ANIM_HI + s, s_expl_ptr >> 8);
+    W(O_ANIM_LEN + s, s_expl_len); W(O_ANIM_TIMER + s, 1);
+}
+void wpn_explosion_at(int k, int x, int y)
+{
+    if (!s_expl_len || y < 0 || y > 0xEF) return;
+    int s = wpn_spawn(k, 0, x, y, 0, 0, 0x05, 1, 7);
+    if (s < 0) return;
+    W(S_AUX + s - 1, EXPL_MARK); W(O_TIMER + s, 0);
+    W(O_SPRBANK + s, EXPL_BANK); W(O_ANIM_PAIR + s, 0xFE); W(O_ANIM_LO + s, s_expl_ptr); W(O_ANIM_HI + s, s_expl_ptr >> 8);
+    W(O_ANIM_LEN + s, s_expl_len); W(O_ANIM_TIMER + s, 1);
+}
+int wpn_oam(int x, int y, int tile, int attr)
+{
+    if (x < 0 || x > 255 || y < 0 || y >= 0xEF) return 1;           /* off screen: skipped */
+    int i = R(0x8C);
+    if (i >= 0xFC) return 0;                                        /* keep the last entry for MM6's overflow mark */
+    W(0x0200 + i, y); W(0x0201 + i, tile); W(0x0202 + i, attr); W(0x0203 + i, x);
+    W(0x8C, i + 4);
+    return 1;
+}
+void wpn_set_kind(Shot *o, int kind)
+{
+    if (o->slot < 1 || o->slot > 7) return;
+    W(S_KIND + o->slot - 1, k_wpn[o->k - 1].kind + kind + 1);
+    o->kind = kind;
+    o->anim = -1; o->loop = 0;
+}
+int wpn4_tbl(int id, int t)
+{
+    if (!s_mm4 || id < 0 || id > 0xD || t < 0 || t > 0xFF) return -1;
+    return s_mm4[(unsigned)(0x20 | id) * 0x2000u + 0x1700u + (unsigned)t];
+}
+/* F's mm6_enemies.c defines the real one */
+__attribute__((weak)) int mm6_enemies_mm4_type(int slot) { (void)slot; return -1; }
+
+/* ---- platform objects (Rush, MM2 items) in enemy slots 8-$15 -------------- */
+/* type $81 running MM6's timer coroutine 38:8D95 (DEC $05B1,x / delete at 0):
+ * the hook below runs the weapon's platform() instead, so MM6's coroutine
+ * only runs (and deletes the object at once) if the hooks are off */
+#define PLAT_CONT_LO 0x95
+#define PLAT_CONT_HI 0x8D
+static int is_plat(int s)
+{
+    return s >= 8 && s <= 0x15 && R(O_TYPE + s) == CARRIER && R(O_BANK + s) == 0x38 && R(O_CONT_HI + s) == PLAT_CONT_HI &&
+           R(O_CONT_LO + s) == PLAT_CONT_LO;
+}
+int wpn_plat_spawn(int k, int x, int y, int right)
+{
+    for (int s = 0x15; s >= 8; --s) {                           /* 3F:E59B order */
+        if (R(O_TYPE + s)) continue;
+        static const uint16_t clr[] = {O_DIR, O_VX, O_VYSUB, O_VY, O_PHASE, O_TIMER, O_INBOX, O_XSUB, O_YSUB, O_YPAGE,
+                                       O_CLASS, O_ANIM_LO, O_ANIM_HI};
+        for (unsigned i = 0; i < sizeof clr / sizeof clr[0]; ++i) W(clr[i] + s, 0);
+        W(O_TYPE + s, CARRIER); W(O_BANK + s, 0x38); W(O_CONT_LO + s, PLAT_CONT_LO); W(O_CONT_HI + s, PLAT_CONT_HI);
+        W(O_VXSUB + s, 1); W(0x03FC + s, 0xFF); W(0x03E5 + s, k); W(O_HITBOX + s, 0x4A);
+        W(O_FLAGS + s, right ? 0x40 : 0);
+        W(O_XPAGE + s, x >> 8); W(O_X + s, x); W(O_Y + s, y); W(O_YPAGE + s, y < 0 ? 0xFF : 0);
+        return s;
+    }
+    return -1;
+}
+int wpn_plat_find(int k, int n)
+{
+    for (int s = 0x15; s >= 8; --s)
+        if (is_plat(s) && R(0x03E5 + s) == k && !n--) return s;
+    return -1;
+}
+int wpn_plat_count(int k) { int n = 0; while (wpn_plat_find(k, n) >= 0) ++n; return n; }
+void wpn_plat_kill(int s) { W(O_TYPE + s, 0); W(0x03FC + s, 0xFF); W(O_CLASS + s, 0); }
+void wpn_plat_frame(int s, int k, int kind, int anim)
+{
+    int ki = kind_index(k, kind), n = k_wpn_kind[ki].frames;
+    int fs = s_fs_base[ki] + (anim < 0 ? n : anim < n ? anim : n - 1);
+    set_frameset(s, ki, fs);
+    W(O_FLAGS + s, (R(O_FLAGS + s) & ~1) | (s_fs_empty[bank_of(ki)][fs] ? 1 : 0));   /* MM2's blank frames */
+}
+void wpn_plat_solid(int s, int on)
+{
+    int h = R(O_HITBOX + s);
+    int rest = 11 + (h < 0x69 ? s_hbh[h] : 4);                  /* 38:8F96: player half-height 12 + h - 1 */
+    int feet = (int)(int8_t)R(O_YPAGE) * 256 + R(O_Y) + R(O_HITBOX);
+    int top = (int)(int8_t)R(O_YPAGE + s) * 256 + R(O_Y + s);
+    W(O_CLASS + s, on && feet - top <= -rest && R(0x05C8) < 0x80 ? 0x50 : 0);
+}
+/* Mega Man standing on platform s: his y = its top - rest (sub-pixel 0), the
+ * height 38:8F96 puts him at (a relative carry would be undone by MM6's
+ * gravity, which sinks him 0x40 sub-pixels a frame until the snap) */
+void wpn_plat_carry(int s)
+{
+    int h = R(O_HITBOX + s);
+    int rest = 11 + (h < 0x69 ? s_hbh[h] : 4);
+    int y = (int)(int8_t)R(O_YPAGE + s) * 256 + R(O_Y + s) - rest - R(O_HITBOX);
+    W(O_YPAGE, (uint8_t)(y >> 8)); W(O_Y, (uint8_t)y); W(0x04E2, 0);
+}
+/* Rush (MM3) and MM4's balloons: removed when the menu opens (MM4 clears slots 1-4) */
+static int is_rush_plat(int s) { int k = R(0x03E5 + s); return is_plat(s) && ((k >= 17 && k <= 19) || k == 32); }
+static int item_out(void)
+{
+    for (int s = 8; s <= 0x15; ++s) if (is_plat(s) && R(0x03E5 + s) >= 20 && R(0x03E5 + s) <= 22) return 1;
+    return 0;
+}
+
+/* ---- firing (38:856A) ----------------------------------------------------- */
+/* 3F:E55D for the player: frameset y from slot 0's sprite bank */
+static void player_frameset(int y)
+{
+    unsigned b = R(O_SPRBANK);
+    unsigned lo = mm6_controls_prg(b, 0x8600 + y), hi = mm6_controls_prg(b, 0x8700 + y), p = lo | hi << 8;
+    W(O_ANIM_LO, lo); W(O_ANIM_HI, hi);
+    unsigned len = mm6_controls_prg(p < 0xA000 ? b : b + 1, p) & 0x7F;
+    if (len < R(O_ANIM_LEN)) W(O_ANIM_TIMER, 1);
+    W(O_ANIM_LEN, len);
+}
+static int on_fire(uint16_t addr)
+{
+    (void)addr;
+    int k = sel();
+    if (!k) return 0;
+    if (src_of(k) && R(0x07F8) == R(0x07F9)) poke_tiles(k);
+    const WpnDef *d = def_of(k);
+    if (d && d->fire && d->fire(k)) {                          /* 38:8615 + E55D */
+        wpn_can_shoot();
+        W(0x97, 0x10); W(0x98, 0x18); W(0x9E, 0);
+        if (R(0x96) < 0x80) player_frameset(R(0x96));
+        if (!d->silent) SOUND(0x23);
+    } else if (R(0x97)) {                                       /* 38:86B2: the pose ends */
+        W(0x97, R(0x97) - 1);
+        if (!R(0x97)) {
+            player_frameset(mm6_controls_prg(0x3F, 0xE114 + ((R(0x9B) << 3 | R(0x94)) & 0xFF)));
+            W(0x98, 0);
+        }
+    }
+    return 1;                                                   /* RTS */
+}
+
+/* ---- shots (3F:E482, X = $8F) -------------------------------------------- */
+/* MM2: a weapon that does 0 damage to an enemy bounces off it. MM6's 8FDF
+ * would delete the shot (class-1 target that survives), so the first target
+ * 8FDF would test is checked here: an MM2 enemy immune to the weapon gets
+ * MM6's own deflect (38:90D6) instead, as with a buster shot on a shield.
+ * Crash Bomber is left alone (MM2 attaches it; mm6_wpn_crash.c). */
+static int mm2_deflect(int s, int k, const Shot *o)
+{
+    if (!o->shot || o->nohit || k == 8 || k == 30 || mm6_crossover_current() < 0) return 0;   /* (MM4 Skull Barrier: deleted, not deflected) */
+    int bw = s_hbw[o->hitbox], bh = s_hbh[o->hitbox], x = wpx(o->x), y = wpx(o->y);
+    for (int t = 0x15; t >= 8; --t) {
+        int c = R(O_CLASS + t) >> 4;
+        if (!R(O_TYPE + t) || c == 5 || c == 7 || c == 0xD || (!c && !R(O_CLASS + t))) continue;
+        int h = R(O_HITBOX + t), dx = (R(O_XPAGE + t) << 8 | R(O_X + t)) - x, dy = R(O_Y + t) - (y & 0xFF);
+        if (h >= 0x69 || abs(dx) > bw + s_hbw[h] || abs(dy) > bh + s_hbh[h]) continue;
+        if (k >= 23) {                                          /* MM4: 0 in its table = tink */
+            int m = mm6_enemies_mm4_type(t);
+            if (m < 0 || mm6_weapons_mm4_damage(m, o->shot) != 0) return 0;
+        } else if (k <= 8) {
+            int m = mm6_enemies_mm2_type(t);
+            if (m < 0 || mm6_weapons_mm2_damage(m, -1, o->shot) != 0) return 0;   /* 8FDF hits it normally */
+        } else {                                                /* MM3: 0 = tink; $58 (freeze) is Spark's */
+            int m = mm6_enemies_mm3_type(t);
+            if (m < 0 || wpn3_damage(k, m) != 0) return 0;
+        }
+        int sp = abs(o->vx) >> 8;
+        W(O_CLASS + s, 0); W(S_KIND + s - 1, 0);                /* MM6 owns it from now on */
+        W(O_VX + s, sp < 2 ? 2 : sp); W(O_VXSUB + s, 0); W(O_VY + s, 0); W(O_VYSUB + s, 0xFC);
+        uint8_t f = R(O_FLAGS + s) ^ 0x40;
+        W(O_FLAGS + s, f); W(O_DIR + s, mm6_controls_prg(0x38, 0x9117 + (f >> 6 & 1)));
+        SOUND(0x27);
+        return 1;
+    }
+    return 0;
+}
+static int on_object(uint16_t addr)
+{
+    (void)addr;
+    if (!s_on || cyc_mod_isolated()) return 0;
+    int s = R(0x8F);
+    /* E482 is JMP ($0008): the object loop's AI call (where $08/$09 = the slot's
+     * continuation) and also 8FDF's hit-handler call with X = the shot. Only the
+     * first runs the AI. */
+    if (s >= 0 && s <= 0x17 && (R(0x08) != R(O_CONT_LO + s) || R(0x09) != R(O_CONT_HI + s))) return 0;
+    if (is_plat(s)) {                                           /* Rush, MM2 items */
+        int k = R(0x03E5 + s);
+        const WpnDef *d = k >= 1 && k <= WPN_COUNT ? def_of(k) : NULL;
+        if (d && d->platform) d->platform(s); else wpn_plat_kill(s);
+        return 1;
+    }
+    if (s >= 8 && s <= 0x15) return mm6_weapons_freezes(s);    /* Time Stopper */
+    if (s < 1 || s > 7 || !is_ours(s)) return 0;
+    int i = s - 1, ki = R(S_KIND + i) - 1, k = 0;
+    for (int w = 1; w <= WPN_COUNT; ++w) if (k_wpn[w - 1].nkinds && ki >= k_wpn[w - 1].kind && ki < k_wpn[w - 1].kind + k_wpn[w - 1].nkinds) k = w;
+    if (!R(O_CLASS + s) && R(O_VYSUB + s) == 0xFC && R(S_AUX + i) != EXPL_MARK) {   /* 8FDF deflected it (90D6 sets $05DF = $FC): MM6 moves it away */
+        W(S_KIND + i, 0);
+        return 0;
+    }
+    if (R(S_AUX + i) == EXPL_MARK) {                            /* wpn_explosion_at: shown, then gone */
+        int t = R(O_TIMER + s) + 1;
+        if (t >= s_expl_frames) { W(O_TYPE + s, 0); W(0x03FC + s, 0xFF); W(S_KIND + i, 0); W(S_AUX + i, 0); return 1; }
+        W(O_TIMER + s, t);
+        return 1;
+    }
+    const WpnDef *d = def_of(k);
+    if (!k || !d || !d->shot) { W(O_TYPE + s, 0); W(0x03FC + s, 0xFF); return 1; }
+    Shot o;
+    memset(&o, 0, sizeof o);
+    o.slot = s; o.k = k; o.kind = ki - k_wpn[k - 1].kind;
+    o.x = (int32_t)(R(O_XPAGE + s) << 16 | R(O_X + s) << 8 | R(O_XSUB + s));
+    o.y = (int32_t)((int8_t)R(O_YPAGE + s) * 65536 + (R(O_Y + s) << 8 | R(O_YSUB + s)));
+    o.vx = (int16_t)(R(S_VXL + i) | R(S_VXH + i) << 8); o.vy = (int16_t)(R(S_VYL + i) | R(S_VYH + i) << 8);
+    o.phase = R(O_PHASE + s); o.timer = R(O_TIMER + s); o.aux = R(S_AUX + i);
+    o.right = (R(O_FLAGS + s) & 0x40) != 0;
+    o.shot = R(O_CLASS + s); o.hitbox = R(O_HITBOX + s); o.anim = -1;
+    int kind0 = o.kind;
+    d->shot(&o);
+    if (o.fate == 2) { W(O_TYPE + s, 0); W(0x03FC + s, 0xFF); W(S_KIND + i, 0); W(S_AUX + i, 0); return 1; }
+    if (o.kind != kind0 && o.kind >= 0 && o.kind < k_wpn[k - 1].nkinds) {   /* shot() switched sprite kind */
+        ki = k_wpn[k - 1].kind + o.kind;
+        W(S_KIND + i, ki + 1);
+        if (o.anim < 0 && !o.loop) o.anim = 0;
+    }
+    W(O_XPAGE + s, (uint8_t)(o.x >> 16)); W(O_X + s, (uint8_t)(o.x >> 8)); W(O_XSUB + s, (uint8_t)o.x);
+    W(O_YPAGE + s, (uint8_t)(o.y >> 16)); W(O_Y + s, (uint8_t)(o.y >> 8)); W(O_YSUB + s, (uint8_t)o.y);
+    W(O_VX + s, 0); W(O_VY + s, 0); W(O_VYSUB + s, 0);   /* 9AF7 moves by these ($05B1 + slot is S_KIND) */
+    W(S_VXL + i, o.vx); W(S_VXH + i, o.vx >> 8); W(S_VYL + i, o.vy); W(S_VYH + i, o.vy >> 8);
+    W(O_PHASE + s, o.phase); W(O_TIMER + s, o.timer); W(S_AUX + i, o.aux);
+    W(O_CLASS + s, o.shot); W(O_HITBOX + s, o.hitbox);
+    int fs = -1;
+    if (o.loop) fs = s_fs_base[ki] + k_wpn_kind[ki].frames;
+    else if (o.anim >= 0) fs = s_fs_base[ki] + (o.anim < k_wpn_kind[ki].frames ? o.anim : k_wpn_kind[ki].frames - 1);
+    if (fs >= 0) set_frameset(s, ki, fs);
+    int empty = fs >= 0 && s_fs_empty[bank_of(ki)][fs];
+    W(O_FLAGS + s, (R(O_FLAGS + s) & 0x20) | (o.right ? 0x40 : 0) | (o.hidden || empty ? 1 : 0));
+    if (mm2_deflect(s, k, &o)) return 0;
+    return o.nohit;                                             /* 0: MM6's 9AF7 hit test and off-screen check */
+}
+
+/* ---- Mega Man's colours (3E:C9EF, A = palette set) ------------------------- */
+static void apply_palette(int k)
+{
+    W(0x0370, 0x0F); W(0x0371, k_wpn[k - 1].pal[0]); W(0x0372, k_wpn[k - 1].pal[1]); W(0x0373, k_wpn[k - 1].pal[2]);
+    W(0x46, 1);
+}
+static int on_palette(uint16_t addr)
+{
+    (void)addr;
+    CycModRegs r; cyc_mod_regs(&r);
+    int k = sel();
+    if (!k && s_on) k = k_of(R(W_STASH));
+    if (s_on && R(W_GET) >= 1 && R(W_GET) <= WPN_COUNT && r.a == 0xAF) k = R(W_GET);   /* weapon get: $AF + $0699 (0) */
+    else if (!k || r.a != PAL_SET) return 0;
+    apply_palette(k);
+    return 1;
+}
+
+void wpn_tile_copy(int k, int t, int dst, int on)
+{
+    if (k < 1 || k > WPN_COUNT || !src_of(k) || t < 0x71 || t - 0x71 >= k_wpn[k - 1].ntiles) return;
+    const uint8_t *src = src_of(k) + k_wpn[k - 1].tile[t - 0x71];
+    for (int b = 0; b < 16; ++b) cyc_mod_chr_poke((uint16_t)(0x1000 + 16 * dst + b), on ? src[b] : 0);
+}
+
+/* ---- shot tiles $71-$7F (every stage frame, 3F:E41C) ---------------------- */
+static void poke_tiles(int k)
+{
+    const WpnInfo *w = &k_wpn[k - 1];
+    for (int t = 0; t < w->ntiles; ++t)
+        for (int b = 0; b < 16; ++b) cyc_mod_chr_poke((uint16_t)(0x1710 + 16 * t + b), src_of(k)[w->tile[t] + b]);
+}
+static int on_frame(uint16_t addr)
+{
+    (void)addr;
+    int k = sel();
+    if (k && src_of(k) && R(0x07F8) == R(0x07F9)) poke_tiles(k);
+    if (s_on && R(W_FROZEN) == 2 && !wpn_count(23, -1)) W(W_FROZEN, 0);   /* Flash Stopper lost (death, scene) */
+    return 0;
+}
+
+/* ---- ownership (3B:BA3F, stage entry: MM6 refills its weapons) ------------- */
+/* boss k-1 beaten gives weapon k (1-16); MM3: Rush Coil from the start, Rush
+ * Jet with Needle Man (boss 8), Rush Marine with Shadow Man (boss 15); MM2
+ * (boss_beaten_mask_hi $C281): Item-1 with Heat Man (0), Item-2 with Air Man
+ * (1), Item-3 with Flash Man (5). MM4 boss j (16 + j) gives weapon 23 + j;
+ * MM4's adaptor items lie in Dive Man's (Wire) and Pharaoh Man's (Balloon)
+ * stages: here they come with those stages' bosses (22, 19). */
+static int owned_by(int beaten, int k)
+{
+    if (!src_of(k)) return 0;
+    if (k == 31) return beaten >> 22 & 1;
+    if (k == 32) return beaten >> 19 & 1;
+    if (k >= 23) return beaten >> (16 + k - 23) & 1;
+    if (k <= 16) return beaten >> (k - 1) & 1;
+    if (k >= 20) return beaten >> (k == 20 ? 0 : k == 21 ? 1 : 5) & 1;
+    return k == 17 ? 1 : k == 18 ? beaten >> 8 & 1 : beaten >> 15 & 1;
+}
+static int on_stage_entry(uint16_t addr)
+{
+    (void)addr;
+    if (!s_on) return 0;
+    int beaten = mm6_bosses_beaten();
+    for (int k = 1; k <= WPN_COUNT; ++k) W(ea(k), owned_by(beaten, k) ? 0x1B : 0x80);
+    W(W_FROZEN, 0); W(W_STASH, 0); W(W_GET, 0); W(W4_RAIN_HIT, 0); W(W4_RAIN_HIT + 1, 0); W(W4_RAIN_SHOW, 0);
+    s_page = 0; s_pending = 0;
+    return 0;
+}
+const char *mm6_weapons_name(int k) { return k >= 1 && k <= WPN_COUNT && src_of(k) ? k_wpn[k - 1].name : NULL; }
+
+/* ---- MM6's weapon-get screen (3B:BD1B) for an MM2 boss --------------------
+ * mm6_crossover's stage overrides make F700[0] = 0 (the screen runs with the
+ * buster as a stand-in until its demo) and put the MM2 name in text list $60.
+ * $0698 (free) = k while it runs: its palette $AF+$0699 becomes the MM2
+ * colours, and 3B:BE42 (after the grant and the gfx load) selects the MM2
+ * weapon for the demo, which fires through the 856A hook. */
+void mm6_weapons_get(int k) { if (s_on && k >= 1 && k <= WPN_COUNT) W(W_GET, k); }
+static int on_get_demo(uint16_t addr)
+{
+    (void)addr;
+    int k = R(W_GET);
+    if (!s_on || k < 1 || k > WPN_COUNT || !src_of(k)) return 0;
+    W(0x0699, val_of(k)); W(ea(k), 0x1B);
+    poke_tiles(k);
+    return 0;
+}
+
+void mm6_weapons_grant(int k)
+{
+    if (s_on && k >= 1 && k <= WPN_COUNT && src_of(k)) W(ea(k), 0x1B);
+}
+
+/* ---- menu page 2 ------------------------------------------------------------ */
+static const char *const k_page1_name[10] = {"M.BUSTER", "Y.SPEAR", "W.STORM", "B.ATTACK", "F.BLAST",
+                                             "PLANT.B", "KNIGHT.C", "SILVER.T", "C.FLASH", "BEAT"};
+static const uint8_t k_page1_icon[10][4] = {{0x70, 0x71, 0x72, 0x73}, {0x6E, 0x6F, 0x7E, 0x7F}, {0x6C, 0x6D, 0x7C, 0x7D},
+    {0x48, 0x49, 0x58, 0x59}, {0x4C, 0x4D, 0x5C, 0x5D}, {0x68, 0x69, 0x78, 0x79}, {0x66, 0x67, 0x76, 0x77},
+    {0x6A, 0x6B, 0x7A, 0x7B}, {0x4A, 0x4B, 0x5A, 0x5B}, {0x74, 0x75, 0xE6, 0xE7}};
+#define ICON_TILE 0x80                 /* BG tiles $80-$9F: never used by the menu screen */
+
+static uint8_t font(char c)
+{
+    if (c >= '0' && c <= '9') return (uint8_t)(1 + c - '0');
+    if (c >= 'A' && c <= 'Z') return (uint8_t)(0x20 + c - 'A');
+    return c == '.' ? 0x46 : 0;
+}
+/* sprite tiles of weapon k's icon frame -> 16x16 of BG tiles $80+4(cell-1).. */
+static void poke_icon(int k, int cell)
+{
+    const WpnInfo *w = &k_wpn[k - 1];
+    uint8_t px[16][16];
+    memset(px, 0, sizeof px);
+    for (int i = 0; i < w->nicon; ++i) {
+        const WpnIconSpr *sp = &k_wpn_icon[w->icon + i];
+        for (int r = 0; r < 8; ++r)
+            for (int c = 0; c < 8; ++c) {
+                int sr = sp->attr & 0x80 ? 7 - r : r, sc = sp->attr & 0x40 ? 7 - c : c;
+                const uint8_t *src = src_of(k);
+                int v = (src[sp->off + sr] >> (7 - sc) & 1) | (src[sp->off + 8 + sr] >> (7 - sc) & 1) << 1;
+                int y = sp->y + 8 + r, x = sp->x + 8 + c;
+                if (v && x >= 0 && x < 16 && y >= 0 && y < 16) px[y][x] = (uint8_t)v;
+            }
+    }
+    for (int q = 0; q < 4; ++q)
+        for (int r = 0; r < 8; ++r) {
+            uint8_t lo = 0, hi = 0;
+            for (int c = 0; c < 8; ++c) {
+                int v = px[(q >> 1) * 8 + r][(q & 1) * 8 + c];
+                lo |= (uint8_t)((v & 1) << (7 - c)); hi |= (uint8_t)((v >> 1 & 1) << (7 - c));
+            }
+            uint16_t a = (uint16_t)((ICON_TILE + 4 * (cell - 1) + q) * 16 + r);
+            cyc_mod_chr_poke(a, lo); cyc_mod_chr_poke((uint16_t)(a + 8), hi);
+        }
+}
+static void put(int row, int col, const uint8_t *t, int n) { cyc_mod_ciram_upload((size_t)(row * 32 + col), t, (size_t)n); }
+/* weapon k in cell i (1-9) of page p (1 MM2, 2 MM3, 3 Rush, 4 MM2 items), 0 =
+ * none. MM2's own menu lists the items after the weapons (its page 2: F M C
+ * 1 2 3), so they get their own page right after the MM2 page, cells 1-3.
+ * (Cell 9 is MM6's Beat cell: $0691 is Beat's energy, which MM6's fire code
+ * 38:85xx reads to call Beat, and the menu draws the BEAT plate boxes over it
+ * as sprites, so an item there would be hidden and share Beat's byte.) */
+/* Page 5 = MM4 (cells 1-8, MM4 stage order); MM4's Wire and Balloon adaptors
+ * share the Rush page (cells 4, 5), MM4's own word for Rush is "adaptor" too. */
+static int k_at(int page, int i)
+{
+    int k = i < 1 || i > 9 ? 0 : page == 1 && i <= 8 ? i : page == 2 && i <= 8 ? 8 + i :
+            page == 3 && i <= 3 ? 16 + i : page == 3 && i <= 5 ? 27 + i : page == 4 && i <= 3 ? 19 + i :
+            page == 5 && i <= 8 ? 22 + i : 0;
+    return k && src_of(k) ? k : 0;
+}
+static int page_of(int k) { return k <= 8 ? 1 : k <= 16 ? 2 : k <= 19 ? 3 : k <= 22 ? 4 : k <= 30 ? 5 : 3; }
+static int cell_of(int k) { return k <= 8 ? k : k <= 16 ? k - 8 : k <= 19 ? k - 16 : k <= 22 ? k - 19 : k <= 30 ? k - 22 : k - 27; }
+/* one menu cell: position i (column i/5, row i%5) */
+static void draw_cell(int i, int page)
+{
+    int c = i / 5, r = i % 5, row = 10 + 2 * r;
+    int energy = R(0x0688 + i);              /* the page's view is swapped in already */
+    int k = page ? k_at(page, i) : 0;
+    int owned = i == 0 || (energy != 0x80 && (!page || k));
+    uint8_t icon[4] = {0}, name[8] = {0}, bar[7] = {0};
+    if (owned) {
+        const char *nm = page && i ? k_wpn[k - 1].name : k_page1_name[i];
+        if (page && i) for (int q = 0; q < 4; ++q) icon[q] = (uint8_t)(ICON_TILE + 4 * (i - 1) + q);
+        else memcpy(icon, k_page1_icon[i], 4);
+        for (int q = 0; q < 8 && nm[q]; ++q) name[q] = font(nm[q]);
+        int e = i == 0 ? 0x1B : energy, n = 0;          /* 38:9A2A */
+        if (e < 0x80) {
+            for (int q = 0; q < e >> 2; ++q) bar[n++] = 0x0F;
+            bar[n++] = (uint8_t)(0x0C + (e & 3));
+        }
+        while (n < 7) bar[n++] = 0x0B;
+    }
+    int ic = c ? 18 : 4, tc = c ? 21 : 7;
+    put(row, ic, icon, 2); put(row + 1, ic, icon + 2, 2);
+    put(row, tc, name, 8); put(row + 1, tc, bar, 7);
+}
+/* a page > 0 shows its weapons' energies in $0689-$0691 (MM6's view): written
+ * back to $06AF+k when it goes (E-tanks cannot change them) */
+static void show_page(int page)
+{
+    if (page == s_page) return;
+    if (s_page)
+        for (int i = 1; i <= 9; ++i) { int k = k_at(s_page, i); if (k) W(ea(k), R(0x0688 + i)); }
+    else
+        for (int i = 0; i < 9; ++i) s_saved[i] = R(0x0689 + i);
+    if (page)
+        for (int i = 1; i <= 9; ++i) {
+            int k = k_at(page, i);
+            W(0x0688 + i, k ? R(ea(k)) : 0x80);
+            if (k && R(ea(k)) != 0x80) poke_icon(k, i);
+        }
+    else
+        for (int i = 0; i < 9; ++i) W(0x0689 + i, s_saved[i]);
+    s_page = (uint8_t)page;
+    for (int i = 0; i < 10; ++i) draw_cell(i, page);
+}
+static int page_any(int page)
+{
+    for (int i = 1; i <= 9; ++i) { int k = k_at(page, i); if (k && R(ea(k)) != 0x80) return 1; }
+    return 0;
+}
+/* the cursor's cell is not owned on this page: back to M.BUSTER (lists $2A, $20) */
+static void cursor_home(void)
+{
+    static const uint8_t att[24] = {0xFF, 0xAF, 0xAF, 0xAF, 0x0F, 0x0F, 0x0F, 0xCF, 0xFF, 0, 0, 0, 0, 0, 0, 0xCC,
+                                    0xFF, 0, 0, 0, 0, 0, 0, 0xCC};
+    W(0x06A2, 0); W(0x06A3, 0); W(0x0699, 0);
+    cyc_mod_ciram_upload(0x3D0, att, sizeof att);
+}
+static int menu_ok(void) { return s_on && !mm6_coop_ready(); }
+static int on_menu_open(uint16_t addr)
+{
+    (void)addr;
+    if (!menu_ok()) return 0;
+    W(W_FROZEN, 0); s_page = 0; W(W_COUNTER, 0);
+    for (int s = 8; s <= 0x15; ++s) if (is_rush_plat(s)) wpn_plat_kill(s);   /* (924D removed him already) */
+    int k = sel();
+    if (k) { show_page(page_of(k)); W(0x0699, cell_of(k)); }
+    return 0;
+}
+/* 3F:EAB3: MM6's tough enemies read damage from tables by weapon id
+ * (EB42/EB52/EB62) where id E is 0 = immune. An MM2 shot is passed as the
+ * buster (id 1), which those tables 1-2 treat as "damage = nibble" (table 0
+ * stays immune to it, as to the buster). */
+static int on_tough_hit(uint16_t addr)
+{
+    (void)addr;
+    unsigned x = R(0x8F), v = R(0x056C + x);
+    if (s_on && (v & 0xF0) == 0xE0) W(0x056C + x, 0x10 | (v & 0x0F));
+    return 0;
+}
+/* 38:924D (Start -> pause menu): MM2 doesn't open the menu while a weapon
+ * object is out (weapon_menu_wait_clear $C575): during Time Stopper, or with
+ * an item platform out */
+static int on_menu_block(uint16_t addr)
+{
+    (void)addr;
+    if (!s_on) return 0;
+    if (R(W_FROZEN) || item_out()) return 1;
+    if (s_built4 && sel() == 24 && wpn_count(24, -1)) return 1;   /* MM4: no pause while Rain Flush runs */
+    if (R(0x42) & 0x10)                                         /* MM3: Start removes Rush at once */
+        for (int s = 8; s <= 0x15; ++s) if (is_rush_plat(s)) wpn_plat_kill(s);
+    return 0;
+}
+
+/* ---- sprite draw (3F:E1DD, and E1E1 which the stage loop D1E4 calls directly):
+ * Mega Man hidden while he rides Rush Marine (running twice is harmless) ---- */
+static int on_draw(uint16_t addr)
+{
+    if (!s_on || cyc_mod_isolated()) return 0;
+    mm6_rush_draw();
+    W(W_OAM0, addr == 0xE1E1 ? R(0x8C) : 0);                    /* where the pass starts (mm6_crossover4.c's split) */
+    if (addr == 0xE1E1) {                                       /* $8C = the OAM index here (E1DD clears it after its hook) */
+        const WpnDef *d = def_of(sel());
+        if (d && d->draw) d->draw();
+        mm6_wpn4_rain_show_draw();
+    }
+    return 0;
+}
+static int on_menu_loop(uint16_t addr)
+{
+    (void)addr;
+    if (!menu_ok() || !(R(0x42) & 0x20)) return 0;
+    int next = s_page;
+    if (s_page) for (int i = 1; i <= 9; ++i) { int k = k_at(s_page, i); if (k) W(ea(k), R(0x0688 + i)); }
+    do next = k_page_next[next]; while (next && !page_any(next));
+    if (next == s_page) return 0;                             /* no crossover weapon yet: one page */
+    show_page(next);
+    int pos = R(0x0699);
+    if (R(0x06A4) == 1 && pos && R(0x0688 + pos) == 0x80) cursor_home();   /* weapon section */
+    return 0;
+}
+static int on_menu_close(uint16_t addr)
+{
+    (void)addr;
+    if (!menu_ok()) return 0;
+    W(W_COUNTER, 0);
+    if (!s_page) return 0;
+    int pos = R(0x0699), k = k_at(s_page, pos);
+    show_page(0);
+    if (k) { s_pending = (uint8_t)k; W(0x0699, 0); }
+    return 0;
+}
+static int on_menu_closed(uint16_t addr)
+{
+    (void)addr;
+    int k = s_pending;
+    if (!s_on || !k) return 0;
+    s_pending = 0;
+    if (R(0x0699) != val_of(k)) for (int i = 0; i < 7; ++i) W(W_MISC + i, 0);
+    W(W_TIMER, 0); W(W_CHARGE, 0);                             /* a weapon chosen: its scratch starts clean */
+    W(0x0699, val_of(k)); W(0xAE, PAL_SET);
+    apply_palette(k);
+    poke_tiles(k);
+    return 0;
+}
+
+/* ---- scenes (39:9AC4 reloads gfx by $0699; 9AE5 is its RTS) ---------------- */
+static int on_scene(uint16_t addr)
+{
+    if (!s_on) return 0;
+    if (addr == 0x9AC4) {
+        if (sel()) { W(W_STASH, R(0x0699)); W(0x0699, 0); }
+    } else if (R(W_STASH)) {
+        W(0x0699, R(W_STASH)); W(W_STASH, 0);
+    }
+    return 0;
+}
+
+/* ---- damage ---------------------------------------------------------------- */
+/* MM2 damage tables (headerless PRG offsets): enemies by MM2 type, bosses by boss id */
+static const uint32_t k_enemy_tbl[9] = {0x3E998, 0x3EA14, 0x3EA8C, 0x3EB04, 0x3EB7C, 0x3EBF4, 0, 0x3ECE4, 0x3EC6C};
+static const uint32_t k_boss_tbl[9] = {0x2E942, 0x2E950, 0x2E95E, 0x2E96C, 0x2E97A, 0x2E988, 0, 0x2E9A4, 0x2E996};
+int mm6_weapons_mm2_damage(int mm2_type, int boss, uint8_t shot)
+{
+    int k = sel();
+    if (!k || k > 8 || !s_mm2 || (shot >> 4) != 0xE) return -1;
+    if (k == 6) return 0;                                       /* Time Stopper: no shots */
+    if (boss >= 0) {
+        if (boss > 13) return 0;
+        if (k == 1) {                                          /* Atomic: full entry first (0 / $FF) */
+            int full = s_mm2[k_boss_tbl[1] + boss];
+            if (!full || full == 0xFF) return 0;
+            int lvl = shot & 0x0F;
+            return lvl >= 3 ? full : lvl == 2 ? 3 * s_mm2[k_boss_tbl[0] + boss] : s_mm2[k_boss_tbl[0] + boss];
+        }
+        int v = s_mm2[k_boss_tbl[k] + boss];
+        return v == 0xFF ? 0 : v;
+    }
+    if (mm2_type < 0 || mm2_type > 0x77) return 0;
+    if (k == 1) {
+        int lvl = shot & 0x0F;
+        return lvl >= 3 ? s_mm2[k_enemy_tbl[1] + mm2_type] : (lvl == 2 ? 3 : 1) * s_mm2[k_enemy_tbl[0] + mm2_type];
+    }
+    return s_mm2[k_enemy_tbl[k] + mm2_type];
+}
+
+/* MM3 damage tables (bank $0A, headerless PRG): $A100 buster, $A200 Needle,
+ * $A300 Magnet, $A400 Gemini, $A500 Hard, $A600 Top, $A700 Snake, $A800 Spark,
+ * $A900 Shadow, indexed by the enemy's routine (bank $00 $A100 + global id) */
+int wpn3_damage(int k, int mm3_type)
+{
+    if (!s_mm3 || k < 9 || k > 19 || mm3_type < 0 || mm3_type > 0xFF) return -1;
+    unsigned tbl = k <= 16 ? 0x14200u + 0x100u * (unsigned)(k - 9) : 0x14100u;
+    return s_mm3[tbl + s_mm3[0x0100u + (unsigned)mm3_type]];
+}
+int mm6_weapons_mm3_damage(int mm3_type, uint8_t shot)
+{
+    int k = sel();
+    if (k < 9 || k > 19 || (shot >> 4) != 0xE) return -1;
+    return wpn3_damage(k, mm3_type);
+}
+/* MM3 bosses' damage row (P GE NE HA MA TO SN SP SH) index of the selected weapon */
+int mm6_weapons_mm3_index(void)
+{
+    static const int8_t k_idx[11] = {2, 4, 1, 3, 5, 6, 7, 8, 0, 0, 0};
+    int k = sel();
+    return k >= 9 && k <= 19 ? k_idx[k - 9] : -1;
+}
+
+/* MM4 damage tables (bank $20 | weapon id, $B700 + entity type) */
+static const uint8_t k_mm4_id[10] = {0xC, 0x4, 0x9, 0xB, 0x8, 0xA, 0x7, 0xD, 0x5, 0x6};   /* weapons 23-32 */
+int mm6_weapons_mm4_index(void)
+{
+    int k = sel();
+    return k >= 23 && k <= 32 ? k_mm4_id[k - 23] : -1;
+}
+int mm6_weapons_mm4_damage(int mm4_type, uint8_t shot)
+{
+    int id = mm6_weapons_mm4_index();
+    if (id < 0 || (shot >> 4) != 0xE || !s_mm4) return -1;
+    int v = wpn4_tbl(id == 0xC ? 0 : id, mm4_type);             /* Flash Stopper fires buster pellets */
+    if (v < 0) return 0;
+    if (id == 0xB && (shot & 0x0F) >= 3 && v < 0x80) v = 3 * v > 0x7F ? 0x7F : 3 * v;   /* full Pharaoh Shot */
+    return v;
+}
+
+/* ---- savestate: the menu state ------------------------------------------------ */
+static int ss_get(uint8_t *out, int cap)
+{
+    if (cap < 11) return -1;
+    out[0] = s_page; out[1] = s_pending; memcpy(out + 2, s_saved, 9);
+    return 11;
+}
+static int ss_valid(const uint8_t *in, int len) { return !len || (in && len == 11 && in[0] < NPAGES && in[1] <= WPN_COUNT); }
+static int ss_set(const uint8_t *in, int len)
+{
+    if (!ss_valid(in, len)) return 0;
+    if (!len) { s_page = s_pending = 0; memset(s_saved, 0, 9); return 1; }
+    s_page = in[0]; s_pending = in[1]; memcpy(s_saved, in + 2, 9);
+    return 1;
+}
+
+/* ---- enable / register ----------------------------------------------------- */
+static const char *const k_hooks[] = {"mm6.wpn.fire", "mm6.wpn.shot", "mm6.wpn.palette", "mm6.wpn.frame",
+    "mm6.wpn.stage-entry", "mm6.wpn.menu-open", "mm6.wpn.menu-loop", "mm6.wpn.menu-close", "mm6.wpn.menu-closed",
+    "mm6.wpn.scene", "mm6.wpn.scene-end", "mm6.wpn.menu-form-loop", "mm6.wpn.menu-tank-loop", "mm6.wpn.get-demo",
+    "mm6.wpn.menu-block", "mm6.wpn.tough-hit", "mm6.wpn.draw", "mm6.wpn.sprites"};
+/* MM6's own bosses read damage by weapon id from tables with no sane id-E
+ * entry: Robot Masters 31:9A45 + 16 * boss ($FF = 15) and the fortress
+ * bosses 3F:EFE0 + 8 * id (past the end). MM2 weapons do 1 to them. */
+static void boss_tables(int on)
+{
+    for (int i = 0; i < 16; ++i) {
+        unsigned bank = i < 8 ? 0x31 : 0x3F, addr = i < 8 ? 0x9A45 + 16 * i + 0xE : 0xEFE0 + 0xE * 8 + (i - 8);
+        uint32_t off = bank * 0x2000u + (addr & 0x1FFFu);
+        cyc_mod_remove_prg_read_override(off);
+        if (on) cyc_mod_set_prg_read_override(off, (uint8_t)mm6_controls_prg(bank, addr), 0xE1);
+    }
+}
+void mm6_weapons_enable(int on)
+{
+    s_on = on && s_built;
+    s_page = s_pending = 0;
+    boss_tables(s_on);
+    for (unsigned i = 0; i < sizeof k_hooks / sizeof k_hooks[0]; ++i) nes_mod_set_function_hook_enabled(k_hooks[i], s_on);
+}
+void mm6_weapons_register(void)
+{
+    nes_mod_register_function_entry_plugin("mm6.wpn.fire", 0x856A, on_fire);
+    nes_mod_register_function_entry_plugin("mm6.wpn.shot", 0xE482, on_object);
+    nes_mod_register_function_entry_plugin("mm6.wpn.palette", 0xC9EF, on_palette);
+    nes_mod_register_function_entry_plugin("mm6.wpn.frame", 0xE41C, on_frame);
+    nes_mod_register_function_entry_plugin("mm6.wpn.stage-entry", 0xBA3F, on_stage_entry);
+    nes_mod_register_function_entry_plugin("mm6.wpn.menu-open", 0x9366, on_menu_open);
+    nes_mod_register_function_entry_plugin("mm6.wpn.menu-loop", 0x9465, on_menu_loop);
+    nes_mod_register_function_entry_plugin("mm6.wpn.menu-form-loop", 0x9391, on_menu_loop);
+    nes_mod_register_function_entry_plugin("mm6.wpn.menu-tank-loop", 0x950F, on_menu_loop);
+    nes_mod_register_function_entry_plugin("mm6.wpn.menu-close", 0x958E, on_menu_close);
+    nes_mod_register_function_entry_plugin("mm6.wpn.menu-closed", 0x95F8, on_menu_closed);
+    nes_mod_register_function_entry_plugin("mm6.wpn.get-demo", 0xBE42, on_get_demo);
+    nes_mod_register_function_entry_plugin("mm6.wpn.menu-block", 0x924D, on_menu_block);
+    nes_mod_register_function_entry_plugin("mm6.wpn.tough-hit", 0xEAB3, on_tough_hit);
+    nes_mod_register_function_entry_plugin("mm6.wpn.draw", 0xE1DD, on_draw);
+    nes_mod_register_function_entry_plugin("mm6.wpn.sprites", 0xE1E1, on_draw);
+    nes_mod_register_function_entry_plugin("mm6.wpn.scene", 0x9AC4, on_scene);
+    nes_mod_register_function_entry_plugin("mm6.wpn.scene-end", 0x9AE5, on_scene);
+    nes_mod_register_savestate_hook("mm6.weapons", ss_get, ss_set);
+    nes_mod_register_savestate_validator("mm6.weapons", ss_valid);
+}

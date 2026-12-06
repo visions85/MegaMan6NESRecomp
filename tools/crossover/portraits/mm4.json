@@ -1,0 +1,1156 @@
+{
+ "game": "mm4",
+ "rom": "Mega Man 4 (USA) (Rev 1).nes",
+ "note": "Portraits are 4x4 BG tiles (32x32 px) inside the 6x6 frame, one 32x32 attribute-aligned block, so each uses a single BG palette (attr is uniform). CHR-RAM game: BG tiles are loaded from the 4 KB block at file offset 0x27010 (PRG 8 KB bank $13, second half); sprite tiles from PRG file offsets 0x7810-0x980f. Every portrait also has an 8x8 sprite overlay (extra colours/details) listed in 'sprites': x,y = pixel offset from the portrait's top-left (NOT tile-aligned: e.g. Ring Man x=5,13,21), tile = file offset, pal = index into sprite_palettes (entry 0 is transparent), no flips used. Render BG first, then sprites on top (lower list index wins). Captured from the running game; verified pixel-exact vs the emulator frame. Center cell 4 is the Dr. Cossack logo (not included).",
+ "bosses": [
+  {
+   "name": "Ring Man",
+   "cell": 0,
+   "w": 4,
+   "h": 4,
+   "tiles": [
+    159888,
+    159904,
+    159920,
+    159936,
+    160144,
+    160160,
+    160176,
+    160192,
+    160400,
+    160416,
+    160432,
+    160448,
+    160656,
+    160672,
+    160688,
+    160704
+   ],
+   "attr": [
+    3,
+    3,
+    3,
+    3
+   ],
+   "palettes": [
+    [
+     15,
+     48,
+     16,
+     17
+    ],
+    [
+     15,
+     39,
+     38,
+     48
+    ],
+    [
+     15,
+     41,
+     48,
+     25
+    ],
+    [
+     15,
+     55,
+     38,
+     22
+    ]
+   ],
+   "sprites": [
+    {
+     "x": 0,
+     "y": 8,
+     "tile": 36880,
+     "pal": 0,
+     "hflip": false,
+     "vflip": false,
+     "behind_bg": false
+    },
+    {
+     "x": 8,
+     "y": 8,
+     "tile": 36896,
+     "pal": 0,
+     "hflip": false,
+     "vflip": false,
+     "behind_bg": false
+    },
+    {
+     "x": 16,
+     "y": 8,
+     "tile": 36912,
+     "pal": 0,
+     "hflip": false,
+     "vflip": false,
+     "behind_bg": false
+    },
+    {
+     "x": 5,
+     "y": 16,
+     "tile": 36928,
+     "pal": 0,
+     "hflip": false,
+     "vflip": false,
+     "behind_bg": false
+    },
+    {
+     "x": 13,
+     "y": 16,
+     "tile": 36944,
+     "pal": 0,
+     "hflip": false,
+     "vflip": false,
+     "behind_bg": false
+    },
+    {
+     "x": 21,
+     "y": 16,
+     "tile": 36960,
+     "pal": 0,
+     "hflip": false,
+     "vflip": false,
+     "behind_bg": false
+    },
+    {
+     "x": 16,
+     "y": 24,
+     "tile": 36976,
+     "pal": 0,
+     "hflip": false,
+     "vflip": false,
+     "behind_bg": false
+    }
+   ],
+   "sprite_palettes": [
+    [
+     0,
+     55,
+     16,
+     32
+    ],
+    [
+     0,
+     40,
+     55,
+     25
+    ],
+    [
+     0,
+     55,
+     39,
+     25
+    ],
+    [
+     0,
+     55,
+     39,
+     44
+    ]
+   ]
+  },
+  {
+   "name": "Dive Man",
+   "cell": 1,
+   "w": 4,
+   "h": 4,
+   "tiles": [
+    162384,
+    162400,
+    162416,
+    162432,
+    162640,
+    162656,
+    162672,
+    162688,
+    162448,
+    162464,
+    162480,
+    162496,
+    162704,
+    162720,
+    162736,
+    162752
+   ],
+   "attr": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "palettes": [
+    [
+     15,
+     48,
+     16,
+     17
+    ],
+    [
+     15,
+     39,
+     38,
+     48
+    ],
+    [
+     15,
+     41,
+     48,
+     25
+    ],
+    [
+     15,
+     55,
+     38,
+     22
+    ]
+   ],
+   "sprites": [
+    {
+     "x": 12,
+     "y": 0,
+     "tile": 38896,
+     "pal": 3,
+     "hflip": false,
+     "vflip": false,
+     "behind_bg": false
+    },
+    {
+     "x": 8,
+     "y": 8,
+     "tile": 38912,
+     "pal": 3,
+     "hflip": false,
+     "vflip": false,
+     "behind_bg": false
+    },
+    {
+     "x": 16,
+     "y": 8,
+     "tile": 30736,
+     "pal": 3,
+     "hflip": false,
+     "vflip": false,
+     "behind_bg": false
+    },
+    {
+     "x": 8,
+     "y": 16,
+     "tile": 30752,
+     "pal": 3,
+     "hflip": false,
+     "vflip": false,
+     "behind_bg": false
+    },
+    {
+     "x": 16,
+     "y": 16,
+     "tile": 30768,
+     "pal": 3,
+     "hflip": false,
+     "vflip": false,
+     "behind_bg": false
+    },
+    {
+     "x": 8,
+     "y": 24,
+     "tile": 37264,
+     "pal": 3,
+     "hflip": false,
+     "vflip": false,
+     "behind_bg": false
+    },
+    {
+     "x": 16,
+     "y": 24,
+     "tile": 37280,
+     "pal": 3,
+     "hflip": false,
+     "vflip": false,
+     "behind_bg": false
+    }
+   ],
+   "sprite_palettes": [
+    [
+     0,
+     55,
+     16,
+     32
+    ],
+    [
+     0,
+     40,
+     55,
+     25
+    ],
+    [
+     0,
+     55,
+     39,
+     25
+    ],
+    [
+     0,
+     55,
+     39,
+     44
+    ]
+   ]
+  },
+  {
+   "name": "Skull Man",
+   "cell": 2,
+   "w": 4,
+   "h": 4,
+   "tiles": [
+    161424,
+    161440,
+    161456,
+    161472,
+    161680,
+    161696,
+    161712,
+    161728,
+    161488,
+    161504,
+    161520,
+    161536,
+    161744,
+    161760,
+    161776,
+    161792
+   ],
+   "attr": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "palettes": [
+    [
+     15,
+     48,
+     16,
+     17
+    ],
+    [
+     15,
+     39,
+     38,
+     48
+    ],
+    [
+     15,
+     41,
+     48,
+     25
+    ],
+    [
+     15,
+     55,
+     38,
+     22
+    ]
+   ],
+   "sprites": [
+    {
+     "x": 7,
+     "y": 8,
+     "tile": 38608,
+     "pal": 2,
+     "hflip": false,
+     "vflip": false,
+     "behind_bg": false
+    },
+    {
+     "x": 15,
+     "y": 8,
+     "tile": 38624,
+     "pal": 2,
+     "hflip": false,
+     "vflip": false,
+     "behind_bg": false
+    },
+    {
+     "x": 6,
+     "y": 16,
+     "tile": 38640,
+     "pal": 2,
+     "hflip": false,
+     "vflip": false,
+     "behind_bg": false
+    },
+    {
+     "x": 14,
+     "y": 16,
+     "tile": 38656,
+     "pal": 2,
+     "hflip": false,
+     "vflip": false,
+     "behind_bg": false
+    }
+   ],
+   "sprite_palettes": [
+    [
+     0,
+     55,
+     16,
+     32
+    ],
+    [
+     0,
+     40,
+     55,
+     25
+    ],
+    [
+     0,
+     55,
+     39,
+     25
+    ],
+    [
+     0,
+     55,
+     39,
+     44
+    ]
+   ]
+  },
+  {
+   "name": "Pharaoh Man",
+   "cell": 3,
+   "w": 4,
+   "h": 4,
+   "tiles": [
+    160272,
+    160288,
+    160304,
+    160320,
+    160528,
+    160544,
+    160560,
+    160576,
+    160784,
+    160800,
+    160816,
+    160832,
+    161552,
+    161568,
+    161584,
+    161600
+   ],
+   "attr": [
+    1,
+    1,
+    1,
+    1
+   ],
+   "palettes": [
+    [
+     15,
+     48,
+     16,
+     17
+    ],
+    [
+     15,
+     39,
+     38,
+     48
+    ],
+    [
+     15,
+     41,
+     48,
+     25
+    ],
+    [
+     15,
+     55,
+     38,
+     22
+    ]
+   ],
+   "sprites": [
+    {
+     "x": 8,
+     "y": 8,
+     "tile": 36992,
+     "pal": 2,
+     "hflip": false,
+     "vflip": false,
+     "behind_bg": false
+    },
+    {
+     "x": 8,
+     "y": 16,
+     "tile": 37008,
+     "pal": 2,
+     "hflip": false,
+     "vflip": false,
+     "behind_bg": false
+    }
+   ],
+   "sprite_palettes": [
+    [
+     0,
+     55,
+     16,
+     32
+    ],
+    [
+     0,
+     40,
+     55,
+     25
+    ],
+    [
+     0,
+     55,
+     39,
+     25
+    ],
+    [
+     0,
+     55,
+     39,
+     44
+    ]
+   ]
+  },
+  {
+   "name": "Bright Man",
+   "cell": 5,
+   "w": 4,
+   "h": 4,
+   "tiles": [
+    159952,
+    159968,
+    159984,
+    null,
+    160208,
+    160224,
+    160240,
+    160256,
+    160464,
+    160480,
+    160496,
+    160512,
+    160720,
+    160736,
+    160752,
+    160768
+   ],
+   "attr": [
+    3,
+    3,
+    3,
+    3
+   ],
+   "palettes": [
+    [
+     15,
+     48,
+     16,
+     17
+    ],
+    [
+     15,
+     39,
+     38,
+     48
+    ],
+    [
+     15,
+     41,
+     48,
+     25
+    ],
+    [
+     15,
+     55,
+     38,
+     22
+    ]
+   ],
+   "sprites": [
+    {
+     "x": 4,
+     "y": 0,
+     "tile": 38672,
+     "pal": 0,
+     "hflip": false,
+     "vflip": false,
+     "behind_bg": false
+    },
+    {
+     "x": 12,
+     "y": 0,
+     "tile": 38688,
+     "pal": 0,
+     "hflip": false,
+     "vflip": false,
+     "behind_bg": false
+    },
+    {
+     "x": 20,
+     "y": 0,
+     "tile": 38704,
+     "pal": 0,
+     "hflip": false,
+     "vflip": false,
+     "behind_bg": false
+    },
+    {
+     "x": 4,
+     "y": 8,
+     "tile": 38720,
+     "pal": 0,
+     "hflip": false,
+     "vflip": false,
+     "behind_bg": false
+    },
+    {
+     "x": 12,
+     "y": 8,
+     "tile": 38736,
+     "pal": 0,
+     "hflip": false,
+     "vflip": false,
+     "behind_bg": false
+    },
+    {
+     "x": 20,
+     "y": 8,
+     "tile": 38752,
+     "pal": 0,
+     "hflip": false,
+     "vflip": false,
+     "behind_bg": false
+    },
+    {
+     "x": 4,
+     "y": 16,
+     "tile": 38768,
+     "pal": 0,
+     "hflip": false,
+     "vflip": false,
+     "behind_bg": false
+    },
+    {
+     "x": 12,
+     "y": 16,
+     "tile": 38784,
+     "pal": 0,
+     "hflip": false,
+     "vflip": false,
+     "behind_bg": false
+    },
+    {
+     "x": 20,
+     "y": 16,
+     "tile": 38800,
+     "pal": 0,
+     "hflip": false,
+     "vflip": false,
+     "behind_bg": false
+    },
+    {
+     "x": 8,
+     "y": 24,
+     "tile": 38816,
+     "pal": 0,
+     "hflip": false,
+     "vflip": false,
+     "behind_bg": false
+    },
+    {
+     "x": 16,
+     "y": 24,
+     "tile": 38832,
+     "pal": 0,
+     "hflip": false,
+     "vflip": false,
+     "behind_bg": false
+    }
+   ],
+   "sprite_palettes": [
+    [
+     0,
+     55,
+     16,
+     32
+    ],
+    [
+     0,
+     40,
+     55,
+     25
+    ],
+    [
+     0,
+     55,
+     39,
+     25
+    ],
+    [
+     0,
+     55,
+     39,
+     44
+    ]
+   ]
+  },
+  {
+   "name": "Toad Man",
+   "cell": 6,
+   "w": 4,
+   "h": 4,
+   "tiles": [
+    162320,
+    162336,
+    162352,
+    162368,
+    162576,
+    162592,
+    162608,
+    162624,
+    162240,
+    161376,
+    161392,
+    161408,
+    162256,
+    161632,
+    161648,
+    161664
+   ],
+   "attr": [
+    2,
+    2,
+    2,
+    2
+   ],
+   "palettes": [
+    [
+     15,
+     48,
+     16,
+     17
+    ],
+    [
+     15,
+     39,
+     38,
+     48
+    ],
+    [
+     15,
+     41,
+     48,
+     25
+    ],
+    [
+     15,
+     55,
+     38,
+     22
+    ]
+   ],
+   "sprites": [
+    {
+     "x": 7,
+     "y": 0,
+     "tile": 37024,
+     "pal": 1,
+     "hflip": false,
+     "vflip": false,
+     "behind_bg": false
+    },
+    {
+     "x": 15,
+     "y": 0,
+     "tile": 37040,
+     "pal": 1,
+     "hflip": false,
+     "vflip": false,
+     "behind_bg": false
+    },
+    {
+     "x": 4,
+     "y": 8,
+     "tile": 37056,
+     "pal": 1,
+     "hflip": false,
+     "vflip": false,
+     "behind_bg": false
+    },
+    {
+     "x": 12,
+     "y": 8,
+     "tile": 37072,
+     "pal": 1,
+     "hflip": false,
+     "vflip": false,
+     "behind_bg": false
+    },
+    {
+     "x": 20,
+     "y": 8,
+     "tile": 37088,
+     "pal": 1,
+     "hflip": false,
+     "vflip": false,
+     "behind_bg": false
+    },
+    {
+     "x": 4,
+     "y": 16,
+     "tile": 37104,
+     "pal": 1,
+     "hflip": false,
+     "vflip": false,
+     "behind_bg": false
+    },
+    {
+     "x": 12,
+     "y": 16,
+     "tile": 37120,
+     "pal": 1,
+     "hflip": false,
+     "vflip": false,
+     "behind_bg": false
+    },
+    {
+     "x": 20,
+     "y": 16,
+     "tile": 37136,
+     "pal": 1,
+     "hflip": false,
+     "vflip": false,
+     "behind_bg": false
+    },
+    {
+     "x": 7,
+     "y": 24,
+     "tile": 37152,
+     "pal": 1,
+     "hflip": false,
+     "vflip": false,
+     "behind_bg": false
+    },
+    {
+     "x": 15,
+     "y": 24,
+     "tile": 38880,
+     "pal": 1,
+     "hflip": false,
+     "vflip": false,
+     "behind_bg": false
+    }
+   ],
+   "sprite_palettes": [
+    [
+     0,
+     55,
+     16,
+     32
+    ],
+    [
+     0,
+     40,
+     55,
+     25
+    ],
+    [
+     0,
+     55,
+     39,
+     25
+    ],
+    [
+     0,
+     55,
+     39,
+     44
+    ]
+   ]
+  },
+  {
+   "name": "Drill Man",
+   "cell": 7,
+   "w": 4,
+   "h": 4,
+   "tiles": [
+    null,
+    null,
+    null,
+    null,
+    162848,
+    162272,
+    162288,
+    162304,
+    162512,
+    162528,
+    162544,
+    162560,
+    162768,
+    162784,
+    162800,
+    162816
+   ],
+   "attr": [
+    3,
+    3,
+    3,
+    3
+   ],
+   "palettes": [
+    [
+     15,
+     48,
+     16,
+     17
+    ],
+    [
+     15,
+     39,
+     38,
+     48
+    ],
+    [
+     15,
+     41,
+     48,
+     25
+    ],
+    [
+     15,
+     55,
+     38,
+     22
+    ]
+   ],
+   "sprites": [
+    {
+     "x": 7,
+     "y": 0,
+     "tile": 38448,
+     "pal": 0,
+     "hflip": false,
+     "vflip": false,
+     "behind_bg": false
+    },
+    {
+     "x": 15,
+     "y": 0,
+     "tile": 38464,
+     "pal": 0,
+     "hflip": false,
+     "vflip": false,
+     "behind_bg": false
+    },
+    {
+     "x": 23,
+     "y": 0,
+     "tile": 38480,
+     "pal": 0,
+     "hflip": false,
+     "vflip": false,
+     "behind_bg": false
+    },
+    {
+     "x": 4,
+     "y": 8,
+     "tile": 38496,
+     "pal": 0,
+     "hflip": false,
+     "vflip": false,
+     "behind_bg": false
+    },
+    {
+     "x": 12,
+     "y": 8,
+     "tile": 38512,
+     "pal": 0,
+     "hflip": false,
+     "vflip": false,
+     "behind_bg": false
+    },
+    {
+     "x": 20,
+     "y": 8,
+     "tile": 38528,
+     "pal": 0,
+     "hflip": false,
+     "vflip": false,
+     "behind_bg": false
+    },
+    {
+     "x": 8,
+     "y": 16,
+     "tile": 38544,
+     "pal": 0,
+     "hflip": false,
+     "vflip": false,
+     "behind_bg": false
+    },
+    {
+     "x": 16,
+     "y": 16,
+     "tile": 38560,
+     "pal": 0,
+     "hflip": false,
+     "vflip": false,
+     "behind_bg": false
+    },
+    {
+     "x": 8,
+     "y": 24,
+     "tile": 38576,
+     "pal": 0,
+     "hflip": false,
+     "vflip": false,
+     "behind_bg": false
+    },
+    {
+     "x": 16,
+     "y": 24,
+     "tile": 38592,
+     "pal": 0,
+     "hflip": false,
+     "vflip": false,
+     "behind_bg": false
+    }
+   ],
+   "sprite_palettes": [
+    [
+     0,
+     55,
+     16,
+     32
+    ],
+    [
+     0,
+     40,
+     55,
+     25
+    ],
+    [
+     0,
+     55,
+     39,
+     25
+    ],
+    [
+     0,
+     55,
+     39,
+     44
+    ]
+   ]
+  },
+  {
+   "name": "Dust Man",
+   "cell": 8,
+   "w": 4,
+   "h": 4,
+   "tiles": [
+    160336,
+    null,
+    null,
+    160384,
+    160592,
+    160608,
+    160624,
+    160640,
+    160848,
+    160864,
+    160880,
+    160896,
+    161616,
+    null,
+    160352,
+    160368
+   ],
+   "attr": [
+    0,
+    0,
+    0,
+    0
+   ],
+   "palettes": [
+    [
+     15,
+     48,
+     16,
+     17
+    ],
+    [
+     15,
+     39,
+     38,
+     48
+    ],
+    [
+     15,
+     41,
+     48,
+     25
+    ],
+    [
+     15,
+     55,
+     38,
+     22
+    ]
+   ],
+   "sprites": [
+    {
+     "x": 8,
+     "y": 24,
+     "tile": 38848,
+     "pal": 3,
+     "hflip": false,
+     "vflip": false,
+     "behind_bg": false
+    },
+    {
+     "x": 16,
+     "y": 24,
+     "tile": 38864,
+     "pal": 3,
+     "hflip": false,
+     "vflip": false,
+     "behind_bg": false
+    }
+   ],
+   "sprite_palettes": [
+    [
+     0,
+     55,
+     16,
+     32
+    ],
+    [
+     0,
+     40,
+     55,
+     25
+    ],
+    [
+     0,
+     55,
+     39,
+     25
+    ],
+    [
+     0,
+     55,
+     39,
+     44
+    ]
+   ]
+  }
+ ]
+}
