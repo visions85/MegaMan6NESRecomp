@@ -27,7 +27,39 @@
 #define MM6X_MM4_ENEMIES 347u  /* reserved: MM4 enemies, 16 banks (347-362) */
 #define MM6X_MM4_INTRO   363u  /* MM4 boss intro (mm6_intro.c): boss j bank pair 363+2j/364+2j, aliases $D0+2j/$D1+2j */
 #define MM6X_WEAPONS4    379u  /* MM4 weapons (mm6_weapons.c): sprite bank pair 379/380, aliases $E0/$E1 */
-#define MM6X_STAGES      24    /* crossover stages: 0-7 MM2, 8-15 MM3, 16-23 MM4 */
+/* Mega Man 5 (USA; PRG + CHR-ROM, mm6_crossover5.c), worker S's side:
+ *   381-412 MM5 PRG (32 banks), 413-444 MM5 CHR-ROM (32 x 8 KB = 1 KB bank b
+ *   at physical 413 + b / 8), 445-460 stage TSA/map (stage j: TSA 445+2j,
+ *   map 446+2j), 461-464 stage BG CHR at the start (4 KB each), 465 lists (1 KB
+ *   per stage: object list, scroll config pointers + configs, as MM4's),
+ *   466-481 reserved: MM5 enemies, 482-497 reserved: MM5 intro; 498-639 free.
+ * Aliases: the stage TSA/map aliases $B0-$BF are MM4's or MM5's by the stage
+ * chosen: mm6_crossover_choose(k) points all 16 at MM4 stage j's banks for k
+ * 16-23 and at MM5 stage j's for k 24-31 ($B0+2j TSA, $B1+2j map), only when
+ * the game changes; savestates re-choose (mm6.crossover record) and so remap.
+ * The later MM5 enemy / intro steps can do the same with $C0-$CF / $D0-$DF
+ * (MM4's enemies / intro) from their own stage-entry code. */
+#define MM6X_MM5_CHR_FIRST 413u
+#define MM6X_MM5_TSA_FIRST 445u
+#define MM6X_MM5_STCHR_FIRST 461u
+#define MM6X_MM5_LISTS   465u
+#define MM6X_MM5_ENEMIES 466u  /* reserved, 16 banks */
+#define MM6X_MM5_INTRO   482u  /* reserved, 16 banks */
+#define MM6X_WEAPONS5    498u  /* MM5 weapons (mm6_weapons.c): sprite bank pair 498/499, aliases $E2/$E3 */
+#define MM6X_STAGES      32    /* crossover stages: 0-7 MM2, 8-15 MM3, 16-23 MM4, 24-31 MM5 */
+/* Mega Man 5 (USA) (worker P's side of the MM5 API, agreed with worker S):
+ * - PRG: MM5 8 KB bank n = physical MM6X_MM5_FIRST + n (381-412);
+ * - aliases $7C ($18 code), $7D ($19 data), $7E ($1A extra): MM5's sound
+ *   driver (mm6_music.c), set once at enable like the MM2-MM4 drivers' ($7F free);
+ * - stages 24-31 = MM5 stage k - 24 (gravity wave stone gyro star charge
+ *   napalm crystal), chosen with mm6_crossover_choose(k), ready when
+ *   mm6_crossover_stage_ready(k); boss k beaten = mm6_bosses bit k;
+ * - mm6_select.c: --mm-rom-dir calls mm6_crossover_set_mm5_rom for an MM5 (USA) file. */
+#ifndef MM6X_MM5_FIRST
+#define MM6X_MM5_FIRST   381u
+#endif
+int mm6_crossover_set_mm5_rom(const char *path);
+int mm6_crossover_has_mm5(void);
 
 /* --mm2-rom FILE: validated Mega Man 2 (USA). Returns 0 when it is not. */
 int mm6_crossover_set_mm2_rom(const char *path);
@@ -51,7 +83,8 @@ void mm6_crossover_frame(uint32_t frame);
 int mm6_crossover_set_dump(const char *path);
 /* MM6's stage 0 slot reads crossover stage k (0-7 MM2 heat..crash, 8-15 MM3
  * needle..shadow, 16-23 MM4 bright toad drill pharaoh ring dust dive skull =
- * MM4 stage k - 16) or stock Blizzard Man (-1). The select page calls this. */
+ * MM4 stage k - 16, 24-31 MM5 gravity wave stone gyro star charge napalm
+ * crystal = MM5 stage k - 24) or stock Blizzard Man (-1). The select page calls this. */
 int mm6_crossover_choose(int k);
 int mm6_crossover_current(void);
 /* The current stage when it is an MM2 one (0-7), else -1: for the MM2 modules. */

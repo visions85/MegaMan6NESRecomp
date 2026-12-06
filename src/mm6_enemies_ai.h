@@ -157,6 +157,43 @@
  *   mm6_crossover_switch_at / _switch / _switch_group (mm6_crossover.h; MM4
  *   group 2 = Dust's blocks, 4 = Drill's flood cells; one way: a switched
  *   cell stays switched until the stage is entered again).
+ *
+ * MM5 stages (Obj.stage 24-31 = MM5 stage 0-7: gravity wave stone gyro star
+ * charge napalm crystal; mm6_enemies5_<stage>.c, mm6_boss5_<stage>.c). MM5 runs
+ * MM4's engine, so everything in the MM4 section applies (kd->game == 5), with:
+ * - Kinds per stage and placed MM5 type (o->kd->type = MM5 type id); every
+ *   descendant's anims (research "parent" / "parents") are merged into the placed
+ *   root kind by MM5 anim id (= MM5 sub-type; ids are per anim bank, so a child
+ *   whose id clashes with the parent's keeps the parent's: the generator says
+ *   which). Children: en_spawn(o->stage, o->kd->type, ...), marked in RAM.
+ *   Owners of shared types: MM6_OBJECT_NOTES.md section 11. Kinds without an AI
+ *   are not spawned (MM6_MM5_IDLE=1: shown standing, QA).
+ * - Sprites are MM5's CHR-ROM tiles (en_mm5(): PRG then CHR, no header), copied
+ *   per room into $A0-$FF; in rooms that need more than 96, ids are shared by
+ *   anims / frames never shown together and re-uploaded when shown (automatic).
+ *   Sprite rows 2-3 are MM5's room palette records (mm6_crossover5.c); row 1 is
+ *   MM6's (MM5's SP1 is white / skin: the same use).
+ * - Movement: en_fall4 / en_walk4 (MM5's probes have MM4's format and the same
+ *   solid rule: collision nibble bit 0), en_fall5 for the gravity flip (below).
+ *   MM5 yvel + = up: negate it. Terrain nibbles (en4_coll): 1 wall, 2 ladder,
+ *   4 ladder top, 5 / 7 conveyor right / left, 6 foreground, 8 water, F spikes.
+ *   en4_metatile reads MM5 screens (0-95) too.
+ * - Damage: en_take_hits does MM5's rules: buster table nonzero (kd->buster) = 1,
+ *   a full charge 3, 0 = tink; MM5 weapons by mm6_weapons_mm5_damage (W): table
+ *   & $7F, bit 7 with Water Wave / Star Crash = deleted outright; after a hit 8
+ *   frames of stun (MM5 $05B8 = 8; here O_FLAGS bits 2-3) in which hits do
+ *   nothing. hp: kd->hp (MM5 hp; $7F immune), set by the framework.
+ * - Robot Masters: the body is the routine type (k_mm2_boss[24 + s].body), one
+ *   kind holding body and projectile anims; reference mm6_boss5_charge.c. The
+ *   body runs in slot 8 after MM6's intro (MM5's intro anim held at its pose
+ *   phase, the bar filled), en_boss_hits every frame: buster 1 / 3, MM5 weapons
+ *   by dmg5[MM5 weapon id], 48 frames of stun, O_HP = MM5 hp - 1 (bar 28 = $1B),
+ *   death when negative (fate 4: MM6's death rings, victory, the weapon get
+ *   when W's boss_weapon(k) is set, stage end).
+ * - Random numbers: MM5's RNG is MM4's LFSR (fixed $DB49, seed $88 at power-on):
+ *   en_rng4 / en_rng4_mix exactly as in MM4 stages. MM5's SBC mixes ("$E6 - $E4"):
+ *   (uint8_t)(en_rng4(2) - en_rng4(0)) (carry taken as set).
+ * - Set pieces: see "MM5 set-piece API" below and MM6_OBJECT_NOTES.md section 11.
  */
 #ifndef MM6_ENEMIES_AI_H
 #define MM6_ENEMIES_AI_H
@@ -195,6 +232,7 @@ typedef struct {
     int fate;                         /* 0 live, 1 explode with drop, 2 delete, 3 big explosion no drop,
                                          4 boss death, 5 small explosion no drop, 6 = 5 with a 0-damage touch */
     int flash;                        /* hit this frame: blink */
+    int up;                           /* MM5 gravity flip: upside down (O_FLAGS bit 7, MM6 draws it vflipped) */
 } Obj;
 
 static inline int px(int32_t v) { return (int)(v >> 8); }
@@ -242,7 +280,11 @@ void en_set_speed(int slot, int vx, int vy);
 const uint8_t *en_mm2(void);
 const uint8_t *en_mm3(void);
 const uint8_t *en_mm4(void);                  /* MM4 PRG, 512 KB, no header (MM4 has no CHR-ROM) */
+const uint8_t *en_mm5(void);                  /* MM5 PRG (256 KB) then CHR-ROM (256 KB), no header */
 #define EN_STAGE_RAM 16
+/* MM5 stages: byte 15 of the stage RAM is the framework's gravity-flip flag (en5_flipped); the MM5
+ * stage ticks use bytes 0-14 */
+#define EN5_RAM_FLIP 15
 uint8_t *en_stage_ram(void);
 /* MM4's LFSR $E4-$E7 (see the MM4 section above). NES RAM no stock MM6 instruction
  * uses in play: $0670 and $0683 are never referenced; $067E / $067F are the attract
@@ -324,6 +366,57 @@ AiFn mm6_boss4_ring(uint8_t mm4);
 AiFn mm6_boss4_dust(uint8_t mm4);
 AiFn mm6_boss4_dive(uint8_t mm4);
 AiFn mm6_boss4_skull(uint8_t mm4);
+/* MM5 (mm6_enemies5_<stage>.c, mm6_boss5_<stage>.c): lookups by MM5 type (bosses: the
+ * routine type, e.g. $6B Charge Man); the stage tick runs once per frame in play */
+AiFn mm6_ai5_gravity(uint8_t mm5);
+AiFn mm6_ai5_wave(uint8_t mm5);
+AiFn mm6_ai5_stone(uint8_t mm5);
+AiFn mm6_ai5_gyro(uint8_t mm5);
+AiFn mm6_ai5_star(uint8_t mm5);
+AiFn mm6_ai5_charge(uint8_t mm5);
+AiFn mm6_ai5_napalm(uint8_t mm5);
+AiFn mm6_ai5_crystal(uint8_t mm5);
+void mm6_tick5_gravity(void);
+void mm6_tick5_wave(void);
+void mm6_tick5_stone(void);
+void mm6_tick5_gyro(void);
+void mm6_tick5_star(void);
+void mm6_tick5_charge(void);
+void mm6_tick5_napalm(void);
+void mm6_tick5_crystal(void);
+AiFn mm6_boss5_gravity(uint8_t mm5);
+AiFn mm6_boss5_wave(uint8_t mm5);
+AiFn mm6_boss5_stone(uint8_t mm5);
+AiFn mm6_boss5_gyro(uint8_t mm5);
+AiFn mm6_boss5_star(uint8_t mm5);
+AiFn mm6_boss5_charge(uint8_t mm5);
+AiFn mm6_boss5_napalm(uint8_t mm5);
+AiFn mm6_boss5_crystal(uint8_t mm5);
+/* ---- MM5 set-piece API (see MM6_OBJECT_NOTES.md section 11) ----------------
+ * MM5's 8-frame hit stun of ordinary enemies: O_FLAGS bits 2-3 (MM6 ignores them) */
+#define EN5_STUN 0x0C
+/* Phase value the framework reserves on MM5 stages: an enemy Gravity Hold killed (W's
+ * mm6_weapons_mm5_gravity_kill) is given it by en_take_hits (which returns 2) and from then on
+ * falls up off the screen without its AI being called. AIs never use phase $FF. */
+#define EN5_FALL_UP 0xFF
+/* Riding: 1 while the player stands on this class-5 (or CLS_ONEWAY) object (MM6 inbox $20
+ * from his last pass, his centre above the object's); call before en_take_hits / en_oneway
+ * clear the inbox. en_carry moves him by the object's move since (x0, y0) (1/256 px) when
+ * on != 0, with MM6's wall check on x (lifts, bobbing platforms, the train). */
+int en_rider(const Obj *o);
+void en_carry(const Obj *o, int on, int32_t x0, int32_t y0);
+/* Gravity Man's flip (MM5 $AF; the stage's switch zones $06-$08 and Gravity Man set it):
+ * en5_flipped() / en5_set_flipped(f) read / write the stage-wide flag (kept in
+ * en_stage_ram()[EN5_RAM_FLIP], cleared on stage entry and on a restart), and en_fall5 is MM5's E7B7 / E9E1:
+ * as en_fall4 when !o->up; when o->up gravity pulls up (yvel += $40 toward the ceiling, cap
+ * 7) and the object "lands" on the ceiling (its head probe). Obj.up sets MM6's O_FLAGS bit 7,
+ * which only flips each 8x8 tile (MM6's sprite builder does not mirror the y offsets as MM5's
+ * $F8 - dy does): fine for one-row sprites; taller ones need vflipped framesets (not built:
+ * MM6_OBJECT_NOTES.md section 11). Returns 1 landed, 2 hit the other side, 0 in the air.
+ * The PLAYER's inverted physics are not done (see the notes): set-piece work. */
+int en5_flipped(void);
+void en5_set_flipped(int f);
+int en_fall5(Obj *o, int foot, int head, const int8_t *xs, int n);
 AiFn mm6_boss_heat(uint8_t kind);
 AiFn mm6_boss_air(uint8_t kind);
 AiFn mm6_boss_wood(uint8_t kind);

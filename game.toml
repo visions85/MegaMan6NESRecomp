@@ -129,6 +129,14 @@ addr = 0xE41C
 length = 8
 crc32 = 0xC3AB279B
 
+# mm6_tanks.c: the Use-tank refill freezes the objects. After mm6.coop.begin (its
+# seat set-up runs), before mm6.enemy.frame / mm6.wpn.frame (skipped while frozen).
+[[mod_function_hook]]
+id = "mm6.tank.freeze"
+addr = 0xE41C
+length = 8
+crc32 = 0xC3AB279B
+
 [[mod_function_hook]]
 id = "mm6.coop.actor-end"
 addr = 0xE47A
@@ -770,3 +778,45 @@ id = "mm6.enemy.hurt"
 addr = 0x8F80
 length = 8
 crc32 = 0xAAD2CC4A
+
+[[mod_function_hook]]
+id = "mm6.wname.draw"
+addr = 0xE1E1
+length = 8
+crc32 = 0x4A136D57
+
+[[mod_function_hook]]
+id = "mm6.tank.menu-open"
+addr = 0x9366
+length = 8
+crc32 = 0x19844E7A
+
+[[mod_function_hook]]
+id = "mm6.tank.menu-press"
+addr = 0x9521
+length = 8
+crc32 = 0x398E03D0
+
+[[mod_function_hook]]
+id = "mm6.tank.menu-wait"
+addr = 0x9512
+length = 8
+crc32 = 0x98D353FB
+
+[[mod_function_hook]]
+id = "mm6.tank.sprites"
+addr = 0xE1E1
+length = 8
+crc32 = 0x4A136D57
+
+[[mod_function_hook]]
+id = "mm6.tank.pickup"
+addr = 0x93D7
+length = 8
+crc32 = 0x23B93CBF
+
+[[mod_function_hook]]
+id = "mm6.tank.drop"
+addr = 0x8208
+length = 8
+crc32 = 0xBBBEF749

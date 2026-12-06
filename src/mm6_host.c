@@ -8,6 +8,9 @@
 #include "mm6_menu.h"
 #include "mm6_crossover.h"
 #include "mm6_select.h"
+#include "mm6_weapons.h"
+#include "mm6_wname.h"
+#include "mm6_tanks.h"
 #include "cyc_core.h"
 #include "cyc_host_extras.h"
 #include "cyc_tcp.h"
@@ -25,12 +28,24 @@
 #include "mm6_save.h"
 #include "mm6_music.h"
 static void audio_mix(void *ctx,int16_t *s,size_t n){(void)ctx;mm6_music_mix(s,n);}
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #define R(a) cyc_mod_peek((uint16_t)(a))
 #define P(a,v) cyc_mod_poke((uint16_t)(a),(uint8_t)(v))
-typedef struct {char magic[4];uint8_t on,previous,pending,hurt;uint64_t changes;} Controls;
+/* buster: the X button (CYC_GAME_X) holds the plain buster whatever weapon is
+ * equipped. 1 wanted, 2 on (B is held for the player while X is), 3 X let go
+ * (the game sees B released: a charged shot fires), 4 put the stashed weapon
+ * back (dispatch, a frame later). slide: the Y button (CYC_GAME_Y) is Down +
+ * a fresh A for one frame; with A already held, A is let go for a frame first
+ * (slide = 1: press next frame). tank: the Z button (CYC_GAME_Z) was pressed, the
+ * equipped tank is used at the next dispatch (mm6_tanks.c). Offline only: X, Y
+ * and Z read 0 in a netplay room. */
+enum {BUSTER_IDLE,BUSTER_WANT,BUSTER_ON,BUSTER_RELEASED,BUSTER_RESTORE};
+typedef struct {char magic[4];uint8_t on,previous,pending,hurt;uint64_t changes;uint8_t buster,stash,slide,tank,tank_held,spare[3];} Controls;
+#define CONTROLS_V3 16   /* "M6W3" states: no buster fields */
+_Static_assert(sizeof(Controls)==24 && offsetof(Controls,buster)==CONTROLS_V3,"Controls layout");
 static Controls s_players[2];
 #define S (s_players[mm6_coop_seat()])
 static int s_on;
@@ -115,28 +130,65 @@ int mm6_controls_restore_palette(void) {
     for(int i=0;i<32;i++)P(0x360+i,colors[i]);P(0x46,R(0x46)+1);return 1;
 }
 static int hurt_begin(uint16_t address) {(void)address;S.hurt=1;S.pending=0;return 0;}
-static int hurt_end(uint16_t address) {S.hurt=0;S.pending=0;if(address==0x802D)mm6_coop_arrival();return 0;}
+static int hurt_end(uint16_t address) {
+    S.hurt=0;S.pending=0;
+    if(address==0x802D){S.buster=BUSTER_IDLE;S.stash=0;mm6_coop_arrival();}
+    return 0;
+}
+/* Equip $0699 value `next`: an MM6 weapon 0-9, or a crossover weapon (>9,
+ * mm6_weapons.c), which runs on the buster's base graphics and palette.
+ * cancel: native 9617/9624, the personal firing task and its actors (slots
+ * 1-7, crossover shots included) go, as a menu change does. */
+static int equip(int next,int cancel) {
+    int current=R(0x699),native=next>9?0:next;
+    if(next==current)return 0;
+    unsigned base_graphics=prg(0x38,0x96c7),weapon_graphics=prg(0x3f,0xf708+native);
+    unsigned base_palette=prg(0x38,0x96ca),weapon_palette=prg(0x38,0x962f+native);
+    uint8_t colors[32];for(int i=0;i<32;i++)colors[i]=R(0x360+i);
+    if(!graphics(base_graphics,0,NULL) || (native && !graphics(weapon_graphics,0,NULL)) ||
+        !palette(base_palette,colors) || (native && !palette(weapon_palette,colors)))return 0;
+    if(!graphics(base_graphics,1,NULL) || (native && !graphics(weapon_graphics,1,NULL)))return 0;
+    if(cancel){
+        P(0xa5,255);P(0x9e,0);P(0x22,0);
+        for(int slot=1;slot<=7;slot++)P(0x3a0+slot,0);
+    }
+    if(current>9)mm6_weapons_leave();
+    P(0x699,native);
+    for(int i=0;i<32;i++)P(0x360+i,colors[i]);
+    P(0xae,native?weapon_palette:base_palette);P(0x46,R(0x46)+1);
+    if(next>9)mm6_weapons_equip(next,cancel);
+    S.changes++;return 1;
+}
+/* the menu name of a $0699 / mm6_weapons_cycle() value */
+static const char *weapon_name(int v) {
+    static const char *const mm6[10]={"M.BUSTER","Y.SPEAR","W.STORM","B.ATTACK","F.BLAST","PLANT.B","KNIGHT.C","SILVER.T","C.FLASH","BEAT"};
+    if(v>=0 && v<=9)return mm6[v];
+    int k=v>=0xA0?33+v-0xA0:v>=0x28 && v<=0x3D?v-0x27:v>=0x5C?v-0x45:0;
+    return k?mm6_weapons_name(k):NULL;
+}
 static int dispatch(uint16_t address) {
     (void)address;
     if(mm6_proto_dispatch()){S.pending=0;return 1;}
-    unsigned fresh=S.pending;S.pending=0;
-    if(!s_on || !safe() || (fresh!=CYC_GAME_L && fresh!=CYC_GAME_R))return 0;
-    int current=R(0x699),next=current,step=fresh==CYC_GAME_L?-1:1;
-    if(current>9)return 0;
-    do{next=(next+step+10)%10;}while(next!=current && next && R(0x688+next)==0x80);
-    if(next==current)return 0;
-    unsigned base_graphics=prg(0x38,0x96c7),weapon_graphics=prg(0x3f,0xf708+next);
-    unsigned base_palette=prg(0x38,0x96ca),weapon_palette=prg(0x38,0x962f+next);
-    uint8_t colors[32];for(int i=0;i<32;i++)colors[i]=R(0x360+i);
-    if(!graphics(base_graphics,0,NULL) || (next && !graphics(weapon_graphics,0,NULL)) ||
-        !palette(base_palette,colors) || (next && !palette(weapon_palette,colors)))return 0;
-    if(!graphics(base_graphics,1,NULL) || (next && !graphics(weapon_graphics,1,NULL)))return 0;
-    /* Native 9617/9624: cancel the personal firing task and its actors. */
-    P(0x699,next);P(0xa5,255);P(0x9e,0);P(0x22,0);
-    for(int slot=1;slot<=7;slot++)P(0x3a0+slot,0);
-    for(int i=0;i<32;i++)P(0x360+i,colors[i]);
-    P(0xae,next?weapon_palette:base_palette);P(0x46,R(0x46)+1);
-    S.changes++;return 0;
+    unsigned fresh=S.pending,tank=S.tank;S.pending=0;S.tank=0;
+    if(!s_on || !safe())return 0;
+    if(tank){mm6_tanks_button(mm6_coop_seat());return 0;}
+    if(S.buster==BUSTER_WANT){
+        if(mm6_weapons_busy())return 0;
+        /* MM5 weapons share $0699 = $3E: keep mm6_weapons_cycle()'s own value for this one */
+        S.stash=(uint8_t)(R(0x699)>9?mm6_weapons_cycle(mm6_weapons_cycle(R(0x699),1),-1):R(0x699));
+        mm6_wname_hide();
+        if(S.stash)equip(0,1);
+        S.buster=BUSTER_ON;return 0;
+    }
+    if(S.buster==BUSTER_RESTORE){
+        if(mm6_weapons_busy())return 0;
+        if(S.stash && !R(0x699))equip(S.stash,0);   /* the buster's shots stay out */
+        S.buster=BUSTER_IDLE;S.stash=0;return 0;
+    }
+    if(S.buster || (fresh!=CYC_GAME_L && fresh!=CYC_GAME_R) || mm6_weapons_busy())return 0;
+    int current=R(0x699),next=mm6_weapons_cycle(current,fresh==CYC_GAME_L?-1:1);
+    if(next!=current && equip(next,1))mm6_wname_show(weapon_name(next));
+    return 0;
 }
 void mm6_controls_refresh(void) {
     int active=s_on || mm6_proto_enabled() || mm6_coop_enabled();
@@ -145,15 +197,33 @@ void mm6_controls_refresh(void) {
     nes_mod_set_function_hook_enabled("mm6.controls.hurt-end",active);
     nes_mod_set_function_hook_enabled("mm6.controls.arrival",active);
 }
-static void enabled(int on) {s_on=on!=0;for(int i=0;i<2;i++)s_players[i].previous=s_players[i].pending=0;mm6_controls_refresh();}
+static void enabled(int on) {s_on=on!=0;mm6_wname_enable(s_on);for(int i=0;i<2;i++)s_players[i].previous=s_players[i].pending=0;mm6_controls_refresh();}
 static void input(void *ctx,uint8_t buttons[2]) {
     (void)ctx;
     for(int i=0;i<2;i++){
         Controls *p=&s_players[i];
-        unsigned held=i && !mm6_coop_enabled()?0:nes_input_game_buttons(i+1)&(CYC_GAME_L|CYC_GAME_R),fresh=held&~p->previous;
-        if(!s_on || held==(CYC_GAME_L|CYC_GAME_R) || !safe_for(i))p->pending=0;
+        unsigned game=i && !mm6_coop_enabled()?0:nes_input_game_buttons(i+1);
+        unsigned held=game&(CYC_GAME_L|CYC_GAME_R),fresh=held&~p->previous,x=game&CYC_GAME_X,y=game&CYC_GAME_Y;
+        unsigned slide=y && !(p->previous&CYC_GAME_Y);
+        if(!s_on || held==(CYC_GAME_L|CYC_GAME_R) || !safe_for(i) || mm6_tanks_busy())p->pending=0;
         else if(fresh)p->pending=(uint8_t)fresh;
-        p->previous=(uint8_t)held;
+        p->previous=(uint8_t)(held|x|y);
+        if(!s_on || !safe_for(i) || mm6_tanks_busy())p->tank=0;
+        else if((game&CYC_GAME_Z) && !p->tank_held)p->tank=1;
+        p->tank_held=(game&CYC_GAME_Z)?1:0;
+        if(!s_on || !safe_for(i))p->slide=0;
+        else if(p->slide){p->slide=0;buttons[i]|=0x84;}              /* Down + A */
+        else if(slide && (buttons[i]&0x80)){p->slide=1;buttons[i]&=(uint8_t)~0x80u;}
+        else if(slide)buttons[i]|=0x84;
+        if(!s_on)p->buster=BUSTER_IDLE;
+        else if(x){
+            if(p->buster>=BUSTER_RELEASED)p->buster=BUSTER_ON;
+            else if(p->buster==BUSTER_IDLE && safe_for(i))p->buster=BUSTER_WANT;
+            if(p->buster==BUSTER_ON)buttons[i]|=0x40;           /* NES B */
+        }
+        else if(p->buster==BUSTER_WANT)p->buster=BUSTER_IDLE;
+        else if(p->buster==BUSTER_ON)p->buster=BUSTER_RELEASED;
+        else if(p->buster==BUSTER_RELEASED)p->buster=BUSTER_RESTORE;
     }
     mm6_menu_input(buttons);mm6_coop_input(buttons);
 }
@@ -170,10 +240,10 @@ static void power(void *ctx) {
 }
 static void state_loaded(void *ctx){(void)ctx;cyc_set_extra_scanlines(s_lines);}
 static void end(void *ctx) {
-    (void)ctx;if(!safe())S.pending=0;mm6_proto_end();mm6_coop_end();mm6_charge_end();mm6_menu_frame();mm6_crossover_frame(cyc_ring_frame);mm6_music_frame();
+    (void)ctx;if(!safe())S.pending=0;mm6_proto_end();mm6_coop_end();mm6_charge_end();mm6_menu_frame();mm6_crossover_frame(cyc_ring_frame);mm6_music_frame();mm6_tanks_frame();
     char fields[512],coop[2048],wide[256];mm6_proto_json(fields,sizeof fields);mm6_coop_json(coop,sizeof coop);mm6_wide_json(wide,sizeof wide);
-    if(s_log)fprintf(s_log,"{\"frame\":%u,\"weapon\":%u,\"form\":%u,\"terrain\":%u,\"pose_kind\":%u,\"hurt\":%u,\"hp\":%u,\"charge\":%u,\"held\":%u,\"cpu_lines\":%u,\"changes\":%llu,%s,%s,%s}\n",
-        cyc_ring_frame,R(0x699),R(0x9b),R(0xa7),R(0x94),S.hurt,R(0x3e5),R(0x9e),S.previous,cyc_extra_scanlines(),(unsigned long long)S.changes,fields,coop,wide);
+    if(s_log)fprintf(s_log,"{\"frame\":%u,\"weapon\":%u,\"form\":%u,\"terrain\":%u,\"pose_kind\":%u,\"hurt\":%u,\"hp\":%u,\"charge\":%u,\"held\":%u,\"cpu_lines\":%u,\"changes\":%llu,\"tanks\":[%u,%u,%u],%s,%s,%s}\n",
+        cyc_ring_frame,R(0x699),R(0x9b),R(0xa7),R(0x94),S.hurt,R(0x3e5),R(0x9e),S.previous,cyc_extra_scanlines(),(unsigned long long)S.changes,R(0x6A1),mm6_tanks_w(),mm6_tanks_m(),fields,coop,wide);
 }
 static bool option(void *ctx,const char *name,const char *value) {
     (void)ctx;
@@ -204,7 +274,7 @@ static bool option(void *ctx,const char *name,const char *value) {
     if(!strcmp(name,"--mm1-rom"))return mm6_select_add_rom(value,1)!=0;
     if(!strcmp(name,"--mm3-rom")){mm6_select_add_rom(value,3);return mm6_crossover_set_mm3_rom(value);}
     if(!strcmp(name,"--mm4-rom")){mm6_select_add_rom(value,4);return mm6_crossover_set_mm4_rom(value);}
-    if(!strcmp(name,"--mm5-rom"))return mm6_select_add_rom(value,5)!=0;
+    if(!strcmp(name,"--mm5-rom")){mm6_select_add_rom(value,5);return mm6_crossover_set_mm5_rom(value);}
     if(!strcmp(name,"--mm-rom-dir"))return mm6_select_add_dir(value);
     if(!strcmp(name,"--progress-file"))return mm6_save_set_path(value);
     if(!strcmp(name,"--mm2-stage"))return mm6_crossover_set_stage(value);
@@ -241,17 +311,26 @@ static bool option(void *ctx,const char *name,const char *value) {
 }
 static int get(uint8_t *out,int capacity) {
     if(capacity<sizeof s_players)return -1;
-    for(int i=0;i<2;i++){memcpy(s_players[i].magic,"M6W3",4);s_players[i].on=(uint8_t)s_on;}
+    for(int i=0;i<2;i++){memcpy(s_players[i].magic,"M6W4",4);s_players[i].on=(uint8_t)s_on;}
     memcpy(out,s_players,sizeof s_players);return sizeof s_players;
 }
 static int valid(const uint8_t *in,int len) {
     if(!len)return !s_on;
-    if(!in || len!=sizeof s_players)return 0;
-    Controls p[2];memcpy(p,in,sizeof p);
-    for(int i=0;i<2;i++)if(memcmp(p[i].magic,"M6W3",4) || p[i].on!=s_on || p[i].previous>3 || p[i].pending>3 || p[i].hurt>1)return 0;
+    int old=len==2*CONTROLS_V3;
+    if(!in || (len!=sizeof s_players && !old))return 0;
+    Controls p[2];memset(p,0,sizeof p);
+    for(int i=0;i<2;i++)memcpy(&p[i],in+i*(old?CONTROLS_V3:(int)sizeof(Controls)),old?CONTROLS_V3:sizeof(Controls));
+    for(int i=0;i<2;i++)if(memcmp(p[i].magic,old?"M6W3":"M6W4",4) || p[i].on!=s_on || p[i].previous>15 || p[i].slide>1 || p[i].pending>3 ||
+        p[i].hurt>1 || p[i].buster>BUSTER_RESTORE || p[i].tank>1 || p[i].tank_held>1)return 0;
     return 1;
 }
-static int set(const uint8_t *in,int len) {if(!valid(in,len))return 0;if(len)memcpy(s_players,in,sizeof s_players);else memset(s_players,0,sizeof s_players);return 1;}
+static int set(const uint8_t *in,int len) {
+    if(!valid(in,len))return 0;
+    memset(s_players,0,sizeof s_players);
+    int old=len==2*CONTROLS_V3;
+    for(int i=0;i<2 && len;i++)memcpy(&s_players[i],in+i*(old?CONTROLS_V3:(int)sizeof(Controls)),old?CONTROLS_V3:sizeof(Controls));
+    return 1;
+}
 static void reset(void){if(mm6_net_locked())return;enabled(0);s_coop=0;mm6_coop_set(0,s_roster);mm6_coop_wait_set(0);s_proto_on=0;mm6_proto_set(0,s_proto_mode,s_proto_start);s_flicker=0;mm6_view_no_flicker(0);s_lines=0;cyc_set_extra_scanlines(0);s_wide=0;mm6_view_wide(0,s_aspect);}
 static void activate(void){enabled(1);}
 static void no_flicker(void){if(mm6_net_locked())return;s_flicker=1;mm6_view_no_flicker(1);}
@@ -354,9 +433,9 @@ static const RecompRuntimeUiItem menu_items[]={
 static const RecompRuntimeUiCallbacks menu_callbacks={.get_value=menu_get,.set_value=menu_set,.is_enabled=menu_enabled};
 #endif
 const CycHostExtras *cyc_host_extras(void) {
-    static const CycInputProfile profile={.id="megaman-weapons-1",.game_label={"Previous weapon (L)","Next weapon (R)"},
-        .game_pad={"leftshoulder","rightshoulder"},.shortcut_pad={"none","leftstick+rightstick",NULL,NULL,NULL,NULL,NULL}};
-    static const CycHostOption options[]={{"--weapon-cycle",true,"on|off: cycle acquired weapons and Beat in normal form"},
+    static const CycInputProfile profile={.id="megaman-weapons-1",.game_label={"Previous weapon (L)","Next weapon (R)","Mega Buster (X)","Slide (Y)","Use tank (Z)"},
+        .game_key={"a","s","c","v","f"},.game_pad={"leftshoulder","rightshoulder","y","b","lefttrigger+"},.shortcut_pad={"none","leftstick+rightstick",NULL,NULL,NULL,NULL,NULL}};
+    static const CycHostOption options[]={{"--weapon-cycle",true,"on|off: L/R cycle every owned weapon, X fires the Mega Buster, Y slides"},
         {"--mm6-controls-log",true,"FILE: native equipment state for QA"},
         {"--protoman",true,"on|off: development solo character and swapping"},
         {"--proto-mode",true,"protoman|megaman: character traits or reskin"},
@@ -370,7 +449,7 @@ const CycHostExtras *cyc_host_extras(void) {
         {"--mm1-rom",true,"FILE: Mega Man (USA), boss portraits for the stage select"},
         {"--mm3-rom",true,"FILE: Mega Man 3 (USA) for the crossover banks"},
         {"--mm4-rom",true,"FILE: Mega Man 4 (USA) (Rev 1 or Rev 0) for the crossover banks"},
-        {"--mm5-rom",true,"FILE: Mega Man 5 (USA), boss portraits for the stage select"},
+        {"--mm5-rom",true,"FILE: Mega Man 5 (USA) for the crossover banks and the stage select"},
         {"--mm-rom-dir",true,"DIR: find Mega Man 1-5 (USA) ROMs in DIR by checksum"},
         {"--progress-file",true,"FILE: crossover progress save (headless runs save only with this)"},
         {"--mm2-dump",true,"FILE: QA, write the patched PRG (holds ROM data; keep local)"},

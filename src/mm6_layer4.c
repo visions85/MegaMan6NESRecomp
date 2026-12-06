@@ -20,6 +20,7 @@
  * the split and no probe sees Blizzard's offset. */
 #include "mm6_layer4.h"
 #include "mm6_crossover.h"
+#include "mm6_crossover5.h"   /* [F5] mm6_crossover_mm5 */
 #include "cyc_mod.h"
 #include "cyc_core.h"
 #include "mod_savestate.h"
@@ -39,7 +40,7 @@ typedef struct {
     uint8_t s_top, s_y, s_irq, s_line, s_snd;   /* what we wrote */
 } Layer;
 static Layer S;
-static Mm6x4LayerProbe s_probe[8];
+static Mm6x4LayerProbe s_probe[16];   /* [F5] crossover stages 16-31 (MM4 and MM5) */
 /* [R] the optional fields (own savestate record "mm6.layer4r"): request, then
  * what frame_end applied (the IRQ hook reads the applied ones) */
 typedef struct { int8_t row; uint8_t irq2, next; uint8_t s_irq2; uint8_t head_rows, head, miss; } LayerR;
@@ -51,7 +52,7 @@ static LayerS S3;
 
 void mm6x4_layer(int k, const Mm6x4Layer *l)
 {
-    if (k < 16 || k > 23 || !l || cyc_mod_isolated()) return;
+    if (k < 16 || k > 31 || !l || cyc_mod_isolated()) return;   /* [F5] 24-31: MM5 */
     S.asked = 1; S.ask_k = (uint8_t)k;
     S.top = l->top ? 1 : 0; S.y = l->y; S.irq = l->irq; S.line = l->line; S.snd = l->snd ? 1 : 0; S.screen = l->screen;
     S2.row = l->row; S2.irq2 = l->irq2; S2.next = l->next; S2.head_rows = l->head_rows; S2.head = l->head;
@@ -70,12 +71,12 @@ void mm6x4_layer(int k, const Mm6x4Layer *l)
         }
     }
 }
-void mm6x4_layer_probe(int k, Mm6x4LayerProbe fn) { if (k >= 16 && k <= 23) s_probe[k - 16] = fn; }
+void mm6x4_layer_probe(int k, Mm6x4LayerProbe fn) { if (k >= 16 && k <= 31) s_probe[k - 16] = fn; }
 int mm6x4_layer_shown(void) { return S.shown; }
 /* [D] */
 int mm6x4_layer_y(int k, int x, int y)
 {
-    if (!S.shown || S.k != k || k < 16 || k > 23 || !s_probe[k - 16]) return y;
+    if (!S.shown || S.k != k || k < 16 || k > 31 || !s_probe[k - 16]) return y;
     return s_probe[k - 16](x, y);
 }
 
@@ -86,9 +87,15 @@ int mm6x4_layer_y(int k, int x, int y)
  * rows 0..head_rows-1 from screen head */
 static int screen_nt(int s, int screen, int row, int head_rows, int head, uint8_t nt[0x400])
 {
-    const uint8_t *p = mm6_crossover_mm4();
-    if (!p || s < 0 || s > 7 || screen < 0 || screen > 63 || head < 0 || head > 63) return 0;
-    const uint8_t *b = p + (unsigned)(0x20 | s) * 0x2000u;
+    /* [F5] s 8-15 = MM5 stage s - 8 (bank s - 8 at $A000: $A900 layout, $B600 blocks, $B200
+     * metatiles, $AD00-$B0FF tiles, $B100 palette; screens 0-95) */
+    int mm5 = s >= 8;
+    const uint8_t *p = mm5 ? mm6_crossover_mm5() : mm6_crossover_mm4();
+    int last = mm5 ? 95 : 63;
+    if (!p || s < 0 || s > 15 || screen < 0 || screen > last || head < 0 || head > last) return 0;
+    const uint8_t *b = p + (mm5 ? (unsigned)(s - 8) : (unsigned)(0x20 | s)) * 0x2000u;
+    const unsigned o_lay = mm5 ? 0x0900u : 0x1500u, o_blk = mm5 ? 0x1600u : 0x0900u,
+                   o_mt = mm5 ? 0x1200u : 0x0500u, o_tile = mm5 ? 0x0D00u : 0u, o_pal = mm5 ? 0x1100u : 0x0400u;
     memset(nt, 0, 0x400);
     for (int r = 0; r < 30; ++r) {
         int sr = r - row, empty = sr < 0 || sr >= 30;
@@ -97,14 +104,14 @@ static int screen_nt(int s, int screen, int row, int head_rows, int head, uint8_
             int y16 = sr >> 1;
             uint8_t mt = 0;
             if (!empty) {
-                uint8_t blk = b[0x0900u + b[0x1500u + scr] * 64u + (unsigned)(y16 >> 1) * 8u + (unsigned)(x16 >> 1)];
-                mt = b[0x0500u + blk * 4u + (unsigned)(y16 & 1) * 2u + (unsigned)(x16 & 1)];
+                uint8_t blk = b[o_blk + b[o_lay + scr] * 64u + (unsigned)(y16 >> 1) * 8u + (unsigned)(x16 >> 1)];
+                mt = b[o_mt + blk * 4u + (unsigned)(y16 & 1) * 2u + (unsigned)(x16 & 1)];
             }
             int ty = empty ? 0 : (sr & 1);
-            for (int t = 0; t < 2; ++t) nt[r * 32 + x16 * 2 + t] = b[0x100u * (unsigned)(ty * 2 + t) + mt];
+            for (int t = 0; t < 2; ++t) nt[r * 32 + x16 * 2 + t] = b[o_tile + 0x100u * (unsigned)(ty * 2 + t) + mt];
             if (r & 1) continue;                          /* the quadrant's upper row decides */
             int sh = ((r & 2) ? 4 : 0) | ((x16 & 1) ? 2 : 0);
-            nt[0x3C0 + (r >> 2) * 8 + (x16 >> 1)] |= (uint8_t)((b[0x0400u + mt] & 3) << sh);
+            nt[0x3C0 + (r >> 2) * 8 + (x16 >> 1)] |= (uint8_t)((b[o_pal + mt] & 3) << sh);
         }
     }
     return 1;
@@ -196,7 +203,7 @@ static int on_probe(uint16_t addr)
     (void)addr;
     if (!S.shown || mm6_crossover_current() != S.k || cyc_mod_isolated()) return 0;
     if (R(0xF4)) W(0xF4, 0);
-    Mm6x4LayerProbe fn = s_probe[(S.k - 16) & 7];
+    Mm6x4LayerProbe fn = s_probe[(S.k - 16) & 15];
     if (!fn) return 0;
     int y = R(0x4E), r = fn(R(0x4F) << 8 | R(0x4D), y);
     if (r < 0) return 1;

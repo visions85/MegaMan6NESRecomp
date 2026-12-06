@@ -28,7 +28,13 @@
  * and $0700-$077F, stop $F0. Its fade is $F6 with the rate in Y ($14, as
  * MM4's dispatcher at $FF90 sets it): call_driver passes Y = $14 for MM4.
  * Aliases $78 ($1E), $79 ($1F), $7A ($1D) map MM4's PRG as the crossover
- * loader copied it (MM6X_MM4_FIRST + b). */
+ * loader copied it (MM6X_MM4_FIRST + b).
+ *
+ * MM5's driver (tools/crossover/mm5/MM5_MUSIC.md) is MM4 Rev 1's byte for
+ * byte: code bank $18, data $19, extra $1A (immediates at bank offsets $52
+ * #$1A / $5F #$19), same RAM. MM5 only ever stops with $F0, so its fade is
+ * $F0 too. Aliases $7C ($18), $7D ($19), $7E ($1A), fixed for the whole run
+ * like the other drivers' (MM6X_MM5_FIRST + b). */
 #include "mm6_music.h"
 #include "mm6_crossover.h"
 #include "cyc_apu_voice.h"
@@ -51,7 +57,9 @@ enum { SHADOW_N = 0x19 + 0x80 };
 static const uint8_t k_mm2_stage_track[8] = {0x03, 0x04, 0x01, 0x07, 0x06, 0x00, 0x05, 0x02};
 /* MM4 $C85B: stage 0-7 (bright toad drill pharaoh ring dust dive skull) -> track */
 static const uint8_t k_mm4_stage_track[8] = {0x00, 0x01, 0x03, 0x04, 0x02, 0x07, 0x05, 0x06};
-#define GAMES 3                 /* drivers: 0 MM2, 1 MM3, 2 MM4 */
+/* MM5 F:$D4D2: stage 0-7 (gravity wave stone gyro star charge napalm crystal) -> track */
+static const uint8_t k_mm5_stage_track[8] = {0x00, 0x02, 0x01, 0x05, 0x03, 0x06, 0x07, 0x04};
+#define GAMES 4                 /* drivers: 0 MM2, 1 MM3, 2 MM4, 3 MM5 */
 
 /* One foreign driver: aliases for its banks, its RAM, its stop command, and
  * immediate bank operands inside its own code that must read as aliases. */
@@ -68,12 +76,15 @@ typedef struct {
 } Driver;
 #define MM3_BANK(b) (MM6X_MM3_FIRST + (b))
 #define MM4_BANK(b) (MM6X_MM4_FIRST + (b))
+#define MM5_BANK(b) (MM6X_MM5_FIRST + (b))
 static const Driver k_drv[GAMES] = {
     {0x72, MM6X_MM2_FIRST + 2u * 0x0Cu, 0, 0, 0xE0, 0x16, 0x0500, 0x80, 0xFF, 0xFD, {0, 0}, {0, 0}, {0, 0}, 0},
     {0x74, MM3_BANK(0x16), 0x76, MM3_BANK(0x18), 0xC0, 0x19, 0x0700, 0x80, 0xF0, 0xF1,
      {MM3_BANK(0x16) * 0x2000u + 0x52u, MM3_BANK(0x16) * 0x2000u + 0x5Fu}, {0x18, 0x17}, {0x76, 0x75}, 0},
     {0x78, MM4_BANK(0x1E), 0x7A, MM4_BANK(0x1D), 0xC0, 0x19, 0x0700, 0x80, 0xF0, 0xF6,
      {MM4_BANK(0x1E) * 0x2000u + 0x52u, MM4_BANK(0x1E) * 0x2000u + 0x5Fu}, {0x1D, 0x1F}, {0x7A, 0x79}, 0x14},
+    {0x7C, MM5_BANK(0x18), 0x7E, MM5_BANK(0x1A), 0xC0, 0x19, 0x0700, 0x80, 0xF0, 0xF0,
+     {MM5_BANK(0x18) * 0x2000u + 0x52u, MM5_BANK(0x18) * 0x2000u + 0x5Fu}, {0x1A, 0x19}, {0x7E, 0x7D}, 0},
 };
 
 /* presentation state */
@@ -82,7 +93,7 @@ static struct {
     uint8_t track;              /* MM2 track playing ($FF none) */
     uint8_t queue[4], nq;       /* MM2 commands for the next tick */
     uint8_t paused;
-    uint8_t game;               /* driver of the shadow: 0 MM2, 1 MM3, 2 MM4 */
+    uint8_t game;               /* driver of the shadow: 0 MM2, 1 MM3, 2 MM4, 3 MM5 */
 } S;
 static CycApuVoice *s_voice;
 static int s_on, s_ready[GAMES];
@@ -140,6 +151,18 @@ static int mm4_track_for(uint8_t id, int stage)
     default: return -1;
     }
 }
+static int mm5_track_for(uint8_t id, int stage)
+{
+    if (id <= 0x07) return k_mm5_stage_track[stage];
+    switch (id) {
+    case 0x0C: return 0x0A;     /* boss fight */
+    case 0x10: return 0x0E;     /* boss intro: MM5's boss show */
+    case 0x13: return 0x11;     /* boss defeated */
+    case 0x14: return 0x12;     /* game over */
+    case 0x16: return 0x14;     /* weapon get */
+    default: return -1;
+    }
+}
 static int on_request(uint16_t addr)
 {
     (void)addr;
@@ -158,8 +181,9 @@ static int on_request(uint16_t addr)
         else if (id == 0xF6 && S.track != 0xFF) queue(d->fade);
         return 0;
     }
-    int game = k >= 16 && k < 24 ? 2 : k >= 8 && k < 16 ? 1 : k >= 0 && k < 8 ? 0 : -1;
-    int t = game < 0 || !s_ready[game] ? -1 : game == 0 ? mm2_track_for(id, k) : game == 1 ? mm3_track_for(id, k - 8) : mm4_track_for(id, k - 16);
+    int game = k >= 0 && k < 32 ? k / 8 : -1;
+    int t = game < 0 || !s_ready[game] ? -1 : game == 0 ? mm2_track_for(id, k) : game == 1 ? mm3_track_for(id, k - 8) :
+            game == 2 ? mm4_track_for(id, k - 16) : mm5_track_for(id, k - 24);
     if (getenv("MM6_MUSIC_DEBUG") && t >= 0) fprintf(stderr, "[music] frame %u game %d track %02X\n", (unsigned)cyc_ring_frame, game + 2, t);
     if (t < 0) {                                      /* MM6 music: ours stops */
         if (S.track != 0xFF) queue(d->stop);
@@ -304,16 +328,18 @@ static int ss_set(const uint8_t *in, int len)
 
 void mm6_music_enable(int mm2, int mm3)
 {
-    /* MM4: when any MM4 stage (16-23) is installed (mm6_crossover owns the PRG copy) */
-    int mm4 = 0;
+    /* MM4 / MM5: when any of that game's stages (16-23 / 24-31) is installed
+     * (mm6_crossover owns the PRG copies) */
+    int mm4 = 0, mm5 = 0;
     for (int k = 16; k < 24; ++k) mm4 |= mm6_crossover_stage_ready(k);
+    for (int k = 24; k < 32; ++k) mm5 |= mm6_crossover_stage_ready(k);
     for (int g = 0; g < GAMES; ++g) {
         const Driver *d = &k_drv[g];
-        int want = g == 0 ? mm2 : g == 1 ? mm3 : mm4;
+        int want = g == 0 ? mm2 : g == 1 ? mm3 : g == 2 ? mm4 : mm5;
         s_ready[g] = want && cyc_mod_set_prg_alias(d->alias, d->phys) && cyc_mod_set_prg_alias((uint8_t)(d->alias + 1), d->phys + 1) &&
                      (!d->extra_alias || cyc_mod_set_prg_alias(d->extra_alias, d->extra_phys));
     }
-    s_on = s_ready[0] || s_ready[1] || s_ready[2];
+    s_on = s_ready[0] || s_ready[1] || s_ready[2] || s_ready[3];
     reset_state();
     nes_mod_set_function_hook_enabled("mm6.music.request", s_on);
 }

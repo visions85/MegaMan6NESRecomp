@@ -30,6 +30,7 @@
  * Runtime state is in RAM or in the "mm6.crossover4" savestate record. */
 #include "mm6_crossover.h"
 #include "mm6_crossover4.h"
+#include "mm6_crossover5.h"
 #include "mm6_layer4.h"
 #include "cyc_mod.h"
 #include "cyc_core.h"
@@ -594,6 +595,7 @@ static int on_split(uint16_t addr)
 {
     (void)addr;
     if (cyc_mod_isolated() || R(0x51) != 0) return 0;
+    if (mm6_crossover_current() >= 24) { mm6x5_sprites(); return 0; }   /* MM5's foreground cells (mm6_crossover5.c) */
     int y = split_y();
     if (!y) return 0;
     for (int i = R(0x06F1) & 0xFC; i < 256; i += 4)

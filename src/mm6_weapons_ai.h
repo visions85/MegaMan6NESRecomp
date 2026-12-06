@@ -58,6 +58,15 @@
  *   all enemies) except Flash Man's body until wpn_set_frozen(0); the menu
  *   opening clears it.
  * - Terrain: wpn_solid(x, y) (MM6 collision of the stage, MM2 stages included).
+ * - MM5 weapons 33-42 (mm6_wpn5_<name>.c): 33 Gravity Hold, 34 Water Wave, 35
+ *   Power Stone, 36 Gyro Attack, 37 Star Crash, 38 Charge Kick, 39 Napalm
+ *   Bomb, 40 Crystal Eye, 41 Super Arrow, 42 Beat. All of them use $0699 = $3E;
+ *   the live energy is W5_LIVE ($06C6) and the framework swaps the others in
+ *   (wpn_energy / wpn_use work as usual). Graphics from the player's MM5 ROM
+ *   (CHR-ROM tiles). Tile sets: a weapon with more than 15 tiles has several
+ *   sets; WpnDef.tileset() says which one $71-$7F hold now (polled every frame,
+ *   after the objects ran). Damage on MM5 objects from MM5's tables
+ *   (mm6_weapons_mm5_damage, called by mm6_enemies.c); elsewhere the nibble.
  */
 #ifndef MM6_WEAPONS_AI_H
 #define MM6_WEAPONS_AI_H
@@ -73,8 +82,8 @@
 
 /* weapon-wide RAM (free in MM6: $06AF-$06FF) */
 enum {
-    W_ENERGY = 0x06AF,        /* + k, k 1-22 ($06B0-$06C5); k 23-32: $06CD + k; the menu state is in the mod savestate */
-    W_STASH = 0x06C6,         /* scenes: $0699 kept while MM6 reloads gfx */
+    W_ENERGY = 0x06AF,        /* + k, k 1-22 ($06B0-$06C5); k 23-32: $06CD + k; k 33-42: W5_LIVE / C; the menu state is in the mod savestate */
+    W5_LIVE = 0x06C6,         /* MM5: energy of the MM5 weapon in use ($0688 + $3E); the scene stash is C state now */
     W_FROZEN = 0x06C7,        /* objects 8-$15 stopped: 1 Time Stopper (MM2), 2 Flash Stopper (MM4) */
     /* $06C8-$06E3: per shot slot 1-7 (speeds); the sprite kind and aux are in
      * MM6's own slot fields $05B1 and $03E5 (unused by the carrier) */
@@ -128,6 +137,7 @@ typedef struct {
     int silent;               /* 1: no sound $23 when firing */
     void (*platform)(int slot);   /* every frame per platform object of this weapon (see above) */
     void (*draw)(void);       /* while selected, at MM6's sprite draw (3F:E1E1): extra sprites via wpn_oam */
+    int (*tileset)(void);     /* MM5: tile set shown at $71-$7F now (NULL = set 0) */
 } WpnDef;
 
 /* player */
@@ -202,6 +212,38 @@ static inline int wpn4_can_pay(int k, int cost) { return wpn_energy(k) >= cost; 
 /* world x within the screen (+- margin) */
 static inline int wpn_on_screen_x(int x, int margin) { int r = x - wpn_cam_x(); return r >= -margin && r < 256 + margin; }
 
+/* MM5 helpers (mm6_wpn5_*.c) */
+int wpn5_tbl(int id, int mm5_type);           /* MM5 table: bank id, $A800 + type (Beat: id $C); -1 no ROM */
+const uint8_t *wpn5_rom(void);                /* the player's MM5 PRG + CHR (no header), NULL without */
+/* one frame (anim) of weapon k's sprite kind as extra sprites at world (x, y), facing right or left (wpn_oam) */
+void wpn_draw_frame(int k, int kind, int anim, int x, int y, int right);
+/* mm6_enemies.c (worker F): MM5 object type in that slot, bosses included, -1 = none (weak stub in mm6_weapons.c) */
+int mm6_enemies_mm5_type(int slot);
+int mm6_weapons_mm5_damage(int mm5_type, uint8_t shot);
+/* MM5's F:$F470: velocity for 16-direction angle a (0 up, clockwise, 22.5
+ * degrees a step) with the magnitude table m[0..4] (1/256 px: sin 0..90
+ * degrees); + = right / down */
+static inline void wpn5_vel16(int a, const int m[5], int *vx, int *vy)
+{
+    a &= 15;
+    int q = a & 3, s = a >> 2;              /* quadrant s: 0 up-right, 1 down-right, 2 down-left, 3 up-left */
+    int x = m[q], y = m[4 - q];
+    if (s == 0) { *vx = x; *vy = -y; } else if (s == 1) { *vx = y; *vy = x; }
+    else if (s == 2) { *vx = -x; *vy = y; } else { *vx = -y; *vy = -x; }
+}
+/* MM5's F:$ED5B: the 16-direction angle from (0, 0) toward (dx, dy) (+ = right / down) */
+static inline int wpn5_aim16(int dx, int dy)
+{
+    int best = 0; long bd = -(1L << 40);
+    static const int m[5] = {0, 98, 181, 236, 256};
+    for (int a = 0; a < 16; ++a) {
+        int vx, vy;
+        wpn5_vel16(a, m, &vx, &vy);
+        long d = (long)vx * dx + (long)vy * dy;
+        if (d > bd) { bd = d; best = a; }
+    }
+    return best;
+}
 /* per-weapon lookups (mm6_wpn_<boss>.c): NULL until implemented */
 const WpnDef *mm6_wpn_heat(void);
 const WpnDef *mm6_wpn_air(void);
@@ -235,6 +277,16 @@ const WpnDef *mm6_wpn4_dive(void);
 const WpnDef *mm6_wpn4_skull(void);
 const WpnDef *mm6_wpn4_wire(void);
 const WpnDef *mm6_wpn4_balloon(void);
+const WpnDef *mm6_wpn5_gravity(void);
+const WpnDef *mm6_wpn5_water(void);
+const WpnDef *mm6_wpn5_stone(void);
+const WpnDef *mm6_wpn5_gyro(void);
+const WpnDef *mm6_wpn5_star(void);
+const WpnDef *mm6_wpn5_charge(void);
+const WpnDef *mm6_wpn5_napalm(void);
+const WpnDef *mm6_wpn5_crystal(void);
+const WpnDef *mm6_wpn5_arrow(void);
+const WpnDef *mm6_wpn5_beat(void);
 /* MM3: damage table value of weapon k (9-19; Rush = the buster's) against the
  * MM3 enemy of global id mm3_type (bank $0A by the enemy's routine): 0 = tink,
  * $58 = Spark Shock freeze; -1 when unknown. The enemy in a slot:

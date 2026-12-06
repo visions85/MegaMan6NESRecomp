@@ -7,7 +7,8 @@
  * tools/crossover/bosses/MM6_BOSS_NOTES.md. An MM2 stage plays in MM6's
  * stage 0 slot, whose defeat bit is Blizzard Man's: these hooks keep MM2
  * defeats in their own mask instead (MM3 stages 8-15: bits 8-15, MM4 stages
- * 16-23: bits 16-23) and show the boss's weapon on the weapon-get screen. */
+ * 16-23: bits 16-23, MM5 stages 24-31: bits 24-31) and show the boss's weapon
+ * on the weapon-get screen. */
 #include "mm6_bosses.h"
 #include "mm6_crossover.h"
 #include "mm6_weapons.h"
@@ -17,17 +18,20 @@
 #include <string.h>
 
 /* bit k: crossover boss k (MM2 heat..crash 0-7, MM3 needle..shadow 8-15,
- * MM4 bright toad drill pharaoh ring dust dive skull 16-23) */
+ * MM4 bright toad drill pharaoh ring dust dive skull 16-23, MM5 gravity wave
+ * stone gyro star charge napalm crystal 24-31) */
 static uint32_t s_beaten;
 
 /* The weapon boss k gives (mm6_weapons.c numbering), 0 = none yet.
  * MM2/MM3: weapon k + 1 (1-16; 17-19 Rush, 20-22 MM2 Items).
  * MM4 (k 16-23): weapon 23 + (k - 16) (Wire and Balloon come with the Dive
- * and Pharaoh stages, mm6_weapons.c owned_by). */
+ * and Pharaoh stages, mm6_weapons.c owned_by). MM5 (k 24-31): weapon
+ * 33 + (k - 24); Star gives Super Arrow (41) (Beat, 42: the letter plates). */
 static int boss_weapon(int k)
 {
     if (k >= 0 && k < 16) return k + 1;
     if (k >= 16 && k < 24) return MM6_WEAPONS_MM4_FIRST + (k - 16);
+    if (k >= 24 && k < 32) return MM6_WEAPONS_MM5_FIRST + (k - 24);   /* MM5: weapons 33-40 */
     return 0;
 }
 
@@ -48,6 +52,7 @@ static int on_record(uint16_t addr)
     if (boss_weapon(k)) mm6_weapons_grant(boss_weapon(k));
     if (k == 8) mm6_weapons_grant(18);          /* MM3: Needle Man also gives Rush Jet */
     if (k == 15) mm6_weapons_grant(19);         /* Shadow Man gives Rush Marine */
+    if (k == 28) mm6_weapons_grant(41);         /* MM5: Star Man also gives Super Arrow */
     cyc_mod_poke(0x06A5, 0);
     return 1;                                   /* RTS */
 }
@@ -86,17 +91,17 @@ static int on_victory_walk(uint16_t addr)
     return mm2_stage() >= 0;
 }
 
-int mm6_bosses_beaten(void) { return (int)(s_beaten & 0xFFFFFFu); }
-void mm6_bosses_set_beaten(int mask) { s_beaten = (uint32_t)mask & 0xFFFFFFu; }
+uint32_t mm6_bosses_beaten(void) { return s_beaten; }
+void mm6_bosses_set_beaten(uint32_t mask) { s_beaten = mask; }
 
-/* Savestate: the mask, 3 bytes (older states: 1 or 2). */
+/* Savestate: the mask, 4 bytes (older states: 1 to 3). */
 static int ss_get(uint8_t *out, int cap)
 {
-    if (cap < 3) return -1;
-    out[0] = (uint8_t)s_beaten; out[1] = (uint8_t)(s_beaten >> 8); out[2] = (uint8_t)(s_beaten >> 16);
-    return 3;
+    if (cap < 4) return -1;
+    for (int i = 0; i < 4; ++i) out[i] = (uint8_t)(s_beaten >> (8 * i));
+    return 4;
 }
-static int ss_valid(const uint8_t *in, int len) { return !len || (in && len >= 1 && len <= 3); }
+static int ss_valid(const uint8_t *in, int len) { return !len || (in && len >= 1 && len <= 4); }
 static int ss_set(const uint8_t *in, int len)
 {
     if (!ss_valid(in, len)) return 0;

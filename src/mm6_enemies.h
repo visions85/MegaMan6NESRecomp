@@ -12,6 +12,8 @@
  * type: a C-driven enemy type or a stock MM6 item), sorted by (page, x).
  * Returns the count, at most cap. */
 int mm6_enemies_entries(int stage, uint8_t *page, uint8_t *x, uint8_t *y, uint8_t *type, int cap);
+/* tank kind (mm6_tanks.c) of entry i of the last mm6_enemies_entries call */
+int mm6_enemies_entry_tank(int i);
 /* At install, with the whole cartridge image: patch the enemy type ids and
  * build one sprite bank pair per stage in the appended banks. 0 = failed. */
 int mm6_enemies_build(uint8_t *img, const uint8_t *mm2_prg, const uint8_t *mm3_rom);
@@ -30,6 +32,8 @@ void mm6_enemies_boss_probe(int stage, int *x, int *y);    /* MM3 boss: floor pr
 int mm6_enemies_mm2_type(int slot);
 int mm6_enemies_mm3_type(int slot);   /* MM3 global enemy id in that slot, -1 = none (bosses excluded) */
 int mm6_enemies_mm4_type(int slot);   /* MM4 type of the listed MM4 enemy in that slot, -1 = none (bosses, children excluded) */
+int mm6_enemies_mm5_type(int slot);   /* MM5 type of the listed MM5 enemy in that slot, -1 = none */
+void mm6_enemies_choose(int k);       /* [F] stage entry: switch the shared $C0-$CF enemy aliases to MM4 / MM5 */
 /* Placement i of crossover stage `stage` (the game's own list, every type):
  * screen, x, y, MM2/MM3 type; 0 past the end. */
 int mm6_enemies_placement(int stage, int i, uint8_t *screen, uint8_t *x, uint8_t *y, uint8_t *type);

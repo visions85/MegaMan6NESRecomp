@@ -16,14 +16,24 @@
  * MM4 bosses (crossover 16-23) work like MM3's: bank pairs 363-378 (aliases
  * $D0-$DF), tiles from MM4's PRG (CHR-RAM game: the intro's visual sets $18-$1F
  * upload the same PRG data as the boss room), text through the same window.
- * The pose is MM4's stage-select intro (sub $44+stage, phases 0-5, held on 5). */
+ * The pose is MM4's stage-select intro (sub $44+stage, phases 0-5, held on 5).
+ * MM5 bosses (crossover 24-31): bank pairs 482-497 (MM6X_MM5_INTRO), sharing
+ * the aliases $D0-$DF with MM4's: mm6_intro_choose points them at the chosen
+ * game's pairs when the game changes (stage choice, savestate load). Tiles from
+ * MM5's CHR-ROM (each boss's own 2 KB pair, by file offset), text through the
+ * same window. The pose is MM5's stage-select one (sub $8DB3[stage], phases
+ * 0..$8DBB[stage], held on the last; MM5_INTRO.md). */
 #include "mm6_intro.h"
 #include "mm6_intro_data.h"
 #include "mm6_crossover.h"
+#include "mm6_crossover5.h"
 #include "cyc_mod.h"
 #include "mod_function_hooks.h"
 #include <stdio.h>
 #include <string.h>
+/* MM2-MM5's 32 bosses (crossover stages 0-31) */
+#define INTRO_STAGES 32
+#define GAMES 4
 
 /* ---- the text: edit freely ------------------------------------------------
  * MM2 has no official height/weight/ability stats; these are written for
@@ -32,7 +42,7 @@
  * energy 13 characters, location 20, subtitle 19, name 12.
  * Characters: A-Z 0-9 space . - */
 typedef struct { uint16_t height, weight, attack, defence, mobile; const char *energy, *location, *subtitle, *name; } IntroText;
-static const IntroText k_text[MM6X_STAGES] = {
+static const IntroText k_text[INTRO_STAGES] = {
     {136, 110, 92, 75, 40, "ATOMIC ENERGY", "SCORCHING FURNACE", "MASTER OF HEAT", "HEATMAN"},
     {172, 220, 80, 90, 55, "WIND ENERGY", "CLOUD FORTRESS", "LORD OF THE TORNADO", "AIRMAN"},
     {186, 260, 70, 120, 30, "SUNLIGHT", "DEEP FOREST", "GUARDIAN OF NATURE", "WOODMAN"},
@@ -58,27 +68,39 @@ static const IntroText k_text[MM6X_STAGES] = {
     {168, 105, 80, 55, 130, "KINETIC", "SPACE SATELLITE", "MASTER OF RINGS", "RINGMAN"},
     {182, 240, 75, 100, 50, "SCRAP POWER", "JUNK YARD", "LORD OF RUBBISH", "DUSTMAN"},
     {178, 290, 85, 110, 70, "HYDROPOWER", "SUNKEN BATTLESHIP", "MASTER OF THE DEEP", "DIVEMAN"},
-    {160, 110, 95, 120, 65, "DARK ENERGY", "BONE FORTRESS", "SHIELD OF SKULLS", "SKULLMAN"}};
+    {160, 110, 95, 120, 65, "DARK ENERGY", "BONE FORTRESS", "SHIELD OF SKULLS", "SKULLMAN"},
+    /* MM5 (no official stats either) */
+    {170, 150, 75, 70, 65, "GRAVITON", "GRAVITY LAB", "LORD OF GRAVITY", "GRAVITYMAN"},
+    {164, 175, 70, 80, 60, "HYDROPOWER", "WATER PURIFIER", "MASTER OF WAVES", "WAVEMAN"},
+    {198, 380, 85, 125, 30, "GEOTHERMAL", "STONE CASTLE", "THE LIVING BOULDER", "STONEMAN"},
+    {172, 115, 65, 55, 135, "WIND ENERGY", "SKY TOWERS", "LORD OF THE SKIES", "GYROMAN"},
+    {160, 105, 70, 90, 95, "STAR ENERGY", "SPACE STATION", "THE STAR SHIELD", "STARMAN"},
+    {188, 330, 90, 95, 120, "COAL", "MOUNTAIN RAILWAY", "THE IRON HORSE", "CHARGEMAN"},
+    {174, 230, 99, 85, 55, "GUNPOWDER", "JUNGLE ARSENAL", "MASTER OF ARMS", "NAPALMMAN"},
+    {168, 140, 80, 65, 70, "CRYSTAL POWER", "CRYSTAL MINES", "SEER OF CRYSTALS", "CRYSTALMAN"}};
 
 /* physical: MM2 boss k 112+2k, 113+2k (96-111 are stage TSA/map); MM3 boss j 246+2j, 247+2j;
- * MM4 boss j 363+2j, 364+2j (MM6X_MM4_INTRO) */
-#define GAME(k) ((k) < 8 ? 0 : (k) < 16 ? 1 : 2)
+ * MM4 boss j 363+2j, 364+2j (MM6X_MM4_INTRO); MM5 boss j 482+2j, 483+2j (MM6X_MM5_INTRO).
+ * MM4 boss j and MM5 boss j share the aliases $D0+2j/$D1+2j (s_alias_game). */
+#define GAME(k) ((k) < 8 ? 0 : (k) < 16 ? 1 : (k) < 24 ? 2 : 3)
 #define BANK_FIRST(k) ((k) < 8 ? 112u + 2u * (unsigned)(k) : (k) < 16 ? 246u + 2u * (unsigned)((k) - 8) \
-                                : MM6X_MM4_INTRO + 2u * (unsigned)((k) - 16))
+                       : (k) < 24 ? MM6X_MM4_INTRO + 2u * (unsigned)((k) - 16) : MM6X_MM5_INTRO + 2u * (unsigned)((k) - 24))
 #define BANK_ALIAS(k) ((k) < 8 ? 0x50u + 2u * (unsigned)(k) : (k) < 16 ? 0xA0u + 2u * (unsigned)((k) - 8) \
-                                : 0xD0u + 2u * (unsigned)((k) - 16))
+                                : 0xD0u + 2u * (unsigned)(((k) - 16) & 7))
 #define TEXT3_AT     0xBF80u           /* an MM3/MM4 block in its own bank pair (CPU $8000-$BFFF view) */
 #define TEXT_WINDOW  0xBB2Du           /* the MM3/MM4 block is read here (bank $3D, over the first MM2 block) */
 #define TEXT_LEN     0x80u
 #define TILE0 0xA0                     /* sprite tiles $A0-$FF, where MM6 loads its intro boss */
 #define MAX_TILES 96
 
-static const uint8_t *s_src[3];        /* MM2 PRG / MM3 PRG+CHR / MM4 PRG, owned by the crossover */
-static const uint32_t k_src_size[3] = {0x40000u, 0x60000u, 0x80000u};
-static uint32_t s_tiles[MM6X_STAGES][MAX_TILES];/* offsets into s_src of each boss's tiles, in tile-id order */
-static int s_ntiles[MM6X_STAGES];
-static int s_built[3];                 /* per game */
+static const uint8_t *s_src[GAMES];    /* MM2 PRG / MM3 PRG+CHR / MM4 PRG / MM5 PRG+CHR, owned by the crossover */
+static const uint32_t k_src_size[GAMES] = {0x40000u, 0x60000u, 0x80000u, 0x80000u};
+static uint32_t s_tiles[INTRO_STAGES][MAX_TILES];/* offsets into s_src of each boss's tiles, in tile-id order */
+static int s_ntiles[INTRO_STAGES];
+static int s_built[GAMES];             /* per game */
 static int s_window;                   /* the MM3 text window is redirected */
+static int s_alias_game;               /* game (2 MM4, 3 MM5) whose pairs $D0-$DF point at; 0 none.
+                                        * Host policy like the stage TSA aliases: re-chosen with the stage. */
 
 static uint8_t font(char c)
 {
@@ -158,12 +180,13 @@ static int build_bank(uint8_t *img, unsigned k, uint8_t silhouette_id, uint8_t p
 int mm6_intro_build(uint8_t *img, const uint8_t *mm2_prg, const uint8_t *mm3_rom, const uint8_t *mm4_prg,
                     uint16_t text_ptr[MM6X_STAGES])
 {
-    s_src[0] = mm2_prg; s_src[1] = mm3_rom; s_src[2] = mm4_prg; s_built[0] = s_built[1] = s_built[2] = 0;
+    s_src[0] = mm2_prg; s_src[1] = mm3_rom; s_src[2] = mm4_prg; s_src[3] = mm6_crossover_mm5();
+    memset(s_built, 0, sizeof s_built); s_alias_game = 0;
     uint8_t silhouette = img[0x3F * 0x2000u + 0x11FC], pose = img[0x3F * 0x2000u + 0x1204];   /* F1FC[0], F204[0] */
-    for (unsigned k = 0; k < MM6X_STAGES; ++k)
+    for (unsigned k = 0; k < INTRO_STAGES; ++k)
         if (s_src[GAME(k)] && !build_bank(img, k, silhouette, pose)) { fprintf(stderr, "[intro] %s does not fit\n", k_intro_bosses[k].name); s_src[GAME(k)] = NULL; }
-    uint8_t block[MM6X_STAGES][128]; int len[MM6X_STAGES];
-    for (int k = 0; k < MM6X_STAGES; ++k) len[k] = text_block(&k_text[k], block[k]);
+    uint8_t block[INTRO_STAGES][128]; int len[INTRO_STAGES];
+    for (int k = 0; k < INTRO_STAGES; ++k) len[k] = text_block(&k_text[k], block[k]);
     /* MM2: text blocks in bank $3D's free space (mapped at $A000 during the intro).
      * Two free runs (467 and 178 bytes): smallest blocks first into the first run. */
     if (s_src[0]) {
@@ -182,8 +205,8 @@ int mm6_intro_build(uint8_t *img, const uint8_t *mm2_prg, const uint8_t *mm3_rom
         if (region == 2) fprintf(stderr, "[intro] text does not fit bank $3D's free space; shorten k_text\n");
         else s_built[0] = 1;
     }
-    /* MM3, MM4: each block at the end of its own bank pair, read through the window */
-    for (int g = 1; g < 3; ++g) {
+    /* MM3, MM4, MM5: each block at the end of its own bank pair, read through the window */
+    for (int g = 1; g < GAMES; ++g) {
         if (!s_src[g]) continue;
         int fits = 1;
         for (unsigned k = 8u * (unsigned)g; k < 8u * (unsigned)g + 8u; ++k)
@@ -195,29 +218,46 @@ int mm6_intro_build(uint8_t *img, const uint8_t *mm2_prg, const uint8_t *mm3_rom
         }
         s_built[g] = 1;
     }
-    return s_built[0] || s_built[1] || s_built[2];
+    return s_built[0] || s_built[1] || s_built[2] || s_built[3];
+}
+
+static int set_pair(unsigned k)
+{
+    return cyc_mod_set_prg_alias((uint8_t)BANK_ALIAS(k), BANK_FIRST(k)) &&
+           cyc_mod_set_prg_alias((uint8_t)(BANK_ALIAS(k) + 1), BANK_FIRST(k) + 1);
+}
+/* $D0-$DF: MM4's (game 2) or MM5's (game 3) eight bank pairs, only when that changes. */
+static int alias_game(int g)
+{
+    if (g == s_alias_game || !s_built[g]) return 1;
+    int ok = 1;
+    for (unsigned k = 8u * (unsigned)g; k < 8u * (unsigned)g + 8u && ok; ++k) ok = set_pair(k);
+    if (ok) s_alias_game = g;
+    return ok;
 }
 
 int mm6_intro_aliases(void)
 {
-    int ok = s_built[0] || s_built[1] || s_built[2];
-    for (unsigned k = 0; k < MM6X_STAGES && ok; ++k)
-        if (s_built[GAME(k)])
-            ok = cyc_mod_set_prg_alias((uint8_t)BANK_ALIAS(k), BANK_FIRST(k)) &&
-                 cyc_mod_set_prg_alias((uint8_t)(BANK_ALIAS(k) + 1), BANK_FIRST(k) + 1);
+    int ok = s_built[0] || s_built[1] || s_built[2] || s_built[3];
+    for (unsigned k = 0; k < 16 && ok; ++k)
+        if (s_built[GAME(k)]) ok = set_pair(k);
+    s_alias_game = 0;
+    if (ok) ok = alias_game(s_built[2] ? 2 : 3);
     return ok;
 }
 
 static int boss(void)
 {
     int k = cyc_mod_peek(0x51) == 0 ? mm6_crossover_current() : -1;
-    return k >= 0 && k < MM6X_STAGES && s_built[GAME(k)] ? k : -1;
+    return k >= 0 && k < INTRO_STAGES && s_built[GAME(k)] ? k : -1;
 }
 
-/* Per stage choice: the MM3/MM4 boss's text block through the window, or none. */
+/* Per stage choice: the MM3-MM5 boss's text block through the window, or none;
+ * an MM4 or MM5 boss also gets its game's sprite bank aliases. */
 void mm6_intro_choose(int k)
 {
-    int on = k >= 8 && k < MM6X_STAGES && s_built[GAME(k)];
+    int on = k >= 8 && k < INTRO_STAGES && s_built[GAME(k)];
+    if (on && k >= 16 && !alias_game(GAME(k))) fprintf(stderr, "[intro] bank aliases refused\n");
     if (!on && !s_window) return;
     s_window = on && cyc_mod_set_prg_read_redirect(0x3D * 0x2000u + (TEXT_WINDOW - 0xA000u), on ? TEXT_LEN : 0,
                                                     on ? BANK_FIRST(k) * 0x2000u + (TEXT3_AT - 0x8000u) : 0);
@@ -248,7 +288,7 @@ static int on_palette(uint16_t addr)
 
 void mm6_intro_enable(int on)
 {
-    on = on && (s_built[0] || s_built[1] || s_built[2]);
+    on = on && (s_built[0] || s_built[1] || s_built[2] || s_built[3]);
     nes_mod_set_function_hook_enabled("mm6.intro.sprite", on);
     nes_mod_set_function_hook_enabled("mm6.intro.palette", on);
 }

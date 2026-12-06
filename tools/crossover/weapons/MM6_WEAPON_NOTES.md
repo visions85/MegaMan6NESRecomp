@@ -440,3 +440,57 @@ State (all in CPU RAM for savestates/netplay): `$06B0-$06B7` MM2 energies ($80 =
   rain loop sound); the charging Pharaoh ball is harmless; Wire's Mega Man keeps MM6's falling pose
   while pulled and A still jumps while the hook rises; turning arcs of the Dive Missile use 22.5-degree
   steps with MM6 sine speeds; Balloon flicker is every other frame.
+
+## MM5 weapons 33-42 (MM5 pass)
+
+- Weapons: 33 Gravity Hold, 34 Water Wave, 35 Power Stone, 36 Gyro Attack, 37 Star Crash, 38 Charge
+  Kick, 39 Napalm Bomb, 40 Crystal Eye (MM5 stage order), 41 Super Arrow, 42 Beat
+  (`src/mm6_wpn5_<name>.c`; behaviour, numbers and MM5 references at the top of each file; data in
+  `tools/crossover/mm5/mm5_weapons.json`). Rush Coil / Jet are not duplicated (MM3's 17-18).
+- RAM: `$0688-$0787` has no free byte left ($0700-$077F is the sound driver, $0780+ the PPU buffer,
+  $06AF-$06FF all used), so the ten MM5 weapons share ONE `$0699` value, `$3E` (VAL5), whose energy
+  byte `$0688+$3E` = `$06C6` (W5_LIVE) is the selected MM5 weapon's live energy. Which MM5 weapon it is
+  (`s5_cur`, 1-10), the other nine energies (`s5_en`) and the Beat letters are C state in the
+  savestate record `mm6.weapons` (24 bytes; 11-byte records of older states still load). `$06C6` was
+  the old W_STASH (the `$0699` kept over a scene reload): that moved into the same record (`s_stash`).
+  `sel5(k)` swaps energies whenever another MM5 weapon is selected (menu, weapon get, host cycling).
+- Ownership: MM5 boss j (beaten bit 24 + j: gravity wave stone gyro star charge napalm crystal) gives
+  weapon 33 + j (`boss_weapon`, mm6_bosses.c; weapon-get screen as MM4, name from
+  mm6_crossover.c's slot data). Star Man also gives Super Arrow (as MM5). Beat: all eight letter
+  plates (M E G A M A N V) picked up, as MM5; mm6_enemies.c places the plates and calls
+  `mm6_weapons_mm5_letter(j)` / `_has_letter(j)`; the mask is in the savestate record and in the
+  progress save (mm6_save.c version 5: one more byte; versions 1-4 still load). QA: env
+  `MM6_WPN_BEATEN=<hex mask>` / `MM6_WPN_LETTERS=<hex>` count bosses / plates as done at stage entry.
+- Menu: page MM5 (cells 1-8 = 33-40) after MM4's (Select order MM6, MM2, items, MM3, MM4, MM5, Rush);
+  Super Arrow and Beat in cells 6-7 of the Rush page. Mega Man's colours come from the MM5 ROM at run
+  time (01:$854B + 4 * MM5 menu cursor; WpnInfo.pal_off). Icons: MM5 draws its menu icons as BG tiles
+  of the menu screen (not decoded), so each icon is one of the weapon's own frames (Star Crash: one
+  star); Gravity Hold's only sprite is a blank tile, so its cell has no icon.
+- Graphics: MM5 is CHR-ROM; tiles are read from the player's MM5 CHR (offsets only). MM5's kinds
+  (WPN_KINDS5_FIRST on) are in a third sprite bank pair, physical banks 498/499 (MM6X_WEAPONS5),
+  aliases `$E2/$E3`. Tile budget ($71-$7F, 15 tiles): a weapon may have several TILE SETS that never
+  show together; `WpnDef.tileset()` names the one to load (poked by the frame hook and again from the
+  E1E1 draw hook after the objects ran): Gyro Attack one set per propeller frame, Crystal Eye eye /
+  shards, Charge Kick one set per kick frame; Beat's blink frame is merged into frame 0.
+- Charge Kick has no shot: while selected, each MM6 slide ($94 = 3) is a kick (cost 1 when it
+  starts): MM6's Mega Man is hidden for the frame ($03B7 bit 0) and MM5's kick frame is drawn into OAM
+  (`wpn_draw_frame`), and a box at Mega Man hits each target once. MM6's slide keeps its length/speed.
+- Damage: shot byte $E0 | nibble. MM5 objects (mm6_enemies.c) take MM5's table (bank w, $A800 + type,
+  bit 7 kept: with Water Wave / Star Crash it deletes projectiles) through
+  `mm6_weapons_mm5_damage(type, shot)`; Beat's pellets (nibble 1, B while Beat is out) use MM5's
+  buster table as 1/0. `mm6_weapons_mm5_index()` = MM5's weapon id (1 Wave, 2 Gyro, 3 Crystal,
+  4 Napalm, 5 Arrow, 6 Stone, 7 Gravity, 8 Charge, 9 Star, C Beat) or -1.
+  `mm6_weapons_mm5_gravity_kill(slot)`: an MM5 enemy killed during Gravity Hold falls upward.
+  MM6/MM2/MM3/MM4 objects take the nibble: Gravity 3 (whole screen, once each), Wave 2, Stone 2,
+  Gyro 2, Star 2, Charge 2, Napalm explosion 3, Crystal 2 / shards 1, Arrow 2, Beat 2 / pellet 1.
+  MM2 zero-damage targets deflect MM5 shots too (`mm2_deflect`, Water Wave excepted); MM5 objects'
+  own deflection is mm6_enemies.c's. `mm6_enemies_mm5_type(slot)` (MM5 type in a slot, -1 none; used
+  by Star Crash's projectile absorbing and the deflect test) is a weak stub here until
+  mm6_enemies.c defines it.
+- Host controls (mm6_host.c, L/R cycling and the buster button): `mm6_weapons_busy`, `_cycle`,
+  `_leave`, `_equip`. MM5 weapons are named `$A0 + j` in the cycle (distinct values for `equip`), as
+  `$0699` alone cannot tell them apart.
+- Known differences: sounds are MM6's ($23 fire, $36 explosion, $58 Gravity Hold); Gravity Hold's
+  white flash only in MM6/MM2/MM3 stages (MM4/MM5 stage palette runtimes own `$0360`); Charge Kick
+  leaves contact damage MM6's; Super Arrow's stuck end and the shards' end are no puff; the menu
+  icons are sprite frames, not MM5's BG icons.

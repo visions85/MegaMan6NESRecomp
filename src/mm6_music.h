@@ -1,4 +1,4 @@
-/* MM2 / MM3 / MM4 music for their stages (mm6_music.c): that game's own sound driver, run
+/* MM2 / MM3 / MM4 / MM5 music for their stages (mm6_music.c): that game's own sound driver, run
  * isolated each frame, rendered on an audio-only 2A03 voice. */
 #ifndef MM6_MUSIC_H
 #define MM6_MUSIC_H

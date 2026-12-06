@@ -26,6 +26,7 @@ int mm6_coop_view_rects(int left[2]);
 int mm6_coop_scene_locked(void);
 int mm6_coop_test_poke(const char *value);
 int mm6_coop_read(int seat,int address);
+void mm6_coop_write(int seat,int address,int value);
 enum { MM6_PERSONAL_CAP=320 };
 void mm6_coop_menu_copy(int seat,uint8_t out[MM6_PERSONAL_CAP]);
 void mm6_coop_menu_capture(uint8_t out[MM6_PERSONAL_CAP]);

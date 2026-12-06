@@ -1,8 +1,14 @@
-/* Mega Man 2's, 3's and 4's weapons in MM6: more pages of MM6's weapon menu.
+/* Mega Man 2's, 3's, 4's and 5's weapons in MM6: more pages of MM6's weapon menu.
  * Weapons 1-8 are MM2's, 9-19 MM3's (8 weapons + Rush Coil/Jet/Marine),
- * 20-22 MM2's items, 23-32 MM4's (8 weapons + Wire, Balloon); see
- * mm6_weapons_ai.h, tools/crossover/mm3/MM3_WEAPONS.md and
- * tools/crossover/mm4/MM4_WEAPONS.md.
+ * 20-22 MM2's items, 23-32 MM4's (8 weapons + Wire, Balloon), 33-42 MM5's
+ * (8 weapons + Super Arrow, Beat); see mm6_weapons_ai.h,
+ * tools/crossover/mm3/MM3_WEAPONS.md, tools/crossover/mm4/MM4_WEAPONS.md and
+ * tools/crossover/mm5/MM5_WEAPONS.md.
+ *
+ * MM5 weapons share ONE $0699 value ($3E) and one live energy byte ($06C6,
+ * W5_LIVE): no free RAM is left at $0688 + v. Which MM5 weapon it is (s5_cur)
+ * and the other MM5 energies (s5_en) are savestate-hooked C state; the live
+ * byte always holds the energy of weapon 32 + s5_cur (sel5()).
  *
  * Notes: tools/crossover/weapons/MM6_WEAPON_NOTES.md (MM6 side, the plan in
  * section 10) and MM2_WEAPONS.md (MM2 side). The weapon files and their API:
@@ -30,6 +36,7 @@
 #include "mm6_bosses.h"
 #include "mm6_coop.h"
 #include "mm6_crossover.h"
+#include "mm6_crossover5.h"
 #include "mm6_enemies.h"
 #include "mm6_proto.h"
 #include "mm6_world.h"
@@ -43,6 +50,9 @@
 #define BANK_ALIAS 0x70u
 #define BANK4_PHYS MM6X_WEAPONS4               /* MM4 kinds: second sprite bank pair */
 #define BANK4_ALIAS 0xE0u
+#define BANK5_PHYS MM6X_WEAPONS5               /* MM5 kinds: third sprite bank pair */
+#define BANK5_ALIAS 0xE2u
+#define VAL5 0x3E                              /* $0699 of every MM5 weapon (energy $06C6 = W5_LIVE) */
 #define EXPL_BANK 0x20                         /* MM6's sprite bank of type $17's small explosion */
 #define EXPL_FS 9
 #define CARRIER 0x81                  /* MM6's Yamato spear type: AI bank $38, mover 38:9AF7 */
@@ -64,31 +74,55 @@ static void poke_tiles(int k);
 enum { S_VXL = 0x06C8, S_VXH = 0x06CF, S_VYL = 0x06D6, S_VYH = 0x06DD, S_KIND = 0x05B2, S_AUX = 0x03E6 };
 #define EXPL_MARK 0xFE                         /* S_AUX of a visual-only explosion (wpn_explosion_at) */
 
-static int s_built, s_built4, s_on;
-static const uint8_t *s_mm2, *s_mm3, *s_mm4;
+static int s_built, s_built4, s_built5, s_on;
+static const uint8_t *s_mm2, *s_mm3, *s_mm4, *s_mm5;
+/* MM5 (savestate): the MM5 weapon whose energy is in W5_LIVE (1-10, 0 none),
+ * the others' energies, Beat letter plates picked up (bit j = letter j), and $0699
+ * kept while a scene reloads gfx (was RAM $06C6, now W5_LIVE) */
+static uint8_t s5_cur, s5_en[10], s5_letters, s_stash;
 /* menu: page shown (0 MM6, 1 MM2, 2 MM3, 3 Rush, 4 MM2 items), weapon chosen
  * there (applied after the close), page 1's $0689-$0691 while another page
  * shows (savestate) */
 static uint8_t s_page, s_pending, s_saved[9];
-#define NPAGES 6
-static const uint8_t k_page_next[NPAGES] = {1, 4, 5, 0, 2, 3};   /* Select: MM6 MM2 items MM3 MM4 Rush */
+#define NPAGES 7
+static const uint8_t k_page_next[NPAGES] = {1, 4, 5, 0, 2, 6, 3};   /* Select: MM6 MM2 items MM3 MM4 MM5 Rush */
 static const uint8_t *src_of(int k)
 {
     int g = k_wpn[k - 1].game;
-    return g == 4 ? (s_built4 ? s_mm4 : NULL) : g == 3 ? s_mm3 : s_mm2;
+    return g == 5 ? (s_built5 ? s_mm5 : NULL) : g == 4 ? (s_built4 ? s_mm4 : NULL) : g == 3 ? s_mm3 : s_mm2;
 }
-/* framesets per sprite bank pair (0: $70/$71 MM2+MM3, 1: $E0/$E1 MM4) */
-static uint16_t s_fs_ptr[2][256];
-static uint8_t s_fs_len[2][256], s_fs_empty[2][256], s_fs_base[WPN_KINDS];
+/* framesets per sprite bank pair (0: $70/$71 MM2+MM3, 1: $E0/$E1 MM4, 2: $E2/$E3 MM5) */
+static uint16_t s_fs_ptr[3][256];
+static uint8_t s_fs_len[3][256], s_fs_empty[3][256], s_fs_base[WPN_KINDS];
 static uint8_t s_hbw[0x69], s_hbh[0x69];
 static uint16_t s_expl_ptr;
 static uint8_t s_expl_len, s_expl_frames;
-static int bank_of(int ki) { return ki >= WPN_KINDS4_FIRST; }
-static uint8_t alias_of(int ki) { return bank_of(ki) ? BANK4_ALIAS : BANK_ALIAS; }
-/* $0699 value of weapon k and back (k 1-22: $27 + k; 23-32: $45 + k) */
-static int val_of(int k) { return k <= 22 ? 0x27 + k : 0x45 + k; }
-static int k_of(int v) { return v >= 0x28 && v <= 0x3D ? v - 0x27 : v >= 0x5C && v <= 0x45 + WPN_COUNT ? v - 0x45 : 0; }
-static uint16_t ea(int k) { return (uint16_t)(0x0688 + val_of(k)); }   /* energy byte */
+static int bank_of(int ki) { return ki >= WPN_KINDS5_FIRST ? 2 : ki >= WPN_KINDS4_FIRST; }
+static uint8_t alias_of(int ki) { static const uint8_t a[3] = {BANK_ALIAS, BANK4_ALIAS, BANK5_ALIAS}; return a[bank_of(ki)]; }
+/* $0699 value of weapon k and back (k 1-22: $27 + k; 23-32: $45 + k; 33-42: $3E, s5_cur) */
+static int is5(int k) { return k >= MM6_WEAPONS_MM5_FIRST && k <= WPN_COUNT; }
+static int val_of(int k) { return k <= 22 ? 0x27 + k : is5(k) ? VAL5 : 0x45 + k; }
+static int k_of(int v)
+{
+    if (v == VAL5) return s5_cur >= 1 && s5_cur <= 10 ? 32 + s5_cur : 0;
+    return v >= 0x28 && v <= 0x3D ? v - 0x27 : v >= 0x5C && v <= 0x45 + 32 ? v - 0x45 : 0;
+}
+static uint16_t ea(int k) { return (uint16_t)(0x0688 + val_of(k)); }   /* energy byte (MM5: the live one) */
+/* energy of weapon k ($80 not owned); MM5: the live byte for weapon 32 + s5_cur, else s5_en */
+static uint8_t en_get(int k) { return is5(k) && s5_cur != k - 32 ? s5_en[k - 33] : R(ea(k)); }
+static void en_set(int k, int v)
+{
+    if (is5(k) && s5_cur != k - 32) s5_en[k - 33] = (uint8_t)v;
+    else W(ea(k), v);
+}
+/* MM5 weapon k becomes the one in the live byte */
+static void sel5(int k)
+{
+    if (!is5(k) || s5_cur == k - 32) return;
+    if (s5_cur >= 1 && s5_cur <= 10) s5_en[s5_cur - 1] = R(W5_LIVE);
+    s5_cur = (uint8_t)(k - 32);
+    W(W5_LIVE, s5_en[k - 33]);
+}
 
 static const WpnDef *def_of(int k)
 {
@@ -96,7 +130,9 @@ static const WpnDef *def_of(int k)
         mm6_wpn_quick, mm6_wpn_flash, mm6_wpn_metal, mm6_wpn_crash, mm6_wpn3_needle, mm6_wpn3_magnet, mm6_wpn3_gemini,
         mm6_wpn3_hard, mm6_wpn3_top, mm6_wpn3_snake, mm6_wpn3_spark, mm6_wpn3_shadow, mm6_wpn3_coil, mm6_wpn3_jet,
         mm6_wpn3_marine, mm6_wpn_item1, mm6_wpn_item2, mm6_wpn_item3, mm6_wpn4_flash, mm6_wpn4_rain, mm6_wpn4_drill,
-        mm6_wpn4_pharaoh, mm6_wpn4_ring, mm6_wpn4_dust, mm6_wpn4_dive, mm6_wpn4_skull, mm6_wpn4_wire, mm6_wpn4_balloon};
+        mm6_wpn4_pharaoh, mm6_wpn4_ring, mm6_wpn4_dust, mm6_wpn4_dive, mm6_wpn4_skull, mm6_wpn4_wire, mm6_wpn4_balloon,
+        mm6_wpn5_gravity, mm6_wpn5_water, mm6_wpn5_stone, mm6_wpn5_gyro, mm6_wpn5_star, mm6_wpn5_charge,
+        mm6_wpn5_napalm, mm6_wpn5_crystal, mm6_wpn5_arrow, mm6_wpn5_beat};
     return k >= 1 && k <= WPN_COUNT && src_of(k) ? f[k - 1]() : NULL;
 }
 /* crossover weapon selected: 1-32, else 0 */
@@ -111,9 +147,9 @@ static uint8_t *bank_at(uint8_t *img, unsigned addr) { return img + s_bank_phys 
 
 int mm6_weapons_build(uint8_t *img, const uint8_t *mm2, const uint8_t *mm3)
 {
-    s_mm2 = mm2; s_mm3 = mm3; s_mm4 = mm6_crossover_mm4(); s_built = s_built4 = 0;
+    s_mm2 = mm2; s_mm3 = mm3; s_mm4 = mm6_crossover_mm4(); s_mm5 = mm6_crossover_mm5(); s_built = s_built4 = s_built5 = 0;
     mm6_rush_marine_rom(mm3);
-    if (!mm2 && !mm3 && !s_mm4) return 0;
+    if (!mm2 && !mm3 && !s_mm4 && !s_mm5) return 0;
     memcpy(s_hbw, img + 0x7F7DC, sizeof s_hbw); memcpy(s_hbh, img + 0x7F845, sizeof s_hbh);
     {   /* type $17's small explosion: frameset EXPL_FS of sprite bank $20 (as mm6_enemies.c) */
         const uint8_t *b = img + (unsigned)EXPL_BANK * 0x2000u;
@@ -123,13 +159,14 @@ int mm6_weapons_build(uint8_t *img, const uint8_t *mm2, const uint8_t *mm3)
         for (unsigned i = 0; i + 1 < s_expl_len; i += 2) s_expl_frames = (uint8_t)(s_expl_frames + b[s_expl_ptr - 0x8000 + 2 + i]);
         if (s_expl_len != 10 || !s_expl_frames) { fprintf(stderr, "[weapons] MM6 explosion not found\n"); s_expl_len = 0; }
     }
-    for (int bk = 0; bk < 2; ++bk) {
-    if (bk ? !s_mm4 : !mm2 && !mm3) continue;
-    s_bank_phys = bk ? BANK4_PHYS : BANK_PHYS;
+    for (int bk = 0; bk < 3; ++bk) {
+    if (bk == 2 ? !s_mm5 : bk ? !s_mm4 : !mm2 && !mm3) continue;
+    s_bank_phys = bk == 2 ? BANK5_PHYS : bk ? BANK4_PHYS : BANK_PHYS;
     memset(bank_at(img, 0x8000), 0, 0x4000);
     unsigned at = 0x8800, sid = 0, fsid = 0;
     #define PUT(v) (*bank_at(img, at++) = (uint8_t)(v))
-    for (unsigned k = bk ? WPN_KINDS4_FIRST : 0; k < (bk ? WPN_KINDS : WPN_KINDS4_FIRST); ++k) {
+    static const unsigned k_first[3] = {0, WPN_KINDS4_FIRST, WPN_KINDS5_FIRST}, k_end[3] = {WPN_KINDS4_FIRST, WPN_KINDS5_FIRST, WPN_KINDS};
+    for (unsigned k = k_first[bk]; k < k_end[bk]; ++k) {
         const WpnKind *kd = &k_wpn_kind[k];
         if (fsid + kd->frames + 1 > 256 || sid + kd->frames > 256) { fprintf(stderr, "[weapons] too many frames\n"); return 0; }
         s_fs_base[k] = (uint8_t)fsid;
@@ -163,7 +200,8 @@ int mm6_weapons_build(uint8_t *img, const uint8_t *mm2, const uint8_t *mm3)
         if (at > 0xBF00) { fprintf(stderr, "[weapons] sprite bank full\n"); return 0; }
     }
     #undef PUT
-    if (bk) s_built4 = 1;
+    if (bk == 1) s_built4 = 1;
+    if (bk == 2) s_built5 = 1;
     }
     s_built = 1;
     return 1;
@@ -173,7 +211,9 @@ int mm6_weapons_aliases(void)
     return s_built && cyc_mod_set_prg_alias((uint8_t)BANK_ALIAS, BANK_PHYS) &&
            cyc_mod_set_prg_alias((uint8_t)(BANK_ALIAS + 1), BANK_PHYS + 1) &&
            (!s_built4 || (cyc_mod_set_prg_alias((uint8_t)BANK4_ALIAS, BANK4_PHYS) &&
-                          cyc_mod_set_prg_alias((uint8_t)(BANK4_ALIAS + 1), BANK4_PHYS + 1)));
+                          cyc_mod_set_prg_alias((uint8_t)(BANK4_ALIAS + 1), BANK4_PHYS + 1))) &&
+           (!s_built5 || (cyc_mod_set_prg_alias((uint8_t)BANK5_ALIAS, BANK5_PHYS) &&
+                          cyc_mod_set_prg_alias((uint8_t)(BANK5_ALIAS + 1), BANK5_PHYS + 1)));
 }
 
 /* ---- helpers for the weapon files --------------------------------------- */
@@ -192,13 +232,13 @@ int wpn_can_shoot(void)
     W(0x96, v);
     return v < 0x80;
 }
-int wpn_energy(int k) { uint8_t e = R(ea(k)); return e >= 0x80 ? -1 : e; }
+int wpn_energy(int k) { uint8_t e = en_get(k); return e >= 0x80 ? -1 : e; }
 void wpn_use(int k, int units)
 {
     int e = wpn_energy(k);
     if (e < 0) return;
     e -= units;
-    W(ea(k), e < 0 ? 0xFF : e);   /* MM6: negative = empty (9E8E) */
+    en_set(k, e < 0 ? 0xFF : e);   /* MM6: negative = empty (9E8E) */
 }
 int wpn_use_every(int k, int n)
 {
@@ -220,7 +260,7 @@ int wpn_hitbox(int w, int h)
 static int is_ours(int s)
 {
     uint8_t b = R(O_SPRBANK + s);
-    return R(O_TYPE + s) == CARRIER && (b == BANK_ALIAS || b == BANK4_ALIAS || b == EXPL_BANK) && R(S_KIND + s - 1);
+    return R(O_TYPE + s) == CARRIER && (b == BANK_ALIAS || b == BANK4_ALIAS || b == BANK5_ALIAS || b == EXPL_BANK) && R(S_KIND + s - 1);
 }
 int wpn_count(int k, int kind)
 {
@@ -505,7 +545,7 @@ void wpn_plat_carry(int s)
     W(O_YPAGE, (uint8_t)(y >> 8)); W(O_Y, (uint8_t)y); W(0x04E2, 0);
 }
 /* Rush (MM3) and MM4's balloons: removed when the menu opens (MM4 clears slots 1-4) */
-static int is_rush_plat(int s) { int k = R(0x03E5 + s); return is_plat(s) && ((k >= 17 && k <= 19) || k == 32); }
+static int is_rush_plat(int s) { int k = R(0x03E5 + s); return is_plat(s) && ((k >= 17 && k <= 19) || k == 32 || k == 41); }
 static int item_out(void)
 {
     for (int s = 8; s <= 0x15; ++s) if (is_plat(s) && R(0x03E5 + s) >= 20 && R(0x03E5 + s) <= 22) return 1;
@@ -560,7 +600,10 @@ static int mm2_deflect(int s, int k, const Shot *o)
         if (!R(O_TYPE + t) || c == 5 || c == 7 || c == 0xD || (!c && !R(O_CLASS + t))) continue;
         int h = R(O_HITBOX + t), dx = (R(O_XPAGE + t) << 8 | R(O_X + t)) - x, dy = R(O_Y + t) - (y & 0xFF);
         if (h >= 0x69 || abs(dx) > bw + s_hbw[h] || abs(dy) > bh + s_hbh[h]) continue;
-        if (k >= 23) {                                          /* MM4: 0 in its table = tink */
+        if (k >= 33) {                                          /* MM5: 0 in its table = tink (Water: consumed) */
+            int m = mm6_enemies_mm5_type(t);
+            if (k == 34 || m < 0 || (mm6_weapons_mm5_damage(m, o->shot) & 0x7F) != 0) return 0;
+        } else if (k >= 23) {                                   /* MM4: 0 in its table = tink */
             int m = mm6_enemies_mm4_type(t);
             if (m < 0 || mm6_weapons_mm4_damage(m, o->shot) != 0) return 0;
         } else if (k <= 8) {
@@ -647,7 +690,8 @@ static int on_object(uint16_t addr)
 /* ---- Mega Man's colours (3E:C9EF, A = palette set) ------------------------- */
 static void apply_palette(int k)
 {
-    W(0x0370, 0x0F); W(0x0371, k_wpn[k - 1].pal[0]); W(0x0372, k_wpn[k - 1].pal[1]); W(0x0373, k_wpn[k - 1].pal[2]);
+    const uint8_t *p = k_wpn[k - 1].game == 5 && s_mm5 ? s_mm5 + k_wpn[k - 1].pal_off : k_wpn[k - 1].pal;   /* MM5: from its ROM */
+    W(0x0370, 0x0F); W(0x0371, p[0]); W(0x0372, p[1]); W(0x0373, p[2]);
     W(0x46, 1);
 }
 static int on_palette(uint16_t addr)
@@ -655,7 +699,7 @@ static int on_palette(uint16_t addr)
     (void)addr;
     CycModRegs r; cyc_mod_regs(&r);
     int k = sel();
-    if (!k && s_on) k = k_of(R(W_STASH));
+    if (!k && s_on) k = k_of(s_stash);
     if (s_on && R(W_GET) >= 1 && R(W_GET) <= WPN_COUNT && r.a == 0xAF) k = R(W_GET);   /* weapon get: $AF + $0699 (0) */
     else if (!k || r.a != PAL_SET) return 0;
     apply_palette(k);
@@ -673,8 +717,30 @@ void wpn_tile_copy(int k, int t, int dst, int on)
 static void poke_tiles(int k)
 {
     const WpnInfo *w = &k_wpn[k - 1];
+    const WpnDef *d = def_of(k);
+    if (w->nsets) {                                             /* MM5: the tile set the weapon shows now */
+        int set = d && d->tileset ? d->tileset() : 0;
+        if (set < 0 || set >= w->nsets) set = 0;
+        const WpnSet *st = &k_wpn_set[w->set + set];
+        for (int t = 0; t < st->n; ++t)
+            for (int b = 0; b < 16; ++b) cyc_mod_chr_poke((uint16_t)(0x1710 + 16 * t + b), src_of(k)[k_wpn_tset[st->first + t] + b]);
+        return;
+    }
     for (int t = 0; t < w->ntiles; ++t)
         for (int b = 0; b < 16; ++b) cyc_mod_chr_poke((uint16_t)(0x1710 + 16 * t + b), src_of(k)[w->tile[t] + b]);
+}
+void wpn_draw_frame(int k, int kind, int anim, int x, int y, int right)
+{
+    if (k < 1 || k > WPN_COUNT || !src_of(k) || kind < 0 || kind >= k_wpn[k - 1].nkinds) return;
+    const WpnKind *kd = &k_wpn_kind[kind_index(k, kind)];
+    if (anim < 0 || anim >= kd->frames) return;
+    const WpnFrame *fr = &k_wpn_frame[kd->frame + anim];
+    int sx = x - wpn_cam_x();
+    for (int i = 0; i < fr->n; ++i) {
+        const WpnSpr *sp = &k_wpn_spr[fr->spr + i];
+        int dx = right ? -sp->x - 8 : sp->x;
+        wpn_oam(sx + dx, y + sp->y, sp->tile, sp->attr ^ (right ? 0x40 : 0));
+    }
 }
 static int on_frame(uint16_t addr)
 {
@@ -692,9 +758,12 @@ static int on_frame(uint16_t addr)
  * (1), Item-3 with Flash Man (5). MM4 boss j (16 + j) gives weapon 23 + j;
  * MM4's adaptor items lie in Dive Man's (Wire) and Pharaoh Man's (Balloon)
  * stages: here they come with those stages' bosses (22, 19). */
-static int owned_by(int beaten, int k)
+static int owned_by(uint32_t beaten, int k)
 {
     if (!src_of(k)) return 0;
+    if (k == 41) return beaten >> 28 & 1;                       /* MM5: Super Arrow with Star Man's weapon get */
+    if (k == 42) return s5_letters == 0xFF;                      /* MM5 Beat: all eight letter plates (M E G A M A N V) */
+    if (k >= 33) return beaten >> (24 + k - 33) & 1;
     if (k == 31) return beaten >> 22 & 1;
     if (k == 32) return beaten >> 19 & 1;
     if (k >= 23) return beaten >> (16 + k - 23) & 1;
@@ -706,9 +775,12 @@ static int on_stage_entry(uint16_t addr)
 {
     (void)addr;
     if (!s_on) return 0;
-    int beaten = mm6_bosses_beaten();
-    for (int k = 1; k <= WPN_COUNT; ++k) W(ea(k), owned_by(beaten, k) ? 0x1B : 0x80);
-    W(W_FROZEN, 0); W(W_STASH, 0); W(W_GET, 0); W(W4_RAIN_HIT, 0); W(W4_RAIN_HIT + 1, 0); W(W4_RAIN_SHOW, 0);
+    uint32_t beaten = mm6_bosses_beaten();
+    const char *qa = getenv("MM6_WPN_BEATEN");                   /* QA: hex mask of bosses counted as beaten here */
+    if (qa) beaten |= (uint32_t)strtoul(qa, NULL, 16);
+    if ((qa = getenv("MM6_WPN_LETTERS")) != NULL) s5_letters |= (uint8_t)strtoul(qa, NULL, 16);   /* QA: Beat plates */
+    for (int k = 1; k <= WPN_COUNT; ++k) en_set(k, owned_by(beaten, k) ? 0x1B : 0x80);
+    W(W_FROZEN, 0); s_stash = 0; W(W_GET, 0); W(W4_RAIN_HIT, 0); W(W4_RAIN_HIT + 1, 0); W(W4_RAIN_SHOW, 0);
     s_page = 0; s_pending = 0;
     return 0;
 }
@@ -726,14 +798,15 @@ static int on_get_demo(uint16_t addr)
     (void)addr;
     int k = R(W_GET);
     if (!s_on || k < 1 || k > WPN_COUNT || !src_of(k)) return 0;
-    W(0x0699, val_of(k)); W(ea(k), 0x1B);
+    sel5(k);
+    W(0x0699, val_of(k)); en_set(k, 0x1B);
     poke_tiles(k);
     return 0;
 }
 
 void mm6_weapons_grant(int k)
 {
-    if (s_on && k >= 1 && k <= WPN_COUNT && src_of(k)) W(ea(k), 0x1B);
+    if (s_on && k >= 1 && k <= WPN_COUNT && src_of(k)) en_set(k, 0x1B);
 }
 
 /* ---- menu page 2 ------------------------------------------------------------ */
@@ -791,11 +864,12 @@ static int k_at(int page, int i)
 {
     int k = i < 1 || i > 9 ? 0 : page == 1 && i <= 8 ? i : page == 2 && i <= 8 ? 8 + i :
             page == 3 && i <= 3 ? 16 + i : page == 3 && i <= 5 ? 27 + i : page == 4 && i <= 3 ? 19 + i :
-            page == 5 && i <= 8 ? 22 + i : 0;
+            page == 5 && i <= 8 ? 22 + i : page == 6 && i <= 8 ? 32 + i : page == 3 && (i == 6 || i == 7) ? 35 + i : 0;
     return k && src_of(k) ? k : 0;
 }
-static int page_of(int k) { return k <= 8 ? 1 : k <= 16 ? 2 : k <= 19 ? 3 : k <= 22 ? 4 : k <= 30 ? 5 : 3; }
-static int cell_of(int k) { return k <= 8 ? k : k <= 16 ? k - 8 : k <= 19 ? k - 16 : k <= 22 ? k - 19 : k <= 30 ? k - 22 : k - 27; }
+/* MM5 (page 6): cells 1-8 = 33-40; Super Arrow and MM5's Beat on the Rush page, cells 6, 7 */
+static int page_of(int k) { return k <= 8 ? 1 : k <= 16 ? 2 : k <= 19 ? 3 : k <= 22 ? 4 : k <= 30 ? 5 : k <= 32 ? 3 : k <= 40 ? 6 : 3; }
+static int cell_of(int k) { return k <= 8 ? k : k <= 16 ? k - 8 : k <= 19 ? k - 16 : k <= 22 ? k - 19 : k <= 30 ? k - 22 : k <= 32 ? k - 27 : k <= 40 ? k - 32 : k - 35; }
 /* one menu cell: position i (column i/5, row i%5) */
 static void draw_cell(int i, int page)
 {
@@ -826,14 +900,14 @@ static void show_page(int page)
 {
     if (page == s_page) return;
     if (s_page)
-        for (int i = 1; i <= 9; ++i) { int k = k_at(s_page, i); if (k) W(ea(k), R(0x0688 + i)); }
+        for (int i = 1; i <= 9; ++i) { int k = k_at(s_page, i); if (k) en_set(k, R(0x0688 + i)); }
     else
         for (int i = 0; i < 9; ++i) s_saved[i] = R(0x0689 + i);
     if (page)
         for (int i = 1; i <= 9; ++i) {
             int k = k_at(page, i);
-            W(0x0688 + i, k ? R(ea(k)) : 0x80);
-            if (k && R(ea(k)) != 0x80) poke_icon(k, i);
+            W(0x0688 + i, k ? en_get(k) : 0x80);
+            if (k && en_get(k) != 0x80) poke_icon(k, i);
         }
     else
         for (int i = 0; i < 9; ++i) W(0x0689 + i, s_saved[i]);
@@ -842,7 +916,7 @@ static void show_page(int page)
 }
 static int page_any(int page)
 {
-    for (int i = 1; i <= 9; ++i) { int k = k_at(page, i); if (k && R(ea(k)) != 0x80) return 1; }
+    for (int i = 1; i <= 9; ++i) { int k = k_at(page, i); if (k && en_get(k) != 0x80) return 1; }
     return 0;
 }
 /* the cursor's cell is not owned on this page: back to M.BUSTER (lists $2A, $20) */
@@ -898,6 +972,7 @@ static int on_draw(uint16_t addr)
     W(W_OAM0, addr == 0xE1E1 ? R(0x8C) : 0);                    /* where the pass starts (mm6_crossover4.c's split) */
     if (addr == 0xE1E1) {                                       /* $8C = the OAM index here (E1DD clears it after its hook) */
         const WpnDef *d = def_of(sel());
+        if (d && d->tileset && R(0x07F8) == R(0x07F9)) poke_tiles(sel());   /* MM5 tile sets: as the objects left them */
         if (d && d->draw) d->draw();
         mm6_wpn4_rain_show_draw();
     }
@@ -908,7 +983,7 @@ static int on_menu_loop(uint16_t addr)
     (void)addr;
     if (!menu_ok() || !(R(0x42) & 0x20)) return 0;
     int next = s_page;
-    if (s_page) for (int i = 1; i <= 9; ++i) { int k = k_at(s_page, i); if (k) W(ea(k), R(0x0688 + i)); }
+    if (s_page) for (int i = 1; i <= 9; ++i) { int k = k_at(s_page, i); if (k) en_set(k, R(0x0688 + i)); }
     do next = k_page_next[next]; while (next && !page_any(next));
     if (next == s_page) return 0;                             /* no crossover weapon yet: one page */
     show_page(next);
@@ -935,6 +1010,7 @@ static int on_menu_closed(uint16_t addr)
     s_pending = 0;
     if (R(0x0699) != val_of(k)) for (int i = 0; i < 7; ++i) W(W_MISC + i, 0);
     W(W_TIMER, 0); W(W_CHARGE, 0);                             /* a weapon chosen: its scratch starts clean */
+    sel5(k);
     W(0x0699, val_of(k)); W(0xAE, PAL_SET);
     apply_palette(k);
     poke_tiles(k);
@@ -946,9 +1022,9 @@ static int on_scene(uint16_t addr)
 {
     if (!s_on) return 0;
     if (addr == 0x9AC4) {
-        if (sel()) { W(W_STASH, R(0x0699)); W(0x0699, 0); }
-    } else if (R(W_STASH)) {
-        W(0x0699, R(W_STASH)); W(W_STASH, 0);
+        if (sel()) { s_stash = (uint8_t)R(0x0699); W(0x0699, 0); }
+    } else if (s_stash) {
+        W(0x0699, s_stash); s_stash = 0;
     }
     return 0;
 }
@@ -1021,19 +1097,144 @@ int mm6_weapons_mm4_damage(int mm4_type, uint8_t shot)
     return v;
 }
 
+/* MM5 damage tables (bank w, $A800 + type; Beat: bank $0C), headerless PRG */
+static const int8_t k_mm5_id[10] = {7, 1, 6, 2, 9, 8, 4, 3, 5, 0xC};   /* weapons 33-42 */
+int mm6_weapons_mm5_index(void)
+{
+    int k = sel();
+    return is5(k) ? k_mm5_id[k - 33] : -1;
+}
+int wpn5_tbl(int id, int t)
+{
+    if (!s_mm5 || id < 0 || id > 0xC || t < 0 || t > 0xFF) return -1;
+    return s_mm5[(unsigned)id * 0x2000u + 0x0800u + (unsigned)t];
+}
+const uint8_t *wpn5_rom(void) { return s_built5 ? s_mm5 : NULL; }
+int mm6_weapons_mm5_damage(int mm5_type, uint8_t shot)
+{
+    int id = mm6_weapons_mm5_index();
+    if (id < 0 || (shot >> 4) != 0xE || !s_mm5) return -1;
+    if (id == 0xC && (shot & 0x0F) == 1) {                     /* MM5's buster pellet (B while Beat is out; Beat hits $E2) */
+        int v = wpn5_tbl(0, mm5_type);
+        return v > 0 ? 1 : 0;
+    }
+    int v = wpn5_tbl(id, mm5_type);
+    return v < 0 ? 0 : v;
+}
+int mm6_weapons_mm5_gravity_kill(int slot)
+{
+    return slot >= 8 && slot <= 0x15 && sel() == 33 && wpn_count(33, -1) > 0;
+}
+int mm6_weapons_mm5_has_letter(int j) { return j >= 0 && j < 8 && (s5_letters >> j & 1); }
+int mm6_weapons_mm5_letters(void) { return s5_letters; }
+void mm6_weapons_mm5_set_letters(int mask) { s5_letters = (uint8_t)mask; }
+void mm6_weapons_mm5_letter(int j)
+{
+    if (j >= 0 && j < 8) s5_letters |= (uint8_t)(1u << j);
+    if (s_on && en_get(42) & 0x80 && owned_by(mm6_bosses_beaten(), 42)) mm6_weapons_grant(42);
+}
+/* F's mm6_enemies.c defines the real one: MM5 object type in that slot (bosses included), -1 = none */
+__attribute__((weak)) int mm6_enemies_mm5_type(int slot) { (void)slot; return -1; }
+
+/* ---- host controls (mm6_host.c): L/R cycling and the X buster button -------- */
+/* MM5 weapons share $0699 = $3E: cycle() names MM5 weapon 33 + j as the
+ * virtual value $A0 + j (distinct per weapon), which equip() accepts */
+#define VIRT5 0xA0
+static int value_k(int v) { return v >= VIRT5 && v < VIRT5 + 10 ? 33 + v - VIRT5 : k_of(v); }
+int mm6_weapons_busy(void)
+{
+    if (!s_on) return 0;
+    if (R(W_FROZEN) || item_out()) return 1;
+    if (s_built4 && sel() == 24 && wpn_count(24, -1)) return 1;
+    if (s_built5 && sel() == 33 && wpn_count(33, -1)) return 1;  /* Gravity Hold's flash */
+    if (s_built5 && sel() == 38 && R(W_TIMER)) return 1;         /* Charge Kick mid-kick */
+    return 0;
+}
+int mm6_weapons_cycle(int value, int step)
+{
+    int list[80], n = 0;
+    for (int i = 0; i < 10; ++i)
+        if (!i || R(0x0688 + i) != 0x80) list[n++] = i;
+    if (s_on)
+        for (int page = k_page_next[0]; page; page = k_page_next[page])
+            for (int i = 1; i <= 9; ++i) {
+                int k = k_at(page, i);
+                if (k && en_get(k) != 0x80 && n < 80) list[n++] = is5(k) ? VIRT5 + k - 33 : val_of(k);
+            }
+    int cur = -1, want = value == VAL5 && s5_cur >= 1 && s5_cur <= 10 ? VIRT5 + s5_cur - 1 : value;
+    for (int i = 0; i < n; ++i) if (list[i] == want) cur = i;
+    if (cur < 0) cur = 0;
+    else if (n < 2) return value;
+    int nx = ((cur + (step < 0 ? -1 : 1)) % n + n) % n;
+    return list[nx];
+}
+void mm6_weapons_leave(void)
+{
+    if (!s_on) return;
+    for (int s = 8; s <= 0x15; ++s) if (is_rush_plat(s)) wpn_plat_kill(s);
+    W(W_TIMER, 0);                                               /* (Charge Kick's kick state) */
+}
+int mm6_weapons_equip(int value, int fresh)
+{
+    int k = value_k(value);
+    if (!s_on || !k || !src_of(k)) return 0;
+    if (fresh) { for (int i = 0; i < 7; ++i) W(W_MISC + i, 0); W(W_TIMER, 0); W(W_CHARGE, 0); }
+    sel5(k);
+    W(0x0699, val_of(k)); W(0xAE, PAL_SET);
+    apply_palette(k);
+    poke_tiles(k);
+    return 1;
+}
+
+/* ---- tanks (mm6_tanks.c) ------------------------------------------------------ */
+int mm6_weapons_page(void) { return s_on ? s_page : 0; }
+/* one capsule unit (MM6 3B:94F6: + 1, $FF empty -> 0, stop at $1B), -1 = not owned / full */
+static int unit_of(int v) { if (v == 0x80) return -1; int n = (v + 1) & 0xFF; return n >= 0x1C ? -1 : n; }
+int mm6_weapons_refill_all(int dry)
+{
+    if (!s_on) return 0;
+    int any = 0;
+    for (int k = 1; k <= WPN_COUNT; ++k) {
+        if (!src_of(k)) continue;
+        int cell = s_page && page_of(k) == s_page && k_at(s_page, cell_of(k)) == k ? cell_of(k) : 0;
+        int n = unit_of(cell ? R(0x0688 + cell) : en_get(k));
+        if (n < 0) continue;
+        any = 1;
+        if (dry) continue;
+        if (cell) W(0x0688 + cell, n); else en_set(k, n);
+    }
+    if (s_page)                                                  /* MM6's own, kept while a page shows */
+        for (int i = 0; i < 9; ++i) {
+            int n = unit_of(s_saved[i]);
+            if (n < 0) continue;
+            any = 1;
+            if (!dry) s_saved[i] = (uint8_t)n;
+        }
+    return any;
+}
+
 /* ---- savestate: the menu state ------------------------------------------------ */
+/* 11 bytes (older states) or 24: + $0699 stash, s5_cur, s5_en[10], Beat letters */
+#define SS_LEN 24
 static int ss_get(uint8_t *out, int cap)
 {
-    if (cap < 11) return -1;
+    if (cap < SS_LEN) return -1;
     out[0] = s_page; out[1] = s_pending; memcpy(out + 2, s_saved, 9);
-    return 11;
+    out[11] = s_stash; out[12] = s5_cur; memcpy(out + 13, s5_en, 10); out[23] = s5_letters;
+    return SS_LEN;
 }
-static int ss_valid(const uint8_t *in, int len) { return !len || (in && len == 11 && in[0] < NPAGES && in[1] <= WPN_COUNT); }
+static int ss_valid(const uint8_t *in, int len)
+{
+    return !len || (in && (len == 11 || (len == SS_LEN && in[12] <= 10)) && in[0] < NPAGES && in[1] <= WPN_COUNT);
+}
+static void reset5(void) { s5_cur = 0; memset(s5_en, 0x80, sizeof s5_en); s5_letters = 0; s_stash = 0; }
 static int ss_set(const uint8_t *in, int len)
 {
     if (!ss_valid(in, len)) return 0;
+    reset5();
     if (!len) { s_page = s_pending = 0; memset(s_saved, 0, 9); return 1; }
     s_page = in[0]; s_pending = in[1]; memcpy(s_saved, in + 2, 9);
+    if (len == SS_LEN) { s_stash = in[11]; s5_cur = in[12]; memcpy(s5_en, in + 13, 10); s5_letters = in[23]; }
     return 1;
 }
 
@@ -1058,6 +1259,7 @@ void mm6_weapons_enable(int on)
 {
     s_on = on && s_built;
     s_page = s_pending = 0;
+    reset5();
     boss_tables(s_on);
     for (unsigned i = 0; i < sizeof k_hooks / sizeof k_hooks[0]; ++i) nes_mod_set_function_hook_enabled(k_hooks[i], s_on);
 }

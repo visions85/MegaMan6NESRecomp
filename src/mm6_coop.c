@@ -206,6 +206,11 @@ int mm6_coop_read(int seat,int a){
     if(seat<0 || seat>1 || a<0 || a>=2048)return 0;
     return C.initialized && (seat!=C.owner || (C.target_active && !target_field(a)))?personal(&C.player[seat],a):R(a);
 }
+/* mm6_tanks.c: store where mm6_coop_read reads (a seat's personal copy, else live RAM) */
+void mm6_coop_write(int seat,int a,int v){
+    if(seat<0 || seat>1 || a<0 || a>=2048)return;
+    if(C.initialized && (seat!=C.owner || (C.target_active && !target_field(a))) && s_index[a])put(&C.player[seat],a,v);else P(a,v);
+}
 void mm6_coop_menu_copy(int seat,uint8_t out[MM6_PERSONAL_CAP]){
     memset(out,0,MM6_PERSONAL_CAP);for(int i=0;i<s_count;i++)out[i]=(uint8_t)mm6_coop_read(seat,s_addr[i]);
 }

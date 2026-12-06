@@ -704,3 +704,125 @@ pushed down to the surface; from line 122 the stage's own rows (y 122 on line 12
   161..185 differed, water).
   The boss drifts 0.125 px/f, reversing every 128 frames (not during a big attack's cooldown while the
   player's x < $80), its $80 parts take its y. Collision stays the stage's, as MM4's.
+
+## 11. MM5 stages (crossover stages 24-31) [F]
+
+Framework: `src/mm6_enemies.c` (worker F); per-stage AIs `src/mm6_enemies5_<stage>.c`, Robot Masters
+`src/mm6_boss5_<stage>.c` (stage = gravity wave stone gyro star charge napalm crystal = MM5 stage 0-7);
+data `gen_enemy_data.py` -> `src/mm6_enemies_data.h` (offsets only; tiles from the player's MM5 CHR-ROM,
+everything else from its PRG, at run time via `en_mm5()` = 256 KB PRG then 256 KB CHR, no header). The
+programming notes for AI writers are the "MM5 stages" section at the top of `src/mm6_enemies_ai.h`.
+MM5 runs MM4's engine at other addresses, so section 9 applies, with these differences:
+
+- Kinds: per (stage, placed MM5 type), game 5, from both research JSONs (`tools/crossover/mm5/
+  mm5_stage0-3.json`, `mm5_stage4-7.json`, global type ids, anims unioned); every descendant's anims
+  (`parent` / `parents`) merged into the placed root kind by MM5 anim id (= MM5 sub-type). Anim ids are
+  per anim bank, so a child's id can clash with the parent's: the generator keeps the parent's and says
+  so (Stone $63/$8C/$01 anim $42, $BD/$5E $92; Charge and Napalm $33/$01 $42). Lookup:
+  `mm6_ai5_<stage>(type)` then `mm6_boss5_<stage>(type)` over all 16 files, then the framework (B6
+  plates), first non-NULL wins. Kinds without an AI are not spawned; `MM6_MM5_IDLE=1` shows them
+  standing in their first anim (QA: positions, tiles, palettes).
+- Not kinds: B3 (the boss intro shell: MM6's intro object does it), B6 items other than the plates
+  (mapped to MM6 items, below).
+- Rooms = MM5 rooms; spawn lists by MM5 screen; the MM6 page is found by scanning
+  `mm6x5_layout(s)->screen[]` (screens go up to 95, so no page_of[]). Screens the layout drops (Wave's
+  jet-ski runs: screens 20-34 and 42-62, Stone's two) have no page: their objects never spawn.
+- Sprite banks: physical 466 + 2j / 467 + 2j (`MM6X_MM5_ENEMIES`), aliases $C0 + 2j / $C1 + 2j shared
+  with MM4's enemies: `mm6_enemies_choose(k)` (called from `mm6_crossover_choose`: stage entry and
+  savestate load) points $C0-$CF at MM4's or MM5's banks. Tested MM4 (Toad beaten) -> MM5 (Stone) and
+  MM5 (Charge beaten) -> MM4 (Drill) in one process, and an MM5 savestate loaded into a fresh process.
+- Tiles: JSON `tile` offsets include the 16-byte header (the generator subtracts it). Rooms over 96
+  tiles: ids are shared by tiles used only in different big anims (> 8 tiles) of the same owner, and
+  anims over 32 tiles share frame by frame when the type is placed at most once in the room (or is the
+  boss); `show_tiles()` re-uploads a frame's tiles when shown. Still over 96 on screen at once (some
+  frames may show wrong tiles): Star room 3 (100), Charge room 5 (144: kinds 04 1D 33 41), Charge room 6
+  (117: 59), Napalm room 8 (119: 59 B6), Napalm room 12 (101: 24 33). The generator prints the list.
+- Palettes: sprite rows 2-3 come from MM5's room palette records (`mm6_crossover5.c`); row 1 is MM6's.
+- Damage (`en_take_hits`, game 5; MM5 1C:809D): buster table nonzero = 1, full charge 3, 0 = tink; MM5
+  weapons `mm6_weapons_mm5_damage(type, shot)` (W) & $7F; bit 7 with Water Wave (1) / Star Crash (9) =
+  deleted outright; other weapons their own damage. After a hit, 8 frames of stun in which hits do
+  nothing (`EN5_STUN`, O_FLAGS bits 2-3). hp $7F = immune. Enemies have their real MM5 hp (set by the
+  framework). Gravity Hold kills (`mm6_weapons_mm5_gravity_kill(slot)`): `en_take_hits` returns 2 and
+  gives the object phase `EN5_FALL_UP` ($FF, reserved): it then falls up off the screen without its AI.
+- Contact damage above 15 (MM5 $40, Napalm's BG-layer enemy: 28): the generic `mm6.enemy.hurt` hook
+  puts the kind's full contact into $04, as for MM4.
+- Spawning: MM5 enemies always respawn (no killed flags); items and plates set killed flags. Despawn:
+  48 px margin with spawn flags bit 3 (MM5's fixed $DFC3), never for $4A, $4B, $78, $AB, $BA.
+- RNG: MM5's RNG is MM4's LFSR (fixed $DB49, the same bit1 ^ bit1 feedback and ROR chain, seed $88 at
+  power-on), so `en_rng4` / `en_rng4_mix` serve; MM5's "$E6 - $E4" (SBC, carry set) is
+  `(uint8_t)(en_rng4(2) - en_rng4(0))`. It is stepped once per frame on stages 24-31 (not during the demo).
+- Items: B6 sub $72 / $73 (E- / M-tank) -> MM6 $1D, $74 / $75 health -> $39 / $38, $76 / $77 weapon
+  energy -> $4A / $49, $78 1-UP -> $37. Beat plates $79-$80 (stage j's letter) are framework kind B6
+  (`plate5`): touched within 16 x 20 -> `mm6_weapons_mm5_letter(j)` (W plays the sound), deleted;
+  not spawned once `mm6_weapons_mm5_has_letter(j)`.
+- Robot Masters: row `k_mm2_boss[24 + s]` (body type, intro anim, land_y probe = 192 - land_y, weakness:
+  the MM6 stand-in of MM5's best weapon, `dmg5[13]` by MM5 weapon id 0-12: buster, water, gyro, crystal,
+  napalm, arrow, stone, gravity, charge, star, coil, jet, beat). `en_boss_hits` (stage >= 24): buster 1
+  / 3, MM5 weapons by dmg5[`mm6_weapons_mm5_index()`], 48 frames of invulnerability, O_HP = hp - 1 (bar
+  28 = $1B), death when negative: fate 4 = MM6's death rings, victory, teleport, the weapon get when
+  `mm6_bosses.c` `boss_weapon(k)` is nonzero (W; 0 for k 24-31 until then: skipped) and the stage end.
+  `mm6_crossover.c` sets v[16..23] (boss type, probe) for k >= 24 as for MM4.
+- Reference AIs: hard hat $50 (`mm6_enemies5_stone.c`: hides, opens, fires 3 shots, bursts into 3
+  fragments when shot open), Charge Man $6B (`mm6_boss5_charge.c`: stand / charge / walk / coal summon,
+  carrier and coals; beaten -> stage end). Children are spawned as the parent's type and told apart
+  by phase | $80.
+
+### Owners of shared MM5 types
+
+A type in several stages (research JSONs, field `stages`) is written once, in its owner's file (the
+lowest stage); the other stages get it through the global lookup. A child goes with its parent.
+
+| owner file | types |
+|---|---|
+| `mm6_enemies5_gravity.c` | 20 big jumper (also gyro, napalm, crystal), 23 swinging arm (also wave), 60 pop-up shooter (also star), 66 bobbing diver (also gyro) |
+| `mm6_enemies5_wave.c` | 3D surface crawler (also gyro), 64 shot-reactive turret (also gyro) |
+| `mm6_enemies5_stone.c` | 50 hard hat (done), 17 floor roller (also charge, crystal), 22 Eddie (also napalm, crystal), 2B cannon + 2C its shot (also gyro), 2E diagonal / drop lift (also gyro, crystal), 53 rising walker (also napalm, crystal), 56 dormant homing pod (also charge, napalm), 68 homing flier (also gyro, charge) |
+| `mm6_enemies5_gyro.c` | 54 flier with spread (also star), 5D walker launcher (also charge) |
+| `mm6_enemies5_star.c` | 24 invisible bubble spawner (also napalm), 5A wall-burst roller (also napalm) |
+| `mm6_enemies5_charge.c` | 33 catapult (also napalm), 59 missile heavy (also napalm) |
+| framework (`mm6_enemies.c`) | B6: items and Beat plates; B3: MM6's intro does it |
+
+All other types appear in one stage only and belong to that stage's file.
+
+### Set pieces: what to call
+
+Stage-wide state goes in `en_stage_ram()` bytes 0-14 (byte 15 is the gravity flag); per-frame work goes
+in `mm6_tick5_<stage>()` (called every frame while the stage is in play). Platform objects use class 5
+(solid) or `CLS_ONEWAY`, as in MM4.
+
+- **Riding (all lifts, the train, bobbing platforms):** `en_rider(o)` = 1 while the player stands on this
+  object (call it before `en_take_hits` / `en_oneway`, which clear the inbox); `en_carry(o, on, x0, y0)`
+  moves him by the object's move since (x0, y0) (1/256 px; keep the position from before your move),
+  with MM6's wall check on x.
+- **Gravity flip (Gravity Man):** `en5_flipped()` / `en5_set_flipped(f)` are the stage-wide flag (MM5
+  $AF), cleared on stage entry and restart. Zones $06-$08 set it while the player stands in them
+  (`mm6_enemies5_gravity.c` should write them as invisible objects calling `en5_set_flipped`), Gravity
+  Man's own flip too. Objects: `en_fall5(o, foot, head, xs, n)` = `en_fall4` when `!o->up`, else
+  gravity toward the ceiling (cap 7) and landing on it; set `o->up` to the side the object is on.
+  Limits: MM6's O_FLAGS bit 7 flips each tile only (no y-offset mirror), so sprites taller than one tile
+  row look wrong upside down until vflipped framesets are built (`build_stage`: dy' = -8 - dy, attr ^
+  $80, sharing the stage's 256 sprite ids). The PLAYER's inverted physics, camera (y < 8 always scrolls
+  up when flipped) and pit death above the screen are not done: they need hooks in MM6's player code
+  (bank 1B equivalents in MM6: gravity in its E7B7-like mover, landing on ceilings, the screen-edge
+  transitions) and belong to the set-piece worker.
+- **Split bands (Wave's jet-ski parallax, Gyro's lift A, Star's water bob, Charge's train parallax,
+  Napalm's BG-layer enemy band):** `mm6_layer4.h` now takes k 24-31 (`[F5]`): `mm6x4_layer(k, &l)` with
+  `l.screen` an MM5 screen (0-95) drawn from MM5's stage bank; `mm6x4_layer_probe(k, fn)` for the
+  collision rule; `mm6x5_frame` runs `mm6x4_layer_frame(k)`. Ask every frame from the owner's AI as in
+  section 10.
+- **Wave:** spouts ($27) are an ordinary object (rise when the player is within 32 x 24, not
+  shootable). The jet-ski run is compressed by 36 screens (the layout repeats one screen); a jet-ski
+  set piece needs the player state (MM5 state 4: x += 3 / f, camera 3 px / f) and the parallax band;
+  enemies on the dropped screens do not spawn (respawn them from a tick if wanted).
+- **Gyro:** lift A ($0A, a BG scroll at up to 4 px / f with a static strip below) = a split band; lift B
+  ($0B, solid, 0.5 px / f up across screens) = a class-5 object with `en_rider` / `en_carry`.
+- **Charge:** train parallax ($41) = split bands; rumble = a `mm6_tick5_charge` counter (20 / 80
+  frames, MM6 sounds) shaking with a 1 px band; the drop into the train ($04) is a player state (fade,
+  palette) for the set-piece worker.
+- **Napalm:** the BG-layer enemy ($40, IRQ band at line $90, 46 lines) = `mm6x4_layer` with the enemy
+  drawn as BG, a solid type-$01 part for collision (class 5), contact 28 (hook above).
+- **Crystal:** falling crystals ($26) = ordinary objects (reset to y $30, `en_gravity4`, delays 10 / 60
+  / 120 / 10 frames from `en_rng4`).
+- **Star:** whole-stage water physics is done (`mm6_crossover5.c`: player gravity 1 frame in 3); the
+  water bob ($09, screen 17: BG above line $9F offset by the bob, 0.5 px / f, reversing every 128
+  frames) = a split band plus `en_carry` for platforms $48 / catapults $3E (they add -bob to their y).

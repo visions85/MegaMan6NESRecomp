@@ -160,3 +160,26 @@ Same mechanism as MM3 (see `src/mm6_intro.c`):
 - **Music:** `mm6_music.c` already maps request $10 to MM4 track $0F on MM4 stages.
 - **Not done:** Ring Man's 8x8 glint prop (sub $0F), and MM4's backdrop and palette programs (MM6's stats
   frame is used, as for MM2/MM3).
+
+## 6. MM5 bosses (crossover 24-31)
+
+Same mechanism as MM4 (§5); see `tools/crossover/mm5/MM5_INTRO.md`.
+- **Sprite banks:** boss j (MM5 order gravity wave stone gyro star charge napalm crystal) gets bank pair
+  482+2j / 483+2j (`MM6X_MM5_INTRO`). MM4 boss j and MM5 boss j **share** the aliases $D0+2j / $D1+2j:
+  `mm6_intro_choose(k)` (called by `mm6_crossover_choose`, so on every stage choice and savestate load)
+  points all 16 at the chosen game's pairs when the game changes (`s_alias_game`, host policy like the
+  stage TSA aliases $B0-$BF). Install points them at MM4's (MM5's when there is no MM4 ROM).
+- **Pose:** MM5's stage-select pose (sub $8DB3[stage], phases 0..$8DBB[stage], 3-9 frames each, held on
+  the last; 10-31 phases), from `mm5_bosses.json` `sprite_types[intro_anim]`. Phase 0 stretched to 20.
+- **Tiles:** MM5 is CHR-ROM: the offsets are file offsets of 16-byte tiles in each boss's own 2 KB CHR
+  pair; copied at the 3C:8147 hook from MM5's CHR (`mm6_crossover_mm5()` + offset - 16). Remapped by
+  offset (ids span $80-$FF); at most 71 tiles (Napalm Man) of the 96.
+- **Sprite position:** MM5 draws the figure at (128, 104), MM6 at (128, 120). The offsets are kept, so the
+  figure stands 16 px lower than in MM5 (it sits on the stats frame's floor like the others).
+- **Colours:** the boss room's sprite palettes (= the intro's $8C4A, except Charge Man's SP2 colour 1,
+  which his body does not use).
+- **Text:** MM5 has no stats; made-up ones in `k_text` (mm6_intro.c). Each block at $BF80 of its bank pair,
+  read through the same 128-byte window over the first MM2 block (bank $3D $BB2D). No new bank $3D space.
+- **Music:** `mm6_music.c` maps request $10 to MM5 track $0E (boss show) on MM5 stages.
+- **Not done:** MM5's star field, teleport-in records and $36 silhouette flicker, Charge Man's smoke puff
+  (MM6's intro frame and silhouette are used, as for MM2-MM4).

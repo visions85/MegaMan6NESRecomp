@@ -71,7 +71,7 @@ typedef struct {
     uint8_t irq;      /* first handler (MM6_IRQ_*) */
     uint8_t line;     /* first IRQ line ($0672) */
     uint8_t snd;      /* 1: a handler in the chain runs the sound driver */
-    int16_t screen;   /* MM4 screen of this stage drawn into the layer nametable, -1 = leave it */
+    int16_t screen;   /* MM4 (MM5) screen of this stage drawn into the layer nametable, -1 = leave it */
     /* [R] optional (0 = unused): */
     int8_t row;       /* screen row r drawn at layer row r + row (rows moved out are dropped, rows
                          uncovered get metatile 0); odd values shift attribute quadrants by half */
@@ -88,7 +88,8 @@ typedef struct {
     Mm6x4Split split[MM6X4_SPLITS];
 } Mm6x4Layer;
 
-/* Ask for the layer this frame (crossover stage k = 16-23; from the owner's AI). */
+/* Ask for the layer this frame (crossover stage k = 16-23, [F5] or 24-31 for MM5: `screen` is then an
+ * MM5 screen 0-95; from the owner's AI). */
 void mm6x4_layer(int k, const Mm6x4Layer *l);
 /* Collision rule while the layer is shown: called with every MM6 terrain probe
  * (x = absolute room x, y = 0-239 screen y); returns -1 for "air" (the probe

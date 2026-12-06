@@ -4,7 +4,8 @@
  * Beat parts, the Energy Balancer: the bits 3F:F3CC decodes) and $0696 (the
  * password variant). A save holds those, the E-tank count $06A1 (which a
  * password cannot keep) and the crossover bosses beaten (mm6_bosses.c, which
- * also gives the MM2 weapons): MM2 bits 0-7, MM3 bits 8-15, MM4 bits 16-23.
+ * also gives the MM2 weapons): MM2 bits 0-7, MM3 bits 8-15, MM4 bits 16-23,
+ * MM5 bits 24-31, and the MM5 Beat letter plates picked up (mm6_weapons.c).
  *
  *   3F:F2B4  the password screen (after a boss, after a game over): write the save
  *   3E:CEB3  the title menu, every frame: PASS WORD reads CONTINUE when a save exists
@@ -12,12 +13,18 @@
  *   3E:CD24  new game set-up (after the title): GAME START clears the MM2 progress
  *   3E:CD41  first stage select after a load: the E-tanks back ($CD3A cleared them)
  *
- * File: "MM6X", 1 version byte, the 9 bytes (5 password, E-tanks, the 24-bit
- * beaten mask low byte first), a checksum byte. Written atomically.
- * Older files still load: version 1 (one mask byte: MM2 bosses only) and
- * version 2 (two mask bytes: MM2 + MM3). */
+ * File: "MM6X", 1 version byte, the 13 bytes (5 password, E-tanks, the 32-bit
+ * beaten mask low byte first, the MM5 letters, W-tanks, M-tanks), a checksum byte.
+ * Written atomically. Tanks of each kind load clamped to 4.
+ * Version 7 then adds the placed tanks collected (mm6_tanks.c): a count byte
+ * and that many 16-bit keys, low byte first, before the checksum.
+ * Older files still load: version 1 (one mask byte: MM2 bosses only),
+ * version 2 (two mask bytes: MM2 + MM3), version 3 (three: + MM4) and
+ * version 4 (four, no letters), version 5 (no W / M tanks), version 6 (no collected tanks). */
 #include "mm6_save.h"
 #include "mm6_bosses.h"
+#include "mm6_weapons.h"
+#include "mm6_tanks.h"
 #include "cyc_core.h"
 #include "cyc_mod.h"
 #include "mod_function_hooks.h"
@@ -40,12 +47,16 @@
 #define R(a) cyc_mod_peek((uint16_t)(a))
 #define W(a, v) cyc_mod_poke((uint16_t)(a), (uint8_t)(v))
 
-enum { SAVE_BYTES = 9, FILE_BYTES = 4 + 1 + SAVE_BYTES + 1, VERSION = 3 };
-/* file size of version v (1-3): the mask has v bytes */
-static size_t file_bytes(int v) { return (size_t)(4 + 1 + 6 + v + 1); }
+enum { SAVE_BYTES = 13, GOT_AT = 4 + 1 + SAVE_BYTES, FILE_MAX = GOT_AT + 1 + 2 * MM6_TANKS_GOT_MAX + 1, VERSION = 7 };
+/* file size of version v (1-7): the mask has v bytes (1-4), version 5 adds the letters, 6 the W / M tanks,
+ * 7 the collected tanks (got = their count) */
+static size_t file_bytes(int v, int got)
+{
+    return (size_t)(4 + 1 + 6 + (v > 5 ? 7 : v > 4 ? 5 : v) + (v > 6 ? 1 + 2 * got : 0) + 1);
+}
 static char s_path[1024];
 static int s_explicit, s_on;
-static uint8_t s_pending, s_etanks;      /* a save was loaded: E-tanks wait for CD41 */
+static uint8_t s_pending, s_etanks, s_wtanks, s_mtanks;   /* a save was loaded: tanks wait for CD41 */
 
 int mm6_save_set_path(const char *path)
 {
@@ -88,37 +99,51 @@ static uint8_t sum(const uint8_t *b, int n)
     for (int i = 0; i < n; ++i) s = (uint8_t)((s << 1 | s >> 7) + b[i]);
     return s;
 }
-static int read_save(uint8_t out[SAVE_BYTES])
+/* the save's 13 bytes into out; its collected tanks into got (if not NULL, MM6_TANKS_GOT_MAX keys), count in *ngot */
+static int read_save(uint8_t out[SAVE_BYTES], uint16_t *got, int *ngot)
 {
     const char *p = path();
     if (!p) return 0;
     FILE *f = fopen(p, "rb");
     if (!f) return 0;
-    uint8_t b[FILE_BYTES + 1];
+    uint8_t b[FILE_MAX + 1];
     size_t n = fread(b, 1, sizeof b, f);
     fclose(f);
     if (n < 5 || memcmp(b, "MM6X", 4) || b[4] < 1 || b[4] > VERSION) return 0;
-    size_t want = file_bytes(b[4]);
+    int count = 0;
+    if (b[4] > 6) {
+        if (n <= GOT_AT || b[GOT_AT] > MM6_TANKS_GOT_MAX) return 0;
+        count = b[GOT_AT];
+    }
+    size_t want = file_bytes(b[4], count);
     if (n != want || b[want - 1] != sum(b, (int)want - 1)) return 0;
     memset(out, 0, SAVE_BYTES);
-    memcpy(out, b + 5, want - 6);
+    memcpy(out, b + 5, (b[4] > 6 ? (size_t)GOT_AT : want - 1) - 5);
+    if (got) for (int i = 0; i < count; ++i) got[i] = (uint16_t)(b[GOT_AT + 1 + 2 * i] | b[GOT_AT + 2 + 2 * i] << 8);
+    if (ngot) *ngot = count;
     return 1;
 }
-static int have_save(void) { uint8_t b[SAVE_BYTES]; return read_save(b); }
+static int have_save(void) { uint8_t b[SAVE_BYTES]; return read_save(b, NULL, NULL); }
 static void write_save(void)
 {
     const char *p = path();
     if (!p) return;
-    uint8_t b[FILE_BYTES];
+    uint8_t b[FILE_MAX];
+    uint16_t got[MM6_TANKS_GOT_MAX];
+    int count = mm6_tanks_collected(got, MM6_TANKS_GOT_MAX);
+    size_t len = file_bytes(VERSION, count);
     memcpy(b, "MM6X", 4);
     b[4] = VERSION;
     for (int i = 0; i < 5; ++i) b[5 + i] = R(0x0692 + i);
     b[10] = R(0x06A1);
-    b[11] = (uint8_t)mm6_bosses_beaten();
-    b[12] = (uint8_t)(mm6_bosses_beaten() >> 8);
-    b[13] = (uint8_t)(mm6_bosses_beaten() >> 16);
-    b[FILE_BYTES - 1] = sum(b, FILE_BYTES - 1);
-    if (!recomp_atomic_file_store(p, b, sizeof b)) fprintf(stderr, "[save] cannot write %s\n", p);
+    for (int i = 0; i < 4; ++i) b[11 + i] = (uint8_t)(mm6_bosses_beaten() >> (8 * i));
+    b[15] = (uint8_t)mm6_weapons_mm5_letters();
+    b[16] = (uint8_t)mm6_tanks_w();
+    b[17] = (uint8_t)mm6_tanks_m();
+    b[GOT_AT] = (uint8_t)count;
+    for (int i = 0; i < count; ++i) { b[GOT_AT + 1 + 2 * i] = (uint8_t)got[i]; b[GOT_AT + 2 + 2 * i] = (uint8_t)(got[i] >> 8); }
+    b[len - 1] = sum(b, (int)len - 1);
+    if (!recomp_atomic_file_store(p, b, len)) fprintf(stderr, "[save] cannot write %s\n", p);
 }
 
 /* ---- hooks ---------------------------------------------------------------- */
@@ -162,38 +187,45 @@ static int on_password_entry(uint16_t addr)
 {
     (void)addr;
     uint8_t b[SAVE_BYTES];
-    if (!read_save(b)) return 0;                                           /* stock password entry */
+    uint16_t got[MM6_TANKS_GOT_MAX];
+    int count = 0;
+    if (!read_save(b, got, &count)) return 0;                              /* stock password entry */
+    mm6_tanks_set_collected(got, count);                                   /* GAME START's CD24 leaves them */
     for (int i = 0; i < 5; ++i) W(0x0692 + i, b[i]);
     s_etanks = b[5] > 4 ? 4 : b[5];
-    mm6_bosses_set_beaten(b[6] | b[7] << 8 | b[8] << 16);
+    s_wtanks = b[11] > 4 ? 4 : b[11];
+    s_mtanks = b[12] > 4 ? 4 : b[12];
+    mm6_bosses_set_beaten((uint32_t)b[6] | (uint32_t)b[7] << 8 | (uint32_t)b[8] << 16 | (uint32_t)b[9] << 24);
+    mm6_weapons_mm5_set_letters(b[10]);
     s_pending = 1;
     return 1;                                                              /* RTS: start from the save */
 }
 static int on_new_game(uint16_t addr)
 {
     (void)addr;
-    if (!s_pending) mm6_bosses_set_beaten(0);
+    if (!s_pending) { mm6_bosses_set_beaten(0); mm6_weapons_mm5_set_letters(0); mm6_tanks_set_counts(0, 0); mm6_tanks_set_collected(NULL, 0); }
     return 0;
 }
 static int on_select(uint16_t addr)
 {
     (void)addr;
-    if (s_pending) { W(0x06A1, s_etanks); s_pending = 0; }
+    if (s_pending) { W(0x06A1, s_etanks); mm6_tanks_set_counts(s_wtanks, s_mtanks); s_pending = 0; }
     return 0;
 }
 
-/* ---- savestate: the pending E-tanks ---------------------------------------- */
+/* ---- savestate: the pending tanks (2 bytes in older states: no W / M) ---------- */
 static int ss_get(uint8_t *out, int cap)
 {
-    if (cap < 2) return -1;
-    out[0] = s_pending; out[1] = s_etanks;
-    return 2;
+    if (cap < 4) return -1;
+    out[0] = s_pending; out[1] = s_etanks; out[2] = s_wtanks; out[3] = s_mtanks;
+    return 4;
 }
-static int ss_valid(const uint8_t *in, int len) { return !len || (in && len == 2 && in[0] <= 1); }
+static int ss_valid(const uint8_t *in, int len) { return !len || (in && (len == 2 || len == 4) && in[0] <= 1); }
 static int ss_set(const uint8_t *in, int len)
 {
     if (!ss_valid(in, len)) return 0;
     s_pending = len ? in[0] : 0; s_etanks = len ? in[1] : 0;
+    s_wtanks = len == 4 ? in[2] : 0; s_mtanks = len == 4 ? in[3] : 0;
     return 1;
 }
 

@@ -49,6 +49,26 @@ Fitting MM4 into $71-$7F (15 tiles):
     hooked) is drawn by C (WPN4_ROPE_TILE, WPN4_ROPE_HOOKED_TILE).
   Balloon: the pop (sub $35) is MM6's small explosion; DY 13 (platform).
 
+MM5 weapons 33-42 (../mm5/mm5_weapons.json; MM5 is CHR-ROM: tile offsets index
+the player's MM5 PRG + CHR, no header): 33 Gravity Hold, 34 Water Wave, 35
+Power Stone, 36 Gyro Attack, 37 Star Crash, 38 Charge Kick, 39 Napalm Bomb,
+40 Crystal Eye (MM5 stage order), 41 Super Arrow, 42 Beat. Their kinds go to
+a third sprite bank pair (WPN_KINDS5_FIRST on). Mega Man's colours are read
+from the MM5 ROM at run time (WpnInfo.pal_off: 01:$854B + 4 * menu cursor).
+The menu icon is one of the weapon's own frames (MM5 draws its menu icons as
+BG tiles of the menu screen, not decoded; Star Crash: one star; Gravity Hold's
+only sprite is a blank tile, so its icon stays empty). MM5 weapons may have several TILE
+SETS of up to 15 tiles each, all loaded at $71-$7F; the weapon file says which
+set is shown (WpnDef.tileset), so sprites that never show together can share
+tile ids:
+  Gyro Attack: one set per propeller frame (18 tiles in all; one shot at a time).
+  Crystal Eye: the eye (set 0) and its shards (set 1) never live together.
+  Charge Kick: Mega Man's kick pose (MM5 sub $B0, 28 player tiles), one set per
+    frame; drawn by C over MM6's hidden Mega Man while he slides.
+  Beat: the blink frame 9 of sub $9C shows frame 0 (2 tiles); MM5's buster
+    pellet (weapon 0's sub $18) is added: B fires it while Beat is out.
+  Napalm Bomb: the explosion is MM5's own (sub $42, 7 tiles; 14 in all).
+
 usage: gen_weapon_data.py [mm2_weapons.json] [out.h]
 """
 import json, os, sys
@@ -105,8 +125,24 @@ WEAPONS4 = [
     (0x5, "WIRE",     ["3C", "3D"], {"first": 2, "extra": [0x95, 0x92]}),
     (0x6, "BALLOON",  ["3E", "3F"], {}),
 ]
+# MM5 weapons 33-42: (MM5 id, menu name, sprite types, options)
+WEAPONS5 = [
+    (0x7, "G.HOLD",   ["62"], {"icon": ("62", 0)}),
+    (0x1, "W.WAVE",   ["B2"], {"icon": ("B2", 3)}),
+    (0x6, "P.STONE",  ["AF"], {"icon": ("AF", 3)}),
+    (0x2, "G.ATTACK", ["AA"], {"icon": ("AA", 0), "set_by_frame": ["AA"]}),
+    (0x9, "S.CRASH",  ["B3", "AB"], {"icon": ("AB", 0), "icon_n": 1}),
+    (0x8, "C.KICK",   ["B0"], {"icon": ("B0", 0), "set_by_frame": ["B0"]}),
+    (0x4, "N.BOMB",   ["B1", "42"], {"icon": ("B1", 0)}),
+    (0x3, "C.EYE",    ["AC", "AD"], {"icon": ("AC", 0), "set_by_kind": {"AD": 1}}),
+    (0x5, "S.ARROW",  ["20"], {"icon": ("20", 0)}),
+    (0xC, "BEAT",     ["9B", "9C"], {"icon": ("9C", 0), "merge": {"9C": {9: 0}}, "extra_kinds": [(0, "18")]}),
+]
+# MM5 menu cursor of each MM5 weapon id (01:$85E1 inverted): Mega Man's colours at 01:$854B + 4 * cursor
+MM5_CURSOR = {0x1: 1, 0x2: 2, 0x3: 3, 0x4: 4, 0x5: 5, 0x6: 8, 0x7: 9, 0x8: 10, 0x9: 11, 0xC: 6}
+MM5_PAL = 0x254B                    # 01:$854B in the headerless PRG
 # sprite type -> y offset of its frames (see the docstring)
-DY = {"3E": 13, "3F": 13, "D7": 1, "D8": 1, "D9": 1, "38": 1, "39": 2, "3A": 5, "DA": -15, "DB": -15, "DC": -15}
+DY = {"20": -1, "3E": 13, "3F": 13, "D7": 1, "D8": 1, "D9": 1, "38": 1, "39": 2, "3A": 5, "DA": -15, "DB": -15, "DC": -15}
 RIDE = ("DA", "DB", "DC")
 RIDE_FIRST, RIDE_MAX = 0x10, 0x40
 
@@ -122,7 +158,11 @@ def main():
     j4 = json.load(open(os.path.join(HERE, "..", "mm4", "mm4_weapons.json")))
     weapons4 = {w["id"]: w for w in j4["weapons"]}
     todo += [(4, wid, (name, types, opt.get("merge", {}), opt), weapons4[wid]) for wid, name, types, opt in WEAPONS4]
-    kinds4_first = None
+    j5 = json.load(open(os.path.join(HERE, "..", "mm5", "mm5_weapons.json")))
+    weapons5 = {w["id"]: w for w in j5["weapons"]}
+    todo += [(5, wid, (name, types, opt.get("merge", {}), opt), weapons5[wid]) for wid, name, types, opt in WEAPONS5]
+    kinds4_first = kinds5_first = None
+    sets, tset = [], []             # MM5 tile sets: (first, n) into tset (ROM offsets)
     defines4 = []
     ride_of, ride_off = {}, []      # Marine ridden sets: chr -> MM6 tile, ROM offsets
     def ride_tile(s):
@@ -135,12 +175,25 @@ def main():
         return ride_of[c]
     for game, wid, spec, w in todo:
         name, types, merge, icon = spec
-        opt = icon if game == 4 else {}
+        opt = icon if game >= 4 else {}
         if game == 4 and kinds4_first is None:
             kinds4_first = len(kinds)
+        if game == 5 and kinds5_first is None:
+            kinds5_first = len(kinds)
         tile_of = {}          # MM2 chr -> MM6 tile
         tile_off = []         # PRG offsets of the tiles, in MM6 tile order
+        set_of = [{} for _ in range(8)]    # MM5: per tile set, ROM offset -> MM6 tile
+        set_off = [[] for _ in range(8)]
+        cur_set = [0]
         def tile(s):
+            if game == 5:     # MM5: keyed by the tile's ROM offset (CHR-ROM banks differ per sprite)
+                d, o = set_of[cur_set[0]], set_off[cur_set[0]]
+                if s["tile"] not in d:
+                    if len(d) == NTILES:
+                        sys.exit("%s set %d: more than %d tiles" % (w["name"], cur_set[0], NTILES))
+                    d[s["tile"]] = FIRST_TILE + len(d)
+                    o.append(s["tile"] - 16)
+                return d[s["tile"]]
             c = s["chr"]
             if c not in tile_of:
                 if len(tile_of) == NTILES:
@@ -149,16 +202,20 @@ def main():
                 tile_off.append(s["tile"] - 16)
             return tile_of[c]
         first_kind = len(kinds)
-        for t in types:
-            sw = weapons4[opt["from"]] if "from" in opt else w
+        kind_src = [(weapons4[opt["from"]] if "from" in opt else w, t) for t in types]
+        if game == 5:
+            kind_src += [(weapons5[ew], et) for ew, et in opt.get("extra_kinds", [])]
+        for sw, t in kind_src:
             seq = sw["sprite_types"][t]["frames"]["sequence"]
             m = merge.get(t, {})
             first_frame = len(frames)
             for f in seq:
                 src = seq[m.get(f["anim_id"], f["anim_id"])]
+                if game == 5:
+                    cur_set[0] = src["anim_id"] if t in opt.get("set_by_frame", []) else opt.get("set_by_kind", {}).get(t, 0)
                 first = len(spr)
                 for si, s in enumerate(src["sprites"]):
-                    if s["chr"] == BLANK and game != 4:
+                    if s["chr"] == BLANK and game < 4:
                         continue
                     if game == 4 and (s["chr"] in opt.get("drop", []) or si >= opt.get("first", 99)):
                         continue
@@ -167,6 +224,7 @@ def main():
                                                           ride_tile(s) if t in RIDE else tile(s), attr))
                 frames.append("{%d,%d,%d,%d}" % (first, len(spr) - first, f["duration"], 1 if f.get("end") else 0))
             kinds.append("{0x%s,%d,%d}" % (t[:2], first_frame, len(seq)))
+        ntypes = len(kind_src)
         if game == 4:
             # tiles drawn by C (the rain drops, the rope): from the weapon's page
             page = int(w["chr_90_9F_page"]["file"], 16)
@@ -187,6 +245,15 @@ def main():
                     continue
                 attr = (s["palette"] & 3) | (0x40 if s["hflip"] else 0) | (0x80 if s["vflip"] else 0)
                 icons.append("{%d,%d,0x%05X,0x%02X}" % (s["x"], s["y"], s["tile"] - 16, attr))
+        elif game == 5:
+            # MM5: one of the weapon's frames, centred on the cell (cropped to 16 x 16)
+            it, ia = opt["icon"]
+            sp = w["sprite_types"][it]["frames"]["sequence"][ia]["sprites"][:opt.get("icon_n", 99)]
+            cx = (min(s["x"] for s in sp) + max(s["x"] for s in sp) + 8) // 2
+            cy = (min(s["y"] for s in sp) + max(s["y"] for s in sp) + 8) // 2
+            for s in sp:
+                attr = (s["palette"] & 3) | (0x40 if s["hflip"] else 0) | (0x80 if s["vflip"] else 0)
+                icons.append("{%d,%d,0x%05X,0x%02X}" % (s["x"] - cx, s["y"] - cy, s["tile"] - 16, attr))
         elif w["menu_icon"]:
             # MM3's / MM4's menu icon (frame 0), centred on the cell (Rush's 24x24 head is cropped)
             sp = w["menu_icon"][0]["sprites"]
@@ -195,19 +262,29 @@ def main():
             for s in sp:
                 attr = (s["palette"] & 3) | (0x40 if s["hflip"] else 0) | (0x80 if s["vflip"] else 0)
                 icons.append("{%d,%d,0x%05X,0x%02X}" % (s["x"] - cx, s["y"] - cy, s["tile"] - 16, attr))
-        pal = [int(c, 16) for c in w["megaman_palette_sprite0_colors_1_3"]]
+        pal = [int(c, 16) for c in w["megaman_palette_sprite0_colors_1_3"]] if game != 5 else [0, 0, 0]
+        pal_off, first_set, nsets = 0, 0, 0
+        if game == 5:
+            pal_off = MM5_PAL + 4 * MM5_CURSOR[wid]
+            nsets = max(i for i in range(8) if set_off[i]) + 1 if any(set_off) else 0
+            first_set = len(sets)
+            for i in range(nsets):
+                sets.append("{%d,%d}" % (len(tset), len(set_off[i])))
+                tset.extend(set_off[i])
+            tile_off = set_off[0]
         offs = ",".join("0x%05X" % o for o in tile_off) or "0"
-        infos.append('{"%s",%d,%d,%d,{%s},{0x%02X,0x%02X,0x%02X},%d,%d,%d}' % (
-            name, first_kind, len(types), len(tile_off), offs, pal[0], pal[1], pal[2], first_icon, len(icons) - first_icon, game))
+        infos.append('{"%s",%d,%d,%d,{%s},{0x%02X,0x%02X,0x%02X},%d,%d,%d,0x%05X,%d,%d}' % (
+            name, first_kind, ntypes, len(tile_off), offs, pal[0], pal[1], pal[2], first_icon, len(icons) - first_icon, game,
+            pal_off, first_set, nsets))
     out = [
-        "/* Generated by tools/crossover/weapons/gen_weapon_data.py from mm2_weapons.json, mm3_weapons.json and mm4_weapons.json. Do not edit. */",
+        "/* Generated by tools/crossover/weapons/gen_weapon_data.py from mm2_weapons.json, mm3_weapons.json, mm4_weapons.json and mm5_weapons.json. Do not edit. */",
         "#ifndef MM6_WEAPONS_DATA_H", "#define MM6_WEAPONS_DATA_H", "#include <stdint.h>",
         "/* sprite: offset from the object origin (MM2's, drawn facing left), MM6 tile id",
         " * ($71-$7F), OAM attribute (palette, $40 hflip, $80 vflip) */",
         "typedef struct { int8_t x, y; uint8_t tile, attr; } WpnSpr;",
         "typedef struct { uint16_t spr; uint8_t n, dur, end; } WpnFrame;     /* one MM2 anim id */",
         "typedef struct { uint8_t type; uint16_t frame; uint8_t frames; } WpnKind;   /* one MM2 sprite type */",
-        "/* icon sprite: offset, offset of its tile in the game's ROM (MM2 PRG / MM3 PRG+CHR / MM4 PRG), attribute */",
+        "/* icon sprite: offset, offset of its tile in the game's ROM (MM2 PRG / MM3 PRG+CHR / MM4 PRG / MM5 PRG+CHR), attribute */",
         "typedef struct { int8_t x, y; uint32_t off; uint8_t attr; } WpnIconSpr;",
         "typedef struct {",
         "    const char *name;                 /* menu name, MM6 menu font */",
@@ -215,18 +292,26 @@ def main():
         "    uint8_t ntiles; uint32_t tile[%d]; /* ROM offsets of tiles $71.. (MM2 PRG / MM3 PRG+CHR / MM4 PRG) */" % NTILES,
         "    uint8_t pal[3];                    /* Mega Man's sprite palette 0 colours 1-3 */",
         "    uint8_t icon, nicon;               /* k_wpn_icon range */",
-        "    uint8_t game;                      /* 2 MM2, 3 MM3, 4 MM4 */",
+        "    uint8_t game;                      /* 2 MM2, 3 MM3, 4 MM4, 5 MM5 */",
+        "    uint32_t pal_off;                  /* MM5: ROM offset of the 3 colours (pal[] unused) */",
+        "    uint8_t set, nsets;                /* MM5: k_wpn_set range (tile sets; set 0 = tile[]) */",
         "} WpnInfo;",
         "static const WpnSpr k_wpn_spr[] = {%s};" % ",".join(spr),
         "static const WpnFrame k_wpn_frame[] = {%s};" % ",".join(frames),
         "static const WpnKind k_wpn_kind[] = {%s};" % ",".join(kinds),
         "#define WPN_KINDS %d" % len(kinds),
         "#define WPN_KINDS4_FIRST %d    /* MM4 kinds: the second sprite bank pair */" % kinds4_first,
+        "#define WPN_KINDS5_FIRST %d    /* MM5 kinds: the third sprite bank pair */" % kinds5_first,
+        "/* MM5 tile sets: first entry in k_wpn_tset (ROM offsets of tiles $71..), count */",
+        "typedef struct { uint16_t first; uint8_t n; } WpnSet;",
+        "static const WpnSet k_wpn_set[] = {%s};" % ",".join(sets),
+        "static const uint32_t k_wpn_tset[] = {%s};" % ",".join("0x%05X" % o for o in tset),
         "static const WpnIconSpr k_wpn_icon[] = {%s};" % ",".join(icons),
         "/* MM2 weapons 1-8: Heat, Air, Wood, Bubble, Quick, Flash, Metal, Crash;",
         " * MM3 weapons 9-19: Needle, Magnet, Gemini, Hard, Top, Snake, Spark, Shadow, Rush Coil, Jet, Marine;",
         " * MM2 items 20-22: Item-1, Item-2, Item-3;",
-        " * MM4 weapons 23-32: Flash, Rain, Drill, Pharaoh, Ring, Dust, Dive, Skull, Wire, Balloon */",
+        " * MM4 weapons 23-32: Flash, Rain, Drill, Pharaoh, Ring, Dust, Dive, Skull, Wire, Balloon;",
+        " * MM5 weapons 33-42: Gravity, Water, Stone, Gyro, Star, Charge, Napalm, Crystal, Super Arrow, Beat */",
         "#define WPN_COUNT %d" % len(infos),
         "/* Rush Marine's ridden sets: ROM offsets of MM6 sprite tiles WPN_RIDE_FIRST.. */",
         "#define WPN_RIDE_FIRST 0x%02X" % RIDE_FIRST,
