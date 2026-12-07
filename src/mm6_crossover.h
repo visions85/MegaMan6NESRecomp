@@ -32,7 +32,7 @@
  *   at physical 413 + b / 8), 445-460 stage TSA/map (stage j: TSA 445+2j,
  *   map 446+2j), 461-464 stage BG CHR at the start (4 KB each), 465 lists (1 KB
  *   per stage: object list, scroll config pointers + configs, as MM4's),
- *   466-481 reserved: MM5 enemies, 482-497 reserved: MM5 intro; 498-639 free.
+ *   466-481 reserved: MM5 enemies, 482-497 reserved: MM5 intro; 498/499 weapons.
  * Aliases: the stage TSA/map aliases $B0-$BF are MM4's or MM5's by the stage
  * chosen: mm6_crossover_choose(k) points all 16 at MM4 stage j's banks for k
  * 16-23 and at MM5 stage j's for k 24-31 ($B0+2j TSA, $B1+2j map), only when
@@ -46,7 +46,24 @@
 #define MM6X_MM5_ENEMIES 466u  /* reserved, 16 banks */
 #define MM6X_MM5_INTRO   482u  /* reserved, 16 banks */
 #define MM6X_WEAPONS5    498u  /* MM5 weapons (mm6_weapons.c): sprite bank pair 498/499, aliases $E2/$E3 */
-#define MM6X_STAGES      32    /* crossover stages: 0-7 MM2, 8-15 MM3, 16-23 MM4, 24-31 MM5 */
+/* Mega Man 1 (USA; UNROM, CHR-RAM, PRG only; MM1_FRAMEWORK.md section 2; the
+ * PRG, stage TSA/map, BG CHR and lists are written, the rest is reserved):
+ *   500-515 MM1 PRG (MM1 16 KB bank n = 500+2n, 501+2n), 516-527 stage TSA/map
+ *   (stage j: TSA 516+2j, map 517+2j), 528-530 stage BG CHR at the start (4 KB
+ *   each), 531 lists (1 KB per stage, as MM4's), 532-543 enemies (stage j: pair
+ *   532+2j), 544-555 intro (boss j: pair 544+2j), 556/557 weapons; 558-639 free.
+ * Aliases: MM1 stage j joins the three game-switched ranges ($B0+2j TSA/map,
+ * $C0+2j enemies, $D0+2j intro, j = 0-5); fixed $E4/$E5 weapons, $E6/$E7 music. */
+#define MM6X_MM1_FIRST   500u
+#define MM6X_MM1_BANKS   16u
+#define MM6X_MM1_TSA_FIRST 516u
+#define MM6X_MM1_STCHR_FIRST 528u
+#define MM6X_MM1_LISTS   531u
+#define MM6X_MM1_ENEMIES 532u
+#define MM6X_MM1_INTRO   544u
+#define MM6X_WEAPONS1    556u  /* MM1 weapons: sprite bank pair 556/557, aliases $E4/$E5 */
+#define MM6X_MM1_STAGES  6     /* crossover stages 32-37: cut ice bomb fire elec guts */
+#define MM6X_STAGES      38    /* crossover stages: 0-7 MM2, 8-15 MM3, 16-23 MM4, 24-31 MM5, 32-37 MM1 */
 /* Mega Man 5 (USA) (worker P's side of the MM5 API, agreed with worker S):
  * - PRG: MM5 8 KB bank n = physical MM6X_MM5_FIRST + n (381-412);
  * - aliases $7C ($18 code), $7D ($19 data), $7E ($1A extra): MM5's sound
@@ -58,6 +75,11 @@
 #ifndef MM6X_MM5_FIRST
 #define MM6X_MM5_FIRST   381u
 #endif
+/* Source game g (1 MM1, 2-5 MM2-MM5) of crossover stage k, and its stages
+ * first .. first + count - 1 (the game-switched alias ranges loop over these). */
+static inline int mm6x_game_of(int k) { return k >= 32 ? 1 : 2 + k / 8; }
+static inline int mm6x_game_first(int g) { return g == 1 ? 32 : 8 * (g - 2); }
+static inline int mm6x_game_count(int g) { return g == 1 ? MM6X_MM1_STAGES : 8; }
 int mm6_crossover_set_mm5_rom(const char *path);
 int mm6_crossover_has_mm5(void);
 
@@ -74,7 +96,11 @@ const uint8_t *mm6_crossover_mm3(void);   /* 256 KB PRG then 128 KB CHR, or NULL
 int mm6_crossover_set_mm4_rom(const char *path);
 int mm6_crossover_has_mm4(void);
 const uint8_t *mm6_crossover_mm4(void);   /* 512 KB PRG, or NULL */
-/* --mm2-stage NAME (heat|air|wood|...): converted MM2 stage in MM6's stage 0 slot. */
+/* --mm1-rom FILE (and --mm-rom-dir): Mega Man (USA) (mm6_crossover1.c). */
+int mm6_crossover_set_mm1_rom(const char *path);
+int mm6_crossover_has_mm1(void);
+const uint8_t *mm6_crossover_mm1(void);   /* 128 KB PRG, or NULL */
+/* --mm2-stage NAME (heat|air|wood|... cut|ice|...): converted crossover stage in MM6's stage 0 slot. */
 int mm6_crossover_set_stage(const char *name);
 /* QA: --mm2-checkpoint FRAME:PAGE, respawn page after the next death. */
 int mm6_crossover_set_checkpoint(const char *value);
@@ -84,7 +110,8 @@ int mm6_crossover_set_dump(const char *path);
 /* MM6's stage 0 slot reads crossover stage k (0-7 MM2 heat..crash, 8-15 MM3
  * needle..shadow, 16-23 MM4 bright toad drill pharaoh ring dust dive skull =
  * MM4 stage k - 16, 24-31 MM5 gravity wave stone gyro star charge napalm
- * crystal = MM5 stage k - 24) or stock Blizzard Man (-1). The select page calls this. */
+ * crystal = MM5 stage k - 24, 32-37 MM1 cut ice bomb fire elec guts = MM1 stage
+ * k - 32) or stock Blizzard Man (-1). The select page calls this. */
 int mm6_crossover_choose(int k);
 int mm6_crossover_current(void);
 /* The current stage when it is an MM2 one (0-7), else -1: for the MM2 modules. */

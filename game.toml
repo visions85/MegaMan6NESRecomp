@@ -820,3 +820,157 @@ id = "mm6.tank.drop"
 addr = 0x8208
 length = 8
 crc32 = 0xBBBEF749
+
+[[mod_function_hook]]
+id = "mm6.grav5.move"
+addr = 0x8734
+length = 8
+crc32 = 0x444B2FA9
+
+[[mod_function_hook]]
+id = "mm6.grav5.move-end"
+addr = 0x8737
+length = 8
+crc32 = 0x5EAA2B18
+
+[[mod_function_hook]]
+id = "mm6.grav5.probe"
+addr = 0xD9CD
+length = 8
+crc32 = 0x73A901DF
+
+[[mod_function_hook]]
+id = "mm6.grav5.ground"
+addr = 0x87FE
+length = 8
+crc32 = 0x9A4B3A2F
+
+[[mod_function_hook]]
+id = "mm6.grav5.ladder"
+addr = 0x8839
+length = 8
+crc32 = 0x3DF488B7
+
+[[mod_function_hook]]
+id = "mm6.grav5.pit"
+addr = 0x8EF7
+length = 8
+crc32 = 0xDC315FCB
+
+[[mod_function_hook]]
+id = "mm6.grav5.up-left"
+addr = 0xD5CD
+length = 8
+crc32 = 0x4809B6DE
+
+[[mod_function_hook]]
+id = "mm6.grav5.up-left-end"
+addr = 0xD5D3
+length = 8
+crc32 = 0x68366B21
+
+[[mod_function_hook]]
+id = "mm6.grav5.up-right"
+addr = 0xD60E
+length = 8
+crc32 = 0x4809B6DE
+
+[[mod_function_hook]]
+id = "mm6.grav5.up-right-end"
+addr = 0xD614
+length = 8
+crc32 = 0x68366B21
+
+[[mod_function_hook]]
+id = "mm6.grav5.draw"
+addr = 0xE263
+length = 8
+crc32 = 0x0DA9DCC4
+
+[[mod_function_hook]]
+id = "mm6.grav5.draw-end"
+addr = 0xE266
+length = 8
+crc32 = 0xDCB37F43
+
+[[mod_function_hook]]
+id = "mm6.train5.move"
+addr = 0x86CE
+length = 8
+crc32 = 0x772ED017
+
+[[mod_function_hook]]
+id = "mm6.ski5.cam"
+addr = 0x8C09
+length = 8
+crc32 = 0x2EFD7661
+
+[[mod_function_hook]]
+id = "mm6.ski5.cam-end"
+addr = 0x8EF7
+length = 8
+crc32 = 0xDC315FCB
+
+[[mod_function_hook]]
+id = "mm6.ski5.jump"
+addr = 0x80EF
+length = 8
+crc32 = 0x7CE03BAB
+
+[[mod_function_hook]]
+id = "mm6.ski5.player"
+addr = 0xE482
+length = 8
+crc32 = 0x36C53FAD
+
+[[mod_function_hook]]
+id = "mm6.ski5.draw"
+addr = 0xE1E1
+length = 8
+crc32 = 0x4A136D57
+
+[[mod_function_hook]]
+id = "mm6.ski5.obj"
+addr = 0xE263
+length = 8
+crc32 = 0x0DA9DCC4
+
+[[mod_function_hook]]
+id = "mm6.ski5.obj-end"
+addr = 0xE266
+length = 8
+crc32 = 0xDCB37F43
+
+# mm6_train5.c: the drop's freeze (registered at the first drop, after mm6.enemy.frame), the
+# MM5 pose and MM6's vertical scroll at MM5's 4 px / f while the drop runs.
+[[mod_function_hook]]
+id = "mm6.train5.freeze"
+addr = 0xE41C
+length = 8
+crc32 = 0xC3AB279B
+
+[[mod_function_hook]]
+id = "mm6.train5.draw"
+addr = 0xE1E1
+length = 8
+crc32 = 0x4A136D57
+
+[[mod_function_hook]]
+id = "mm6.train5.vscroll"
+addr = 0xD7C8
+length = 8
+crc32 = 0x8FCFBFEB
+
+[[mod_function_hook]]
+id = "mm6.train5.anim"
+addr = 0xE221
+length = 8
+crc32 = 0xCC7E74B5
+
+# mm6_enemies.c (MM1 step C, worker C1): 3E:C5F6 (wait A frames) from MM6's boss bar fill, for
+# MM1's 56-frame fill (appended by CS, the game.toml owner)
+[[mod_function_hook]]
+id = "mm6.enemy.wait1"
+addr = 0xC5F6
+length = 8
+crc32 = 0x2C0BE165

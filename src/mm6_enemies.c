@@ -37,15 +37,33 @@
  * CHR-RAM: its sprite tiles are PRG data). A tile id may be shared by boss anims
  * never shown together (and, in the 3 rooms that need more than 96, by the
  * kinds that clash least): when an MM4 object shows a frame, its tiles are
- * written again where CHR-RAM holds another tile (show_tiles). */
+ * written again where CHR-RAM holds another tile (show_tiles).
+ *
+ * MM1 stages (crossover 32-37) as MM4 / MM5: kinds per stage and MM1 type (children
+ * are their own kinds: MM1 children are real MM1 types), sprite banks MM6X_MM1_ENEMIES
+ * (aliases $C0+2j, shared with MM4 / MM5), rooms = MM1 rooms split where a CHR stream
+ * record changes a page, by MM1 screen (MM6 page = MM1 screen, mm6x1_layout). Tiles are
+ * MM1's own sprite CHR numbers as MM1 loads them per room (bulk list, column record
+ * pages 8-C, streams), copied from the MM1 PRG (CHR-RAM game); MM1 tiles drawn with
+ * sprite palette 0 / 1 (MM6's own rows: colour order 0F 0F light dark against MM1's
+ * 0F light dark 0F) get their pixels 1 2 3 turned into 2 3 1. Sprite rows 2-3 are
+ * mm6_crossover1.c's (the room's column record, MM1's order, MM1 tiles unchanged).
+ * MM1 rules here: damage = plain subtraction from 20 hp (the kind's dmg1 by MM1 weapon
+ * id), a 0 entry is still a hit; MM1's death drop roll (05:$BEE9) in MM6's type $17;
+ * despawn when off the camera's screen; $FE activate records (pseudo kind $FE) set
+ * EN1_ACT on the live objects of their type; the Robot Master's bar fills in MM1's 56
+ * frames and its hits use dmg1 with MM1's invulnerability (30 / 63 frames). */
 #include "mm6_enemies.h"
 #include "mm6_enemies_data.h"
 #include "mm6_enemies_ai.h"
 #include "mm6_crossover.h"
 #include "mm6_crossover4.h"
 #include "mm6_crossover5.h"
+#include "mm6_crossover1.h"
 #include "mm6_weapons.h"
 #include "mm6_tanks.h"
+#include "mm6_weak.h"
+#include "mm6_music.h"
 #include "cyc_mod.h"
 #include "cyc_core.h"
 #include "mod_function_hooks.h"
@@ -57,12 +75,14 @@
 static const uint8_t k_types[30] = {0xF4, 0xF5, 0xF6, 0xF7, 0xF8, 0xF9, 0xFA, 0xFB, 0xFC, 0xFD, 0xFE, 0xFF,
                                     0xDB, 0xDC, 0xDD, 0xDE, 0xDF, 0xBA, 0xBB, 0xBC, 0xBD, 0xBE, 0xBF,
                                     0x7B, 0x7C, 0x7D, 0x7E, 0x42, 0xCE, 0xD7};
-#define NSTAGES 32                    /* MM2 0-7, MM3 8-15, MM4 16-23, MM5 24-31 */
+#define NSTAGES MM6X_STAGES           /* MM2 0-7, MM3 8-15, MM4 16-23, MM5 24-31, MM1 32-37 */
 #define BANK_PHYS(k) ((k) < 8 ? 128u + 2u * (unsigned)(k) : (k) < 16 ? 230u + 2u * (unsigned)((k) - 8) \
-                      : (k) < 24 ? MM6X_MM4_ENEMIES + 2u * (unsigned)((k) - 16) : MM6X_MM5_ENEMIES + 2u * (unsigned)((k) - 24))
-/* MM4 stage j and MM5 stage j share the aliases $C0+2j / $C1+2j: they point at the chosen
+                      : (k) < 24 ? MM6X_MM4_ENEMIES + 2u * (unsigned)((k) - 16) : (k) < 32 ? MM6X_MM5_ENEMIES + 2u * (unsigned)((k) - 24) \
+                      : MM6X_MM1_ENEMIES + 2u * (unsigned)((k) - 32))
+/* MM4, MM5 and MM1 stage j share the aliases $C0+2j / $C1+2j: they point at the chosen
  * game's banks (mm6_enemies_choose, from mm6_crossover_choose: stage entry, savestate load) */
-#define BANK_ALIAS(k) ((k) < 8 ? 0x60u + 2u * (unsigned)(k) : (k) < 16 ? 0x90u + 2u * (unsigned)((k) - 8) : 0xC0u + 2u * (unsigned)(((k) - 16) & 7))
+#define BANK_ALIAS(k) ((k) < 8 ? 0x60u + 2u * (unsigned)(k) : (k) < 16 ? 0x90u + 2u * (unsigned)((k) - 8) \
+                       : 0xC0u + 2u * (unsigned)((k) - mm6x_game_first(mm6x_game_of(k))))
 
 /* MM4 weapons (worker W, mm6_weapons.c): MM4 table damage of the selected MM4 weapon's shot
  * byte against an MM4 type (enemy or Robot Master routine type; 0 = tink, $FF = Flash Stopper
@@ -92,12 +112,22 @@ __attribute__((weak)) int mm6_weapons_mm5_index(void) { return -1; }
 __attribute__((weak)) void mm6_weapons_mm5_letter(int i) { (void)i; }
 __attribute__((weak)) int mm6_weapons_mm5_has_letter(int i) { (void)i; return 0; }
 __attribute__((weak)) int mm6_weapons_mm5_gravity_kill(int slot) { (void)slot; return 0; }
+/* MM1 stage gimmicks that are objects (CS, mm6_gimmick1.c): lifts, appearing blocks, pillars */
+__attribute__((weak)) AiFn mm6_ai1_gimmick(uint8_t type) { (void)type; return NULL; }
 
 /* MM2 / MM3 / MM4 pickups placed in stages -> MM6's own items (MM4: type $C1, sub-type) */
 static int mm6_item(int stage, uint8_t mm2, uint8_t sub)
 {
     /* MM5 $B6 (1D:$ADED): $72 E-tank, $73 M-tank (MM6's E-tank object, an M-tank by mm6_tanks.c), $74 / $75 large /
      * small health, $76 / $77 large / small weapon energy, $78 1-UP; $79-$80 Beat plates: ours */
+    /* MM1 (05:$BEE9 / the placed pickups): $3D / $3E small weapon / life, $3F / $40 large weapon /
+     * life, $41 1-UP; $3C bonus pearls have no MM6 counterpart (left out), MM1 has no E-tank;
+     * $42 Magnet Beam is ours (magnet1) */
+    if (stage >= 32) switch (mm2) {
+    case 0x3D: return 0x49; case 0x3E: return 0x38; case 0x3F: return 0x4A;
+    case 0x40: return 0x39; case 0x41: return 0x37;
+    default: return -1;
+    }
     if (stage >= 24) switch (mm2 == 0xB6 ? sub : 0) {
     case 0x72: case 0x73: return 0x1D; case 0x74: return 0x39; case 0x75: return 0x38;
     case 0x76: return 0x4A; case 0x77: return 0x49; case 0x78: return 0x37;
@@ -138,17 +168,22 @@ static StageSprites s_st[NSTAGES];
 static uint8_t s_have[NSTAGES];        /* stage built */
 static int s_local_of_type[256];      /* type id -> stage-local kind, -1 = not ours */
 static int s_built;
-static const uint8_t *s_mm2, *s_mm3, *s_mm4, *s_mm5;
+static const uint8_t *s_mm2, *s_mm3, *s_mm4, *s_mm5, *s_mm1;
+const uint8_t *en_mm1(void) { return s_mm1; }
 const uint8_t *en_mm2(void) { return s_mm2; }
 const uint8_t *en_mm3(void) { return s_mm3; }
 const uint8_t *en_mm4(void) { return s_mm4; }
 const uint8_t *en_mm5(void) { return s_mm5; }
-static int game_of(int stage) { return stage < 8 ? 2 : stage < 16 ? 3 : stage < 24 ? 4 : 5; }
+static int game_of(int stage) { return stage < 8 ? 2 : stage < 16 ? 3 : stage < 24 ? 4 : stage < 32 ? 5 : 1; }
 static int s_room = -1;               /* MM2 room whose CHR/palettes are loaded (savestate) */
 /* stage-wide state for the MM3 stage ticks (savestate), cleared when another stage starts */
 static uint8_t s_sram[EN_STAGE_RAM], s_sram_stage = 0xFF;
 uint8_t *en_stage_ram(void) { return s_sram; }
 static uint8_t s_die[2][4];
+/* MM6 items an MM1 death may drop (MM1 05:$BEE9 -> MM6): $49 small / $4A large weapon energy,
+ * $38 small / $39 large life, $37 1-UP; their AI entry and sprite bank (as s_die) */
+static const uint8_t k_drop1[5] = {0x49, 0x38, 0x4A, 0x39, 0x37};
+static uint8_t s_drop1[5][4];
 /* Small explosion (fates 5 / 6): MM6's enemy-death burst, type $17's frameset 9 of
  * sprite bank $20 (10 frames), shown without $17's item drop; or the kind's MM3 $71.
  * The exploding object stays our type with O_FLAGS bit 4 set (MM6 masks bits 2-4
@@ -176,7 +211,8 @@ static int has_ai_in(int stage, uint8_t type);
 /* MM4 / MM5 stages: the layout (MM6 pages <- game screens), and the MM6 page of a screen */
 static const M4Layout *layout_of(int stage)
 {
-    return stage >= 24 ? mm6x5_layout(stage - 24) : stage >= 16 ? mm6x4_layout(stage - 16) : NULL;
+    return stage >= 32 ? mm6x1_layout(stage - 32)
+         : stage >= 24 ? mm6x5_layout(stage - 24) : stage >= 16 ? mm6x4_layout(stage - 16) : NULL;
 }
 static int page_of_screen(int stage, int screen)
 {
@@ -205,7 +241,7 @@ int mm6_enemies_entries(int stage, uint8_t *page, uint8_t *x, uint8_t *y, uint8_
         if (tk) t = 0x1D;                                   /* W / M tanks are MM6's E-tank object */
         if (t < 0) {
             if (stage >= 16 && stage < 24 && o->type == 0xC1) continue;
-            if (stage >= 24 && o->type == 0xB6 && (o->secondary < 0x79 || o->secondary > 0x80)) continue;
+            if (stage >= 24 && stage < 32 && o->type == 0xB6 && (o->secondary < 0x79 || o->secondary > 0x80)) continue;
             int local = local_of_mm2(stage, o->type);
             if (local < 0 || !has_ai_in(stage, o->type)) continue;
             t = k_types[local];
@@ -278,7 +314,7 @@ static int build_stage(uint8_t *img, unsigned k)
         int local = st->nkinds++;
         st->kind[local] = (uint16_t)ki;
         st->hitbox[local] = (uint8_t)nearest_hitbox(img, kd->hit_w, kd->hit_h);
-        if (kd->game >= 3) st->hp[local] = kd->hp >= 0x7F ? 0x7F : kd->hp;   /* MM3 / MM4 hp; $7F: cannot be hurt */
+        if (kd->game >= 3 || kd->game == 1) st->hp[local] = kd->hp >= 0x7F ? 0x7F : kd->hp;   /* MM3-MM5 hp; $7F: cannot be hurt; MM1 20 */
         else {
             unsigned hits = kd->buster ? (20u + 2u * kd->buster - 1u) / (2u * kd->buster) : 4u;
             st->hp[local] = (uint8_t)(hits ? hits - 1 : 0);
@@ -349,7 +385,8 @@ static int build_stage(uint8_t *img, unsigned k)
     /* Boss intro: falling = body anim 0 held; pose = anims 0..pose with MM2's
      * durations, then the pose held (MM2's entrance, boss_entrance_ai).
      * MM3: the intro anim's states 0..pose (robot_master_intro); MM4 the same
-     * (the intro shell's anim $44+stage, held at state 5). */
+     * (the intro shell's anim $44+stage, held at state 5); MM5 / MM1 the same (MM1: the
+     * one-shot intro anim, 7:ED91[stage], held at its pose state). */
     st->boss = -1;
     for (int l = 0; l < st->nkinds; ++l)
         if (kind_of((int)k, l)->type == k_mm2_boss[k].body && kind_of((int)k, l)->game == game_of((int)k)) st->boss = l;
@@ -385,7 +422,7 @@ static int build_stage(uint8_t *img, unsigned k)
 
 int mm6_enemies_build(uint8_t *img, const uint8_t *mm2_prg, const uint8_t *mm3_rom)
 {
-    s_mm2 = mm2_prg; s_mm3 = mm3_rom; s_mm4 = mm6_crossover_mm4(); s_mm5 = mm6_crossover_mm5(); s_built = 0;
+    s_mm2 = mm2_prg; s_mm3 = mm3_rom; s_mm4 = mm6_crossover_mm4(); s_mm5 = mm6_crossover_mm5(); s_mm1 = mm6_crossover_mm1(); s_built = 0;
     memset(s_have, 0, sizeof s_have);
     for (int t = 0; t < 256; ++t) s_local_of_type[t] = -1;
     for (int i = 0; i < 30; ++i) {
@@ -399,6 +436,10 @@ int mm6_enemies_build(uint8_t *img, const uint8_t *mm2_prg, const uint8_t *mm3_r
         uint8_t t = i ? 0x25 : 0x17;
         s_die[i][0] = img[0x742C9 + t]; s_die[i][1] = img[0x743C9 + t]; s_die[i][2] = img[0x744C9 + t]; s_die[i][3] = img[0x745C9 + (t >> 4)];
     }
+    for (int i = 0; i < 5; ++i) {
+        uint8_t t = k_drop1[i];
+        s_drop1[i][0] = img[0x742C9 + t]; s_drop1[i][1] = img[0x743C9 + t]; s_drop1[i][2] = img[0x744C9 + t]; s_drop1[i][3] = img[0x745C9 + (t >> 4)];
+    }
     {   /* type $17's explosion: frameset EXPL_FS of sprite bank $20 (8 KB bank $20, tables at $8600/$8700) */
         const uint8_t *b = img + (unsigned)EXPL_BANK * 0x2000u;
         s_expl_ptr = (uint16_t)(b[0x0600 + EXPL_FS] | b[0x0700 + EXPL_FS] << 8);
@@ -406,7 +447,7 @@ int mm6_enemies_build(uint8_t *img, const uint8_t *mm2_prg, const uint8_t *mm3_r
         if (s_die[0][3] != EXPL_BANK || s_expl_len != 2 * 5) { fprintf(stderr, "[enemies] type $17 explosion not found\n"); s_expl_len = 0; }
     }
     for (unsigned k = 0; k < NSTAGES; ++k) {
-        if (!(k < 8 ? s_mm2 : k < 16 ? s_mm3 : k < 24 ? s_mm4 : s_mm5)) continue;
+        if (!(k < 8 ? s_mm2 : k < 16 ? s_mm3 : k < 24 ? s_mm4 : k < 32 ? s_mm5 : s_mm1)) continue;
         if (!build_stage(img, k)) return 0;
         s_have[k] = 1;
         s_keep_hp[k] = 0;
@@ -420,14 +461,14 @@ int mm6_enemies_build(uint8_t *img, const uint8_t *mm2_prg, const uint8_t *mm3_r
     return 1;
 }
 
-/* $C0-$CF: MM4's (game 4) or MM5's (5) stage banks; host policy like the stage TSA aliases */
+/* $C0-$CF: MM4's (game 4), MM5's (5) or MM1's (1) stage banks; host policy like the stage TSA aliases */
 static int s_alias_game;
 static int game_aliases(int game)
 {
     if (game == s_alias_game) return 1;
     int ok = 1;
-    for (int j = 0; j < 8 && ok; ++j) {
-        unsigned k = (unsigned)(game == 5 ? 24 : 16) + (unsigned)j;
+    for (int j = 0; j < mm6x_game_count(game) && ok; ++j) {
+        unsigned k = (unsigned)mm6x_game_first(game) + (unsigned)j;
         if (s_have[k])
             ok = cyc_mod_set_prg_alias((uint8_t)BANK_ALIAS(k), BANK_PHYS(k)) &&
                  cyc_mod_set_prg_alias((uint8_t)(BANK_ALIAS(k) + 1), BANK_PHYS(k) + 1);
@@ -443,12 +484,12 @@ int mm6_enemies_aliases(void)
             ok = cyc_mod_set_prg_alias((uint8_t)BANK_ALIAS(k), BANK_PHYS(k)) &&
                  cyc_mod_set_prg_alias((uint8_t)(BANK_ALIAS(k) + 1), BANK_PHYS(k) + 1);
     s_alias_game = 0;
-    if (ok) ok = game_aliases(s_mm4 ? 4 : 5);
+    if (ok) ok = game_aliases(s_mm4 ? 4 : s_mm5 ? 5 : 1);
     return ok;
 }
 void mm6_enemies_choose(int k)
 {
-    if (s_built && k >= 16 && k < NSTAGES && !game_aliases(k >= 24 ? 5 : 4)) fprintf(stderr, "[enemies] bank aliases refused\n");
+    if (s_built && k >= 16 && k < NSTAGES && !game_aliases(mm6x_game_of(k))) fprintf(stderr, "[enemies] bank aliases refused\n");
 }
 
 /* ---- room CHR and colours ----------------------------------------------- */
@@ -481,6 +522,26 @@ static void load_room(int stage, int room)
 {
     const Mm2Stage *g = &k_mm2_stage[stage];
     const Mm2Room *rm = &k_mm2_room[g->room + room];
+    if (stage >= 32) {
+        /* MM1: the room's tiles from the MM1 PRG (bit 31: drawn with MM6's palette 0 / 1, whose
+         * colour order is 0F 0F light dark: MM1 pixels 1 2 3 -> 2 3 1). Palettes: mm6_crossover1.c */
+        for (unsigned t = 0; t < rm->ntiles; ++t) {
+            const Mm2Tile *tl = &k_mm2_tile[rm->tiles + t];
+            uint32_t off = tl->off & 0x7FFFFFFFu;
+            if (off + 16u > MM1_PRG_SIZE) continue;
+            uint8_t b[16];
+            memcpy(b, s_mm1 + off, 16);
+            if (tl->off >> 31)
+                for (int r = 0; r < 8; ++r) {
+                    uint8_t lo = b[r], hi = b[r + 8];
+                    /* 1 (lo) -> 2 (hi), 2 (hi) -> 3 (both), 3 (both) -> 1 (lo) */
+                    b[r] = hi; b[r + 8] = (uint8_t)(lo ^ hi);
+                }
+            for (int i = 0; i < 16; ++i) cyc_mod_chr_poke((uint16_t)(0x1000 + tl->tile * 16 + i), b[i]);
+        }
+        s_room = room;
+        return;
+    }
     if (stage >= 16) {                                    /* MM4: tiles from the PRG; BG palettes are mm6_crossover4.c's */
         const uint8_t *src = stage >= 24 ? s_mm5 : s_mm4;   /* MM5: from the CHR-ROM (PRG + CHR, no header) */
         for (unsigned t = 0; t < rm->ntiles; ++t) {
@@ -568,6 +629,17 @@ static void rng4_step(void)
     for (int i = 0; i < 4; ++i) W(k_rng4[i], e[i]);
 }
 
+/* MM1's RNG (NMI): rng = ((temp_0D ^ rng) + frame_counter + carry) >> 1, 0-127, once a
+ * frame. Kept in the stage RAM (EN1_RAM_RNG); temp_0D (a scratch byte of whatever ran
+ * last) is the player's x subpixel here, the frame counter MM6's $F3, the carry 0. */
+static void rng1_step(void)
+{
+    s_sram[EN1_RAM_RNG] = (uint8_t)((uint8_t)((R(O_XSUB) ^ s_sram[EN1_RAM_RNG]) + R(0xF3)) >> 1);
+}
+static int mm1_now(void) { int k = mm6_crossover_current(); return k >= 32 && k < NSTAGES && s_sram_stage == k; }
+uint8_t en1_rng(void) { return mm1_now() ? s_sram[EN1_RAM_RNG] : 0; }
+int en1_random(int n) { return n > 0 ? en1_rng() % n : 0; }
+
 /* 3F:E41C, object loop start: follow the camera into other rooms. */
 static int on_frame(uint16_t addr)
 {
@@ -584,7 +656,12 @@ static int on_frame(uint16_t addr)
     if (room >= 0 && room != s_room) load_room(stage, room);
     if (s_sram_stage != stage) { memset(s_sram, 0, sizeof s_sram); s_sram_stage = (uint8_t)stage; }
     if (stage == 10) gemini_blocks(stage);
-    if (stage >= 24) {
+    if (stage >= 32) {
+        rng1_step();
+        static void (*const k_tick1[6])(void) = {mm6_tick1_cut, mm6_tick1_ice, mm6_tick1_bomb, mm6_tick1_fire,
+                                                  mm6_tick1_elec, mm6_tick1_guts};
+        k_tick1[stage - 32]();
+    } else if (stage >= 24) {
         /* MM5's RNG is MM4's LFSR (fixed $DB49: the same bit1 ^ bit1 feedback and RORs, seed $88) */
         if (!R(0x067D)) rng4_step();
         if (!en_player_placed()) s_sram[EN5_RAM_FLIP] = 0;   /* MM5 clears $AF at a (re)start (1F:F406) */
@@ -676,11 +753,12 @@ static void store(Obj *o)
         for (unsigned i = 0; i < sizeof clr / sizeof clr[0]; ++i) W(clr[i] + s, 0);
         return;
     }
-    if (o->fate == 5 || o->fate == 6) {                   /* small explosion, no drop (small_explosion) */
+    if (o->fate == 5 || o->fate == 6 || o->fate == 7) {   /* small explosion, no drop / MM1's (small_explosion) */
         W(O_XPAGE + s, (uint8_t)(o->x >> 16)); W(O_X + s, (uint8_t)(o->x >> 8)); W(O_XSUB + s, (uint8_t)o->x);
         W(O_YPAGE + s, (uint8_t)(o->y >> 16)); W(O_Y + s, (uint8_t)(o->y >> 8)); W(O_YSUB + s, (uint8_t)o->y);
         static const uint16_t clr[] = {O_VXSUB, O_VX, O_VYSUB, O_VY, O_PHASE, O_TIMER, O_AUX, O_INBOX};
         for (unsigned i = 0; i < sizeof clr / sizeof clr[0]; ++i) W(clr[i] + s, 0);
+        W(O_PHASE + s, o->fate == 7);                                    /* MM1: roll the drop at its end */
         W(O_INDEX + s, 0xFF); W(O_HP + s, 0xFF);                         /* as type $17: the entry may come back */
         W(O_CLASS + s, o->fate == 6 && o->hitbox < 0x69 ? 0x10 : 0); W(O_HITBOX + s, o->hitbox);
         W(O_FLAGS + s, (R(O_FLAGS + s) & 0x20) | (o->right ? 0x40 : 0) | EXPL_FLAG);
@@ -704,7 +782,7 @@ static void store(Obj *o)
     if (o->fs >= 0) set_frameset(s, o->stage, o->fs);
     if (o->fs >= 0 && o->kd->game >= 4) show_tiles(o);
     int empty = o->fs >= 0 && s_st[o->stage].fs_empty[o->fs];
-    uint8_t keep = o->kd->game == 5 ? 0x20 | EN5_STUN : 0x20;   /* MM5: the hit stun */
+    uint8_t keep = o->kd->game == 5 ? 0x20 | EN5_STUN : o->kd->game == 1 ? 0x20 | EN1_ACT : 0x20;   /* MM5: the hit stun; MM1: activated */
     W(O_FLAGS + s, (R(O_FLAGS + s) & keep) | (o->right ? 0x40 : 0) | (o->up ? 0x80 : 0) | (o->hidden || o->flash || empty ? 1 : 0));
 }
 
@@ -865,8 +943,9 @@ void en_carry(const Obj *o, int on, int32_t x0, int32_t y0)
     W(O_YPAGE, (uint8_t)(ny >> 16)); W(O_Y, (uint8_t)(ny >> 8)); W(O_YSUB, (uint8_t)ny);
 }
 /* the flip flag: en_stage_ram()[EN5_RAM_FLIP] (cleared with the stage RAM and on a restart) */
-int en5_flipped(void) { return mm6_crossover_current() >= 24 && s_sram[EN5_RAM_FLIP] != 0; }
-void en5_set_flipped(int f) { if (mm6_crossover_current() >= 24) s_sram[EN5_RAM_FLIP] = f ? 1 : 0; }
+static int mm5_now(void) { int k = mm6_crossover_current(); return k >= 24 && k < 32; }
+int en5_flipped(void) { return mm5_now() && s_sram[EN5_RAM_FLIP] != 0; }
+void en5_set_flipped(int f) { if (mm5_now()) s_sram[EN5_RAM_FLIP] = f ? 1 : 0; }
 /* MM5 E7B7 (gravity $40 down, landing on floors) / E9E1 + the flipped probes (gravity up,
  * "landing" on ceilings, yvel 01.00 = EA29): head / foot swap roles while o->up */
 int en_fall5(Obj *o, int foot, int head, const int8_t *xs, int n)
@@ -882,10 +961,89 @@ int en_fall5(Obj *o, int foot, int head, const int8_t *xs, int n)
     return 0;
 }
 
+/* ---- MM1 movers (bank 5 motion_tick / vertical_collision, fixed probes) ----- */
+uint8_t en1_rd(unsigned bank, unsigned addr)
+{
+    if (!s_mm1) return 0;
+    return addr >= 0xC000 ? s_mm1[0x1C000u + (addr & 0x3FFFu)] : s_mm1[(bank & 7u) * 0x4000u + (addr & 0x3FFFu)];
+}
+void en1_row_raw(int row, int *yvel, int *xvel)
+{
+    unsigned a = 0xF54Cu + (unsigned)(row & 0xFF);
+    *yvel = (int16_t)(en1_rd(7, a) | en1_rd(7, a + 1) << 8);
+    *xvel = (int16_t)(en1_rd(7, a + 2) | en1_rd(7, a + 3) << 8);
+}
+void en1_row(Obj *o, int row) { int y, x; en1_row_raw(row, &y, &x); o->vy = -y; o->vx = x; }
+void en1_gravity(Obj *o) { o->vy += 0x40; if (o->vy > 0xC00) o->vy = 0xC00; }
+/* MM1's collision class at a world px (sample_tile, fixed $CCB7: override records first,
+ * then the stage's remapped class): 0 air, 1 solid, 2 ladder, 3 spikes, 4 solid (snow top),
+ * 5 Ice's class 5, 6 Fire's class 6. A switched cell (appearing block on, Guts block lifted)
+ * is what MM6's map says now; outside the screen: air. */
+int en1_class(int stage, int x, int y)
+{
+    if (stage < 32 || stage >= NSTAGES || x < 0 || y < 0 || y >= 240) return 0;
+    int on = 0;
+    if (mm6_crossover_cell_at(stage, x, y, 0, &on) >= 0 && on) return en_solid(en_tile(stage, x, y)) ? 1 : 0;
+    int page = x >> 8, x16 = (x & 255) >> 4, y16 = y >> 4;
+    int ov = mm6x1_override(stage - 32, page, x16, y16, NULL);
+    if (ov == 1 || ov == 2) return 1;
+    int c = mm6x1_cell(stage - 32, page, x16, y16, NULL, NULL);
+    return c < 0 ? 0 : c;
+}
+static int cls1(const Obj *o, int x, int y) { return en1_class(o->stage, x, y); }
+int en1_motion(Obj *o, int flags, int hw, int hh)
+{
+    if (hw <= 0) hw = o->kd->hit_w / 2;
+    if (hh <= 0) hh = o->kd->hit_h / 2;
+    int r = 0;
+    /* move_right / move_left: x by xvel along the facing; tile collide: the wall probe at
+     * the leading edge, rows y - hh and y + hh - 1, class 1 only; pushed out to the tile */
+    int32_t nx = o->right ? o->x + o->vx : o->x - o->vx;
+    if (flags & EN1_F_TILE) {
+        int y = px(o->y), e = o->right ? px(nx) + hw : px(nx) - hw;
+        if (cls1(o, e, y - hh) == 1 || cls1(o, e, y + hh - 1) == 1) {
+            int ex = o->right ? (e & ~15) - hw : (e & ~15) + 16 + hw;
+            nx = (int32_t)ex << 8 | (nx & 0xFF);
+            r |= EN1_WALL;
+        }
+    }
+    o->x = nx;
+    /* step_y_velocity: y -= yvel (here + vy); $E8-$FB or < 4 = the screen edge: despawn */
+    int32_t ny = o->y + o->vy;
+    int py = px(ny) & 0xFF;
+    if ((py >= 0xE8 && py < 0xFC) || py < 4) { o->fate = 2; return r | EN1_GONE; }
+    if (!(flags & (EN1_F_TILE | EN1_F_GRAVITY))) { o->y = ny; return r; }   /* a floater: y only */
+    if (flags & EN1_F_TILE) {
+        /* vertical_collision: rising (MM1 yvel >= 0) the head probe, falling the feet, at
+         * x +- (hw - 1), classes 1 and 4; contact snaps to the tile and sets yvel FF.40 */
+        int up = o->vy <= 0, pyv = py + (up ? -hh : hh), x = px(o->x);
+        int c0 = cls1(o, x + hw - 1, pyv), c1 = cls1(o, x - hw + 1, pyv);
+        if (c0 == 1 || c0 == 4 || c1 == 1 || c1 == 4) {
+            o->y = (int32_t)(up ? (pyv & 0xF0) + 0x10 + hh : (pyv & 0xF0) - hh) << 8;
+            o->vy = 0xC0;
+            return r | EN1_LANDED | (up ? EN1_CEILING : 0);
+        }
+    }
+    if (flags & EN1_F_GRAVITY) en1_gravity(o);
+    o->y = ny;
+    return r;
+}
+/* MM1 guarded_hit_clank (05:$AFA3): a shot that hits while closed is used up, sound $1D */
+int en1_clank(Obj *o)
+{
+    uint8_t v = R(O_INBOX + o->slot);
+    W(O_INBOX + o->slot, 0);
+    if (!v || v == 0x20 || v == 0x30 || v == 0x40) return 0;
+    mm6_music_mm1_sfx(0x1D);                                /* deflect_clank */
+    return 1;
+}
+int en1_activated(const Obj *o) { return (R(O_FLAGS + o->slot) & EN1_ACT) != 0; }
+void en1_set_activated(Obj *o, int on) { W(O_FLAGS + o->slot, on ? R(O_FLAGS + o->slot) | EN1_ACT : R(O_FLAGS + o->slot) & ~EN1_ACT); }
+
 /* ---- MM4 terrain hooks (the gimmicks the stage step left to the AIs) ------- */
 int en4_coll(int stage, int x, int y)
 {
-    if (stage < 16 || stage >= NSTAGES || x < 0 || y < 0 || y >= 240) return -1;
+    if (stage < 16 || stage >= 32 || x < 0 || y < 0 || y >= 240) return -1;   /* MM1: step 3 if its AIs need it */
     if (stage >= 24) return mm6x5_cell(stage - 24, x >> 8, (x & 255) >> 4, y >> 4, NULL, NULL);
     return mm6x4_cell(stage - 16, x >> 8, (x & 255) >> 4, y >> 4, NULL, NULL);
 }
@@ -893,6 +1051,7 @@ int en4_coll(int stage, int x, int y)
  * $A500 the block's 4 metatiles, $A000-$A3FF their tiles, $A400 attribute */
 int en4_metatile(int stage, int screen, int x16, int y16, uint8_t tiles[4], uint8_t *pal)
 {
+    if (stage >= 32) return -1;                           /* MM1: step 3 if its AIs need it */
     if (stage >= 24) {
         /* MM5 stage bank (= stage) at $A000: $A900 layout of a screen, $B600 + 64 layout its 8x8
          * blocks, $B200 the block's 4 metatiles, $AD00-$B0FF their tiles, $B100 attribute */
@@ -955,6 +1114,9 @@ int en_offscreen(const Obj *o)
 {
     if (o->local == s_st[o->stage].boss) return 0;
     int y = px(o->y), sx = px(o->x) - CAM_X;
+    /* MM1 (motion_tick): gone when its x screen is not the camera's (the vertical exits are
+     * en1_motion's); the Guts lifts ($2C) stay for the whole room (mm6_gimmick1.c) */
+    if (o->kd->game == 1) return o->kd->type != 0x2C && (sx < 0 || sx > 255);
     /* MM3 kinds whose spawn flags (bank $00 $A000 + type) have bit3 may be up to 72 px off screen;
      * MM4 (fixed $DB72): spawn flags bit3 48 px, types $20-$23 (Ring's bridges) 2 screens */
     int m = o->kd->game == 3 && s_mm3 && (s_mm3[o->kd->type] & 0x08) ? 72 : 0;
@@ -973,21 +1135,48 @@ int en_take_hits(Obj *o)
     uint8_t v = R(O_INBOX + o->slot);
     W(O_INBOX + o->slot, 0);
     if (!v || v == 0x20 || v == 0x30 || v == 0x40) return 0;
+    if (o->kd->game == 5 && (v >> 4) == 0xE) {
+        /* MM5 1C:80B5: Water Wave / Star Crash ($32 = 1 / 9) whose table entry for the type has bit 7
+         * delete it outright (F2C4: no explosion, no drop, $0438 = $FF so the list entry may come
+         * back), before anything else: whatever its hp ($7F too), its shape or its stun (Star Crash's
+         * shot goes too: its own file). The AI must let the shot reach it (a class shots hit while
+         * that weapon is selected, e.g. the falling crystal $26 of mm6_enemies5_crystal.c). */
+        int d5 = mm6_weapons_mm5_damage(o->kd->type, v), id = mm6_weapons_mm5_index();
+        if (d5 >= 0 && (d5 & 0x80) && (id == 1 || id == 9)) { o->hp = 0; o->fate = 2; return 2; }
+    }
     if ((R(O_CLASS + o->slot) >> 4) == 6 || R(O_CLASS + o->slot) == CLS_DEFLECT) return 0;   /* the class the shot met: shield */
+    if (o->kd->game == 1) {
+        /* MM1 (05:$BEC2 apply_weapon_damage): hp -= the type's table entry, plain subtraction
+         * (20 hp; most entries 20 = one hit), sound $1B; a 0 entry is still a hit (the shot
+         * is used up, nothing else). The buster: dmg1[0] per power unit (a full charge 3x);
+         * MM1 weapons: their table (W's mm6_weapons_mm1_damage; the Ice Slasher's is all 0,
+         * its freeze is W's); MM6 / MM2-MM5 weapons their damage in buster-shot units (the
+         * smallest MM1 weapon damage when the buster does 0; 0 when every entry is 0). */
+        int w = v >> 4, dmg, d1, unit = o->kd->dmg1[0];
+        for (int i = 1; i < 7 && !unit; ++i) if (o->kd->dmg1[i] && (!unit || o->kd->dmg1[i] < unit)) unit = o->kd->dmg1[i];
+        if (v == 0x14) dmg = 2 * o->kd->dmg1[0];
+        else if (w == 1) dmg = o->kd->dmg1[0] * (v & 0x0F);
+        else if (w == 0xE && (d1 = mm6_weapons_mm1_damage(o->kd->type, v)) >= 0) dmg = d1;
+        else if (w == 0xE && mm6_weapons_mm1_index() >= 0) dmg = o->kd->dmg1[mm6_weapons_mm1_index() & 7];
+        else dmg = unit * (v & 0x0F);
+        mm6_music_mm1_sfx(0x1B);
+        if (!dmg) return 0;
+        o->flash = 1;
+        o->hp -= dmg;
+        if (o->hp <= 0) { o->hp = 0; o->fate = 7; return 2; }
+        return 1;
+    }
     if (o->kd->game == 5) {
         /* MM5 (1C:809D): buster table nonzero = 1 damage, 3 with a full charge (MM6 power 3), 0 =
-         * tink; MM5 weapons their table & $7F (bit 7 with Water Wave / Star Crash: deleted outright);
+         * tink; MM5 weapons their table & $7F (bit 7 with Water Wave / Star Crash: above);
          * MM6 / MM2-MM4 weapons their own damage. A hit stuns for 8 frames (1C:818D, stun $05B8 = 8):
          * further hits do nothing meanwhile (O_FLAGS bits 2-3, EN5_STUN, counted down by the
          * framework every other frame). hp $7F: cannot be hurt. */
         int w = v >> 4, dmg = w == 1 ? ((v & 0x0F) >= 3 ? 3 : 1) : (v & 0x0F), d5;
         if (R(O_FLAGS + o->slot) & EN5_STUN) return 0;
         if (v == 0x14) dmg = 2;
-        else if (w == 0xE && (d5 = mm6_weapons_mm5_damage(o->kd->type, v)) >= 0) {
-            int id = mm6_weapons_mm5_index();
-            if ((d5 & 0x80) && (id == 1 || id == 9) && o->kd->hp < 0x7F) { o->hp = 0; o->fate = 1; return 2; }
+        else if (w == 0xE && (d5 = mm6_weapons_mm5_damage(o->kd->type, v)) >= 0)
             dmg = d5 & 0x7F;
-        }
         if (!dmg || o->kd->hp >= 0x7F || (w == 1 && !o->kd->buster)) return 0;
         o->flash = 1; SOUND(0x35);
         W(O_FLAGS + o->slot, R(O_FLAGS + o->slot) | EN5_STUN);
@@ -1075,8 +1264,9 @@ void en_set_speed(int s, int vx, int vy)
 /* ---- dispatch ----------------------------------------------------------- */
 /* As 31:997D, the per-frame hit check of MM6's Robot Masters, with MM2's
  * damage: buster = MM2's buster damage x the shot's power (1, full charge 3),
- * the boss's MM6 weakness = MM2's best weapon damage, other MM6 weapons the
- * buster damage (Plant Barrier / Centaur Flash 0). After a damaging hit the
+ * the boss's own game's weapons its own tables; the weakness chart's pick from
+ * each other game (mm6_weak.c, td) its themed damage; other weapons the buster
+ * damage (Plant Barrier / Centaur Flash 0). After a damaging hit the
  * boss blinks and ignores hits for MM2's 18 frames ($0640). Death: fate 4. */
 int en_boss_hits(Obj *o)
 {
@@ -1087,19 +1277,40 @@ int en_boss_hits(Obj *o)
     if (t) { W(0x0640, t - 1); o->flash = (t & 2) != 0; return 0; }
     if (!v || v == 0x20 || v == 0x30 || v == 0x40 || (o->cls >> 4) == 6 || o->cls == CLS_DEFLECT) return 0;   /* shields */
     int w = v >> 4, dmg;
+    int td = mm6_weak_hit(o->stage, v);                       /* the chart's pick from another game (mm6_weak.c) */
+    if (o->stage >= 32) {
+        /* MM1 (05:$A1xx boss hit, F:$FDEE + mode * 8): the buster dmg1[0] per shot (a full charge
+         * 3x); MM1 weapons their dmg1 column (MM1 weapon id $5F); the chart's picks (td) their
+         * themed damage; other MM6 / MM2-MM5 weapons the buster's (Plant Barrier / Centaur Flash
+         * 0 unless a pick). A 0 entry still counts as a hit (MM1: iframes, sound, the shot used
+         * up). After a hit MM1 ignores hits for its iframes (F:$C994: 30 or 63) and blinks. hp
+         * as MM4 (MM1 hp - 1 in O_HP: 28 fills the bar; death when it goes negative). */
+        int i1 = w == 0xE ? mm6_weapons_mm1_index() : -1;
+        if (v == 0x14) dmg = 2 * b->dmg1[0];
+        else if (w == 1) dmg = b->dmg1[0] * ((v & 0x0F) >= 3 ? 3 : 1);
+        else if (td >= 0) dmg = td;
+        else if (i1 >= 0 && i1 < 8) dmg = b->dmg1[i1];
+        else if (w == 0xE) dmg = b->dmg1[0];
+        else dmg = (w == 0x9 || w == 0xC) ? 0 : b->dmg1[0];
+        mm6_music_mm1_sfx(0x1B);
+        W(0x0640, b->iframes ? b->iframes : 30); W(0x063F, 2); o->flash = 1;
+        o->hp -= dmg;
+        if (o->hp < 0) { o->hp = -1; o->fate = 4; return 2; }
+        return dmg ? 1 : 0;
+    }
     if (o->stage >= 24) {
         /* MM5 (1C:809D, 1C:818D): buster 1 (a full charge 3); MM5 weapons their row of MM5's
-         * table (b->dmg5 by MM5 weapon id; 0 = no effect); the boss's MM6 weakness = MM5's best
-         * weapon damage; other MM6 / MM2-MM4 weapons the buster (Plant Barrier / Centaur Flash 0
-         * unless the weakness). After a hit MM5 ignores hits for 48 frames (stun $30). hp as MM4's
+         * table (b->dmg5 by MM5 weapon id; 0 = no effect); the chart's picks from the other
+         * games (td) their themed damage; other MM6 / MM2-MM4 weapons the buster (Plant Barrier /
+         * Centaur Flash 0 unless a pick). After a hit MM5 ignores hits for 48 frames (stun $30). hp as MM4's
          * (MM5 hp - 1 in O_HP: 28 fills the bar; death when it goes negative). */
         int i5 = w == 0xE ? mm6_weapons_mm5_index() : -1, d5;
         if (v == 0x14) dmg = 2;
         else if (w == 1) dmg = (v & 0x0F) >= 3 ? 3 : 1;
+        else if (td >= 0) dmg = td;
         else if (i5 >= 0 && i5 < 13) dmg = b->dmg5[i5] & 0x7F;
         else if (w == 0xE && (d5 = mm6_weapons_mm5_damage(b->body, v)) >= 0) dmg = d5 & 0x7F;
         else if (w == 0xE) dmg = 1;
-        else if (w == b->weak) dmg = b->weak_dmg;
         else dmg = (w == 0x9 || w == 0xC) ? 0 : 1;
         if (!dmg) { SOUND(0x27); return 0; }
         SOUND(0x35); W(0x0640, 48); W(0x063F, 2); o->flash = 1;
@@ -1110,16 +1321,16 @@ int en_boss_hits(Obj *o)
     if (o->stage >= 16) {
         /* MM4 (3A:8097, L_830F): buster = MM4's buster damage per power unit; MM4 weapons
          * their row of MM4's table (b->dmg4; Flash Stopper's $FF = freeze, no damage);
-         * the boss's MM6 weakness = MM4's best weapon damage; other MM6 / MM2 / MM3
+         * the chart's picks (td) their themed damage; other MM6 / MM2 / MM3
          * weapons the buster (Plant Barrier / Centaur Flash 0 unless the weakness). After
          * a hit MM4 ignores hits for 48 frames (stun $30). 0 = no effect (tink). */
         int i4 = w == 0xE ? mm6_weapons_mm4_index() : -1, d4;
         if (v == 0x14) dmg = 2 * b->buster;
         else if (w == 1 || (v == 0xE1 && i4 == 0xC)) dmg = b->buster * (v & 0x0F);   /* (Flash Stopper's pellets: the buster) */
+        else if (td >= 0) dmg = td;
         else if (i4 >= 0 && i4 < 14) dmg = b->dmg4[i4];
         else if (w == 0xE && (d4 = mm6_weapons_mm4_damage(b->body, v)) >= 0) dmg = d4;
         else if (w == 0xE) dmg = b->buster;
-        else if (w == b->weak) dmg = b->weak_dmg;
         else dmg = (w == 0x9 || w == 0xC) ? 0 : b->buster;
         if (dmg >= 0x80) dmg = 0;
         if (!dmg) { SOUND(0x27); return 0; }
@@ -1132,19 +1343,18 @@ int en_boss_hits(Obj *o)
         return 1;
     }
     if (o->stage >= 8) {
-        /* MM3: buster = MM3's buster damage per power unit; the boss's MM6 weakness = its
-         * best MM3 weapon damage; MM2 weapons = their MM3 look-alike (else the buster);
+        /* MM3: buster = MM3's buster damage per power unit; the chart's picks (td) their
+         * themed damage; other MM2 / MM4 / MM5 weapons the buster (Time Stopper 0);
          * other MM6 weapons the buster (Plant Barrier / Centaur Flash 0). 0 = no effect.
          * After a hit MM3 ignores hits for ~28 frames (hp |= $E0, 7 steps of 4). */
-        static const int8_t k_mm2_like[9] = {-1, -1, 5, -1, 6, 2, -1, 8, 3};   /* MM2 weapon 1-8 -> dmg3 index */
         if (v == 0x14) dmg = 2 * b->buster;
         else if (w == 1) dmg = b->buster * (v & 0x0F);
+        else if (td >= 0) dmg = td;
         else if (w == 0xE && mm6_weapons_mm3_index() >= 0) dmg = b->dmg3[mm6_weapons_mm3_index()];   /* MM3 weapon */
         else if (w == 0xE) {
-            int m = mm6_weapons_selected(), i = m >= 1 && m <= 8 ? k_mm2_like[m] : -1;
-            dmg = m == 6 ? 0 : i >= 0 ? b->dmg3[i] : m == 1 ? b->buster * ((v & 0x0F) >= 3 ? 3 : (v & 0x0F) ? (v & 0x0F) : 1) : b->buster;
+            int m = mm6_weapons_selected();
+            dmg = m == 6 ? 0 : m == 1 ? b->buster * ((v & 0x0F) >= 3 ? 3 : (v & 0x0F) ? (v & 0x0F) : 1) : b->buster;
         }
-        else if (w == b->weak) dmg = b->weak_dmg;
         else dmg = (w == 0x9 || w == 0xC) ? 0 : b->buster;
         if (!dmg) { SOUND(0x27); return 0; }
         SOUND(0x35); W(0x0640, 28); W(0x063F, 2); o->flash = 1;
@@ -1154,8 +1364,8 @@ int en_boss_hits(Obj *o)
     }
     if (v == 0x14) dmg = 2 * b->buster;                       /* Power punch */
     else if (w == 1) dmg = b->buster * (v & 0x0F);
+    else if (td >= 0) dmg = td;
     else if (w == 0xE && (dmg = mm6_weapons_mm2_damage(-1, o->stage, v)) >= 0) {}   /* MM2 weapon: MM2's table */
-    else if (w == b->weak) dmg = b->weak_dmg;
     else dmg = (w == 0x9 || w == 0xC) ? 0 : b->buster;
     if (!dmg) return 0;
     SOUND(0x35); W(0x0640, 18); W(0x063F, 2); o->flash = 1;
@@ -1237,7 +1447,7 @@ static void placer4(Obj *o)
 }
 void en4_placers_on(int stage)
 {
-    if (stage < 16 || stage >= NSTAGES) return;
+    if (stage < 16 || stage >= 32) return;
     for (int s = FIRST_SLOT; s <= LAST_SLOT; ++s)
         for (int i = 0; i < s_st[stage].nkinds; ++i)
             if (k_types[i] == R(O_TYPE + s) && kind_of(stage, i)->game == 4 &&
@@ -1257,7 +1467,7 @@ static AiFn ai4_for(uint8_t type)
     }
     if (type == 0x01 || type == 0x80) return placer4;
     if (!s_idle4) return NULL;
-    for (int k = 16; k < NSTAGES; ++k) if (k_mm2_boss[k].body == type) return NULL;   /* not the Robot Masters */
+    for (int k = 16; k < 32; ++k) if (k_mm2_boss[k].body == type) return NULL;   /* not the Robot Masters */
     return idle4;
 }
 /* MM5 Beat plates ($B6 sub $79-$80, 1D:$ADED): no gravity, picked up on touch (MM5: player
@@ -1277,7 +1487,7 @@ static void plate5(Obj *o)
         o->fate = 2;
     }
 }
-static int s_idle5;
+static int s_idle5, s_idle1;
 /* MM5: one lookup per file, by MM5 type (owners of shared types: MM6_OBJECT_NOTES.md section 11) */
 static AiFn ai5_for(uint8_t type)
 {
@@ -1291,16 +1501,66 @@ static AiFn ai5_for(uint8_t type)
     }
     if (type == 0xB6) return plate5;
     if (!s_idle5) return NULL;
-    for (int k = 24; k < NSTAGES; ++k) if (k_mm2_boss[k].body == type) return NULL;   /* not the Robot Masters */
+    for (int k = 24; k < 32; ++k) if (k_mm2_boss[k].body == type) return NULL;   /* not the Robot Masters */
+    return idle4;
+}
+/* MM1 $FE activate record (spawner F:$D896): flags |= 8 (EN1_ACT) on every live object of
+ * the record's type; type $1F also gets yvel 4.0 (up), type $09 anim_ctrl (O_TIMER) $40 and
+ * yvel 4.0. The record spawns as pseudo kind $FE (secondary = the type) and goes at once. */
+static void activate1(Obj *o)
+{
+    o->hidden = 1; o->cls = 0;
+    W(O_INBOX + o->slot, 0);
+    int t = placed_sub(o), l = local_of_mm2(o->stage, (uint8_t)t);
+    for (int s = FIRST_SLOT; s <= LAST_SLOT && l >= 0; ++s) {
+        if (s == o->slot || R(O_TYPE + s) != k_types[l] || (R(O_FLAGS + s) & EXPL_FLAG)) continue;
+        W(O_FLAGS + s, R(O_FLAGS + s) | EN1_ACT);
+        if (t == 0x1F || t == 0x09) { W(O_VY + s, 0xFC); W(O_VYSUB + s, 0); }
+        if (t == 0x09) W(O_TIMER + s, 0x40);
+    }
+    if (s_trace) fprintf(stderr, "[enemies] MM1 activate $%02X\n", t);
+    o->fate = 2;
+}
+/* MM1 $42 Magnet Beam (Elec Man's stage): a pickup (MM1 flags $02, no gravity), touched
+ * (the player's MM1 touch box +-7 x +-11 against its half-size) it is W's
+ * (mm6_weapons_mm1_magnet_pickup: owned, energy full) and gone; already owned: gone. */
+static void magnet1(Obj *o)
+{
+    if (mm6_weapons_mm1_magnet()) { o->fate = 2; return; }
+    en_hold(o, (R(0xF3) >> 3) % o->kd->frames);
+    o->cls = 0;
+    W(O_INBOX + o->slot, 0);
+    int x, y; en_player_pos(&x, &y);
+    if (abs(x - px(o->x)) <= o->kd->hit_w / 2 + 7 && abs(y - px(o->y)) <= o->kd->hit_h / 2 + 11 && R(0x95) == 0) {
+        mm6_weapons_mm1_magnet_pickup();
+        o->fate = 2;
+    }
+}
+/* MM1: one lookup per file, by MM1 type (bosses: the pseudo type $80 + stage); the stage
+ * gimmicks that are objects (lifts, appearing blocks, flame pillars) are CS's */
+static AiFn ai1_for(uint8_t type)
+{
+    static AiFn (*const k_lookup[])(uint8_t) = {mm6_ai1_common, mm6_ai1_cut, mm6_ai1_ice, mm6_ai1_bomb, mm6_ai1_fire,
+                                               mm6_ai1_elec, mm6_ai1_guts, mm6_ai1_gimmick,
+                                               mm6_boss1_cut, mm6_boss1_ice, mm6_boss1_bomb, mm6_boss1_fire,
+                                               mm6_boss1_elec, mm6_boss1_guts};
+    for (unsigned i = 0; i < sizeof k_lookup / sizeof k_lookup[0]; ++i) {
+        AiFn f = k_lookup[i](type);
+        if (f) return f;
+    }
+    if (type == 0xFE) return activate1;
+    if (type == 0x42) return magnet1;
+    if (!s_idle1 || type >= 0x80) return NULL;            /* QA (MM6_MM1_IDLE=1): as MM6_MM4_IDLE, not the bosses */
     return idle4;
 }
 static AiFn kind_ai(const Mm2Kind *kd)
 {
-    return kd->game == 5 ? ai5_for(kd->type) : kd->game == 4 ? ai4_for(kd->type) : kd->game == 3 ? ai3_for(kd->type) : ai_for(kd->type);
+    return kd->game == 1 ? ai1_for(kd->type) : kd->game == 5 ? ai5_for(kd->type) : kd->game == 4 ? ai4_for(kd->type)
+         : kd->game == 3 ? ai3_for(kd->type) : ai_for(kd->type);
 }
 static int has_ai_in(int stage, uint8_t type)
 {
-    return (stage >= 24 ? ai5_for(type) : stage >= 16 ? ai4_for(type) : stage >= 8 ? ai3_for(type) : ai_for(type)) != NULL;
+    return (stage >= 32 ? ai1_for(type) : stage >= 24 ? ai5_for(type) : stage >= 16 ? ai4_for(type) : stage >= 8 ? ai3_for(type) : ai_for(type)) != NULL;
 }
 
 static void init_obj(int s, int stage, int local)
@@ -1321,6 +1581,22 @@ static void init_obj(int s, int stage, int local)
     int id = R(O_INDEX + s);
     if ((s_keep_hp[stage] >> local & 1) && id < 128 && s_list_hp[id]) W(O_HP + s, s_list_hp[id] - 1);   /* MM2: child hp */
     W(O_CLASS + s, kd->contact ? 0x10 | (kd->contact > 15 ? 15 : kd->contact) : 0);
+    if (kd->game == 1 && local != st->boss) {
+        /* MM1 (spawn_from_record F:$D9AD): flags 06:$A380 (bit2 shootable, bit1 contact; bit6 facing
+         * right), velocity row 06:$A3C6, anim_ctrl 06:$A40C (here O_TIMER), hp 20. A child
+         * (init_entity_slot F:$F67B: flags = the parent's facing | $02) only hurts. Class: shootable
+         * and contact = 1, contact only = $D (shots pass), shootable only = 1 for 0, neither = 0. */
+        int list = R(O_INDEX + s) != 0xFF, f = list ? kd->sflags : 0x02, c = kd->contact > 15 ? 15 : kd->contact;
+        W(O_CLASS + s, (f & 0x04) ? 0x10 | ((f & 0x02) ? c : 0) : (f & 0x02) ? 0xD0 | c : 0);
+        W(O_FLAGS + s, R(O_FLAGS + s) & ~EN1_ACT);
+        if (list && kd->type < 0x4B) {
+            int yv, xv;
+            en1_row_raw(en1_rd(6, 0xA3C6u + kd->type), &yv, &xv);
+            en_set_speed(s, xv, -yv);
+            W(O_TIMER + s, en1_rd(6, 0xA40Cu + kd->type));
+            W(O_FLAGS + s, (R(O_FLAGS + s) & ~0x40) | (f & 0x40));
+        }
+    }
     W(O_INBOX + s, 0);
     set_frameset(s, stage, st->fs_base[local]);
     W(O_CONT_LO + s, 3);                                      /* $8003: still MM6's idle loop */
@@ -1333,7 +1609,8 @@ static void init_obj(int s, int stage, int local)
 static void boss_intro(void)
 {
     int stage = stage_now();
-    if (stage < 0 || mm6_enemies_boss_type(stage) < 0 || R(O_SPRBANK + 8) == BANK_ALIAS(stage)) return;
+    /* (MM1: the boss kind's frames even before its AI exists: the room stays empty after the intro) */
+    if (stage < 0 || (stage >= 32 ? s_st[stage].boss < 0 : mm6_enemies_boss_type(stage) < 0) || R(O_SPRBANK + 8) == BANK_ALIAS(stage)) return;
     W(O_SPRBANK + 8, BANK_ALIAS(stage));
     int room = room_of(stage, R(0x57));
     if (room >= 0) load_room(stage, room);
@@ -1343,11 +1620,20 @@ int mm6_enemies_boss_type(int stage)
     if (!s_built || stage < 0 || stage >= NSTAGES || !s_have[stage] || s_st[stage].boss < 0 || !has_ai_in(stage, k_mm2_boss[stage].body)) return -1;
     return k_types[s_st[stage].boss];
 }
+/* MM1: the boss kind's type even without an AI (the body made after the intro then goes at
+ * once: no stock boss); other games as mm6_enemies_boss_type */
+int mm6_enemies_boss_slot_type(int stage)
+{
+    if (stage < 32) return mm6_enemies_boss_type(stage);
+    if (!s_built || stage >= NSTAGES || !s_have[stage] || s_st[stage].boss < 0) return -1;
+    return k_types[s_st[stage].boss];
+}
 const uint8_t *mm6_enemies_boss_palette(int stage) { return &k_mm2_boss[stage].pal[0][0]; }
 void mm6_enemies_boss_probe(int stage, int *x, int *y) { *x = k_mm2_boss[stage].probe_x; *y = k_mm2_boss[stage].probe_y; }
 
 /* Fates 5 / 6 (store): one frame of the small explosion; gone at its end or
  * off screen (as $17's E485 test). The AI no longer runs. */
+static int s_force_drop1 = -1;                                /* QA: MM6_MM1_DROP=<roll 0-99> */
 static void small_explosion(int s, int stage, int local)
 {
     int t = R(O_TIMER + s) + 1, len = EXPL_LEN;
@@ -1361,6 +1647,23 @@ static void small_explosion(int s, int stage, int local)
         if (o.fs >= 0 && s_st[stage].fs_empty[o.fs]) W(O_FLAGS + s, R(O_FLAGS + s) | 1);
     }
     int sx = px(o.x) - CAM_X;
+    if (t >= len && R(O_PHASE + s) == 1 && stage >= 32 && !R(O_YPAGE + s) && sx >= 0 && sx <= 255) {
+        /* MM1's death drop (05:$BEE9, r = rng mod 100): < 12 none, 12-64 a bonus pearl (none
+         * here), 65-79 small weapon, 80-94 small life, 95-96 large weapon, 97-98 large life,
+         * 99 1-UP: the slot becomes that MM6 item as MM6's spawner (3A:81F0) and type $17's
+         * drop make it (no list entry) */
+        int n = s_force_drop1 >= 0 ? s_force_drop1 : en1_random(100), i = n < 65 ? -1 : n < 80 ? 0 : n < 95 ? 1 : n < 97 ? 2 : n < 99 ? 3 : 4;
+        if (s_trace) fprintf(stderr, "[enemies] MM1 drop roll %d: %s\n", n, i < 0 ? "none" : "item");
+        if (i >= 0) {
+            const uint8_t *d = s_drop1[i];
+            W(O_TYPE + s, k_drop1[i]);
+            W(O_CONT_LO + s, d[0]); W(O_CONT_HI + s, d[1]); W(O_BANK + s, d[2]); W(O_SPRBANK + s, d[3]);
+            W(O_FLAGS + s, 1); W(O_INDEX + s, 0xFF); W(O_HP + s, 0xFF);
+            static const uint16_t clr[] = {O_VYSUB, O_VY, O_PHASE, O_TIMER, O_CLASS, O_INBOX, O_YPAGE};
+            for (unsigned c = 0; c < sizeof clr / sizeof clr[0]; ++c) W(clr[c] + s, 0);
+            return;
+        }
+    }
     if (t >= len || R(O_YPAGE + s) || sx < 4 || sx > 255) {
         memset(&o, 0, sizeof o); o.slot = s; o.fate = 2; store(&o);
     }
@@ -1403,23 +1706,42 @@ static int on_object(uint16_t addr)
      * on the camera's pages, so its first frame sees where he is (hidden till then) */
     if (fresh && stage >= 16 && !en_player_placed()) { W(O_FLAGS + s, R(O_FLAGS + s) | 1); return 1; }
     if (fresh) init_obj(s, stage, local);
-    if (stage >= 24 && (R(O_FLAGS + s) & EN5_STUN) && (R(0xF3) & 1))   /* MM5's 8-frame hit stun (~6 here) */
+    if (stage >= 24 && stage < 32 && (R(O_FLAGS + s) & EN5_STUN) && (R(0xF3) & 1))   /* MM5's 8-frame hit stun (~6 here) */
         W(O_FLAGS + s, R(O_FLAGS + s) - 0x04);
     load(&o, s, stage, local);
     o.hp = (int8_t)R(O_HP + s);
     int id = R(O_INDEX + s);
-    if (stage >= 24 && s != 8 && o.phase == EN5_FALL_UP) fall_up5(&o);   /* Gravity Hold's kill, not the AI */
+    if (stage >= 24 && stage < 32 && s != 8 && o.phase == EN5_FALL_UP) fall_up5(&o);   /* Gravity Hold's kill, not the AI */
     else kind_ai(o.kd)(&o);
     if (!o.fate && en_offscreen(&o)) o.fate = 2;
     if ((s_keep_hp[stage] >> local & 1) && id < 128 && o.fate)   /* MM2: a secondary entity leaving keeps its hp */
         s_list_hp[id] = o.fate == 2 && o.hp >= 0 ? (uint8_t)(o.hp + 1) : 0;
     if (s_trace && (fresh || o.fate))
         fprintf(stderr, "[enemies] slot %02X $%02X %s at %d,%d%s\n", s, o.kd->type, fresh ? "spawned" : "", px(o.x), px(o.y),
-                o.fate == 1 ? " killed" : o.fate == 2 ? " removed" : "");
+                o.fate == 1 || o.fate == 7 ? " killed" : o.fate == 2 ? " removed" : "");
     store(&o);
     return 1;
 }
 
+/* 3E:C5F6 (wait A frames) from MM6's bar fill (3F:EF3F `LDA #$04 / JSR C5F6`, 28 steps):
+ * an MM1 Robot Master's bar fills in MM1's 56 frames (boss_hp_fill_tick 7:F39B, +1 every
+ * 2nd frame), so 2 frames a step. */
+static uint16_t caller_of(const CycModRegs *r)
+{
+    uint16_t lo = R(0x100 + (uint8_t)(r->s + 1)), hi = R(0x100 + (uint8_t)(r->s + 2));
+    return (uint16_t)((lo | hi << 8) + 1);
+}
+static int on_wait(uint16_t addr)
+{
+    (void)addr;
+    if (cyc_mod_isolated()) return 0;
+    int stage = stage_now();
+    CycModRegs r; cyc_mod_regs(&r);
+    if (stage < 32 || r.a != 4 || caller_of(&r) != 0xEF42) return 0;
+    r.a = 2;
+    cyc_mod_set_regs(&r);
+    return 0;
+}
 /* ---- savestate: the room whose CHR is loaded ----------------------------- */
 /* + the stage-tick RAM; + the kept hp per list entry (SS_LEN2, older states lack it) */
 enum { SS_LEN = 2 + EN_STAGE_RAM, SS_LEN2 = SS_LEN + (int)sizeof s_list_hp };
@@ -1512,18 +1834,22 @@ void mm6_enemies_enable(int on)
     nes_mod_set_function_hook_enabled("mm6.enemy.chr", on);
     nes_mod_set_function_hook_enabled("mm6.enemy.frame", on);
     nes_mod_set_function_hook_enabled("mm6.enemy.reset", on);
+    nes_mod_set_function_hook_enabled("mm6.enemy.wait1", on);
 }
 void mm6_enemies_register(void)
 {
     s_trace = getenv("MM6_ENEMY_TRACE") != NULL;
     s_idle4 = getenv("MM6_MM4_IDLE") != NULL;
     s_idle5 = getenv("MM6_MM5_IDLE") != NULL;
+    s_idle1 = getenv("MM6_MM1_IDLE") != NULL;
+    s_force_drop1 = getenv("MM6_MM1_DROP") ? atoi(getenv("MM6_MM1_DROP")) % 100 : -1;
     nes_mod_register_function_entry_plugin("mm6.enemy.ai", 0xE482, on_object);
     nes_mod_register_function_entry_plugin("mm6.enemy.chr", 0x826F, on_page_chr);
     nes_mod_register_function_entry_plugin("mm6.enemy.frame", 0xE41C, on_frame);
     nes_mod_register_function_entry_plugin("mm6.enemy.reset", 0xCE4A, on_stage_reset);
     nes_mod_register_function_entry_plugin("mm6.enemy.oneway", 0x8F96, on_platform);
     nes_mod_register_function_entry_plugin("mm6.enemy.hurt", 0x8F80, on_hurt);
+    nes_mod_register_function_entry_plugin("mm6.enemy.wait1", 0xC5F6, on_wait);
     nes_mod_register_savestate_hook("mm6.enemies", ss_get, ss_set);
     nes_mod_register_savestate_validator("mm6.enemies", ss_valid);
 }
@@ -1562,7 +1888,7 @@ int mm6_enemies_mm4_type(int slot)
 int mm6_enemies_mm5_type(int slot)
 {
     int stage = s_built ? stage_now() : -1;
-    if (stage < 24 || slot < FIRST_SLOT || slot > LAST_SLOT) return -1;
+    if (stage < 24 || stage >= 32 || slot < FIRST_SLOT || slot > LAST_SLOT) return -1;
     uint8_t type = R(O_TYPE + slot);
     for (int i = 0; i < s_st[stage].nkinds; ++i)
         if (k_types[i] == type) {
@@ -1570,6 +1896,21 @@ int mm6_enemies_mm5_type(int slot)
             if (i == s_st[stage].boss || kind_of(stage, i)->game != 5 || R(O_INDEX + slot) == 0xFF ||
                 (c != 1 && c != 3 && c != 6)) return -1;
             return kind_of(stage, i)->type;
+        }
+    return -1;
+}
+int mm6_enemies_mm1_type(int slot)
+{
+    int stage = s_built ? stage_now() : -1;
+    if (stage < 32 || slot < FIRST_SLOT || slot > LAST_SLOT) return -1;
+    uint8_t type = R(O_TYPE + slot);
+    for (int i = 0; i < s_st[stage].nkinds; ++i)
+        if (k_types[i] == type) {
+            /* MM1 children are real MM1 types (bullets too): any of our MM1 objects but the boss
+             * and the pseudo kinds ($FE activator); the caller's table decides what a shot does */
+            const Mm2Kind *kd = kind_of(stage, i);
+            if (i == s_st[stage].boss || kd->game != 1 || kd->type > 0x4A) return -1;
+            return kd->type;
         }
     return -1;
 }

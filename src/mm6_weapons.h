@@ -1,4 +1,4 @@
-/* Mega Man 2's, 3's and 4's weapons on more pages of MM6's weapon menu (mm6_weapons.c). */
+/* Mega Man 2's, 3's, 4's, 5's and 1's weapons on more pages of MM6's weapon menu (mm6_weapons.c). */
 #ifndef MM6_WEAPONS_H
 #define MM6_WEAPONS_H
 #include <stdint.h>
@@ -6,10 +6,10 @@ int mm6_weapons_build(uint8_t *img, const uint8_t *mm2_prg, const uint8_t *mm3_r
 int mm6_weapons_aliases(void);
 void mm6_weapons_enable(int on);
 void mm6_weapons_register(void);
-int mm6_weapons_selected(void);               /* weapon 1-42 selected (1-8 MM2, 9-19 MM3, 20-22 MM2 items, 23-32 MM4, 33-42 MM5), else 0 */
-int mm6_weapons_freezes(int slot);            /* Time Stopper: object in that slot is stopped */
+int mm6_weapons_selected(void);               /* weapon 1-49 selected (1-8 MM2, 9-19 MM3, 20-22 MM2 items, 23-32 MM4, 33-42 MM5, 43-49 MM1), else 0 */
+int mm6_weapons_freezes(int slot);            /* Time Stopper / Flash Stopper / Ice Slasher: object in that slot is stopped */
 void mm6_weapons_grant(int k);                /* weapon k: full energy (owned) */
-const char *mm6_weapons_name(int k);          /* menu name of weapon k (1-19), NULL without its ROM */
+const char *mm6_weapons_name(int k);          /* menu name of weapon k (1-49), NULL without its ROM */
 void mm6_weapons_get(int k);                  /* MM6's weapon-get screen will show weapon k */
 /* MM2 damage (difficult) of the selected MM2 weapon's shot byte against an MM2
  * enemy type (boss < 0) or MM2 boss id 0-13; -1 = not an MM2 weapon shot */
@@ -70,18 +70,50 @@ int mm6_weapons_mm5_has_letter(int j);
 /* all eight as a mask (bit j = plate j), for mm6_save.c */
 int mm6_weapons_mm5_letters(void);
 void mm6_weapons_mm5_set_letters(int mask);
+/* ---- MM1 (weapons 43-49, mm6_wpn1_<name>.c, menu page 7) ----
+ * 43 Rolling Cutter (Cut Man, k 32), 44 Super Arm (Guts, 37), 45 Ice Slasher
+ * (Ice, 33), 46 Hyper Bomb (Bomb, 34), 47 Fire Storm (Fire, 35), 48 Thunder
+ * Beam (Elec, 36), 49 Magnet Beam (a pickup in Elec Man's stage). They share
+ * MM5's $0699 value and live energy byte (s5_cur 11-17). */
+#define MM6_WEAPONS_MM1_FIRST 43
+/* the Magnet Beam picked up (savestate, save file), for mm6_save.c */
+int mm6_weapons_mm1_magnet(void);
+void mm6_weapons_mm1_set_magnet(int on);
+/* MM1 item $42 touched (the Magnet Beam pickup object, mm6_enemies.c): owned
+ * from now on and its energy full (MM1: $5D |= $80, $71 = 28) */
+void mm6_weapons_mm1_magnet_pickup(void);
+/* selected MM1 weapon as MM1's weapon id $5F (1 Cutter, 2 Ice, 3 Bomb, 4 Fire,
+ * 5 Thunder, 6 Super Arm, 7 Magnet), -1 = none: the column of an MM1 boss's
+ * dmg1[] row (P C I B F E G M) */
+int mm6_weapons_mm1_index(void);
+/* MM1 table damage (fixed F:$FC51 + $3B * id + ai_type) of the selected MM1
+ * weapon's shot byte ($E0 | n) against MM1 enemy ai_type $00-$3A; -1 = not an
+ * MM1 weapon shot. MM1 rules (MM1_WEAPONS.md 1.3): hp -= value, 0 = no effect
+ * (no clank); the Ice Slasher's table is all 0 (it freezes: the weapon does
+ * that itself through mm6_weapons_mm1_freeze), the Magnet Beam never hits. */
+int mm6_weapons_mm1_damage(int mm1_type, uint8_t shot);
+/* the raw MM1 table: id 0 buster ... 6 Super Arm (as above), -1 = no ROM / out of range */
+int mm6_weapons_mm1_tbl(int id, int mm1_type);
+/* MM1 Ice Slasher freeze (05:$A2B1, ent_timer = $FF): the object in enemy slot
+ * 8-$15 is stopped (no AI, as Time Stopper: mm6_weapons_freezes) for `frames`
+ * frames, as long as the slot keeps the same object type. frozen: frames left
+ * (0 = not frozen), e.g. for Fire Man's flame pillars, which turn solid. */
+void mm6_weapons_mm1_freeze(int slot, int frames);
+int mm6_weapons_mm1_frozen(int slot);
 /* host controls (mm6_host.c): L/R cycling and the X buster button.
  * busy: switching is not allowed now (Time Stopper, an MM2 item out, Rain
  * Flush running, Gravity Hold's flash, Charge Kick mid-kick).
  * cycle: the next owned $0699 value after `value` in menu order (MM6 cells
  * 0-9, then the crossover pages in the Select order), step +1 / -1, wrapping;
- * MM5 weapons (which all use $0699 = $3E) are named $A0 + j for weapon 33 + j.
+ * MM5 / MM1 weapons (which all use $0699 = $3E) are named $A0 + j for weapon 33 + j
+ * (value_k: the weapon of such a value or a $0699 value > 9, else 0).
  * leave: a crossover weapon is being switched away from (Rush / balloons /
  * Super Arrows removed). equip: select crossover value (as cycle returns it). */
 int mm6_weapons_busy(void);
 int mm6_weapons_cycle(int value, int step);
 void mm6_weapons_leave(void);
 int mm6_weapons_equip(int value, int fresh);
+int mm6_weapons_value_k(int value);
 /* tanks (mm6_tanks.c): the menu page shown (0 = MM6's), and one refill unit for
  * every owned crossover weapon (and MM6's own while a crossover page shows,
  * whose $0689-$0691 then hold that page); dry = only test; 1 = something to fill */

@@ -50,7 +50,9 @@ static const uint8_t k_spr_fixed[3][3] = {{0x0F, 0x2C, 0x1C}, {0x27, 0x37, 0x26}
  * skull; MM4's own grid, bank $39 $8870: Ring Dive Skull / Pharaoh - Bright /
  * Toad Drill Dust), MM5 (24-31: gravity, wave, stone, gyro, star, charge,
  * napalm, crystal; MM5's own grid, bank $17 $8DA4 cursor -> stage: Stone
- * Gravity Crystal / Charge - Napalm / Wave Star Gyro). */
+ * Gravity Crystal / Charge - Napalm / Wave Star Gyro), MM1 (32-37: cut, ice,
+ * bomb, fire, elec, guts; the portrait cells of mm1.json, 1 and 7 empty). */
+static const int8_t k_mm1_stage[9] = {32, -1, 37, 36, -1, 33, 35, -1, 34};
 static const int8_t k_mm2_stage[9] = {3, 1, 4, 0, -1, 2, 6, 5, 7};
 static const int8_t k_mm3_stage[9] = {14, 13, 8, 11, -1, 12, 10, 9, 15};
 static const int8_t k_mm4_stage[9] = {20, 22, 23, 19, -1, 16, 17, 18, 21};
@@ -58,8 +60,8 @@ static const int8_t k_mm5_stage[9] = {26, 24, 31, 29, -1, 30, 25, 28, 27};
 static int cell_stage(int page, int cell)
 {
     if (cell < 0 || cell > 8) return -1;
-    return page == 2 ? k_mm2_stage[cell] : page == 3 ? k_mm3_stage[cell] : page == 4 ? k_mm4_stage[cell] :
-           page == 5 ? k_mm5_stage[cell] : -1;
+    return page == 1 ? k_mm1_stage[cell] : page == 2 ? k_mm2_stage[cell] : page == 3 ? k_mm3_stage[cell] :
+           page == 4 ? k_mm4_stage[cell] : page == 5 ? k_mm5_stage[cell] : -1;
 }
 /* MM6 portrait cells: BG tile id of the top-left tile (rows +$10). */
 static const uint8_t k_cell_tile[9] = {0x80, 0x84, 0x88, 0x8C, 0, 0xC0, 0xC4, 0xC8, 0xCC};
@@ -346,6 +348,7 @@ int mm6_select_add_dir(const char *dir)
         if (g == 3 && !mm6_crossover_has_mm3()) mm6_crossover_set_mm3_rom(path);
         if (g == 4 && !mm6_crossover_has_mm4()) mm6_crossover_set_mm4_rom(path);
         if (g == 5 && !mm6_crossover_has_mm5()) mm6_crossover_set_mm5_rom(path);
+        if (g == 1 && !mm6_crossover_has_mm1()) mm6_crossover_set_mm1_rom(path);
         any |= g != 0;
     }
     closedir(d);

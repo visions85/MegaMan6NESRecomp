@@ -67,6 +67,15 @@
  *   sets; WpnDef.tileset() says which one $71-$7F hold now (polled every frame,
  *   after the objects ran). Damage on MM5 objects from MM5's tables
  *   (mm6_weapons_mm5_damage, called by mm6_enemies.c); elsewhere the nibble.
+ * - MM1 weapons 43-49 (mm6_wpn1_<name>.c): 43 Rolling Cutter, 44 Super Arm, 45
+ *   Ice Slasher, 46 Hyper Bomb, 47 Fire Storm, 48 Thunder Beam, 49 Magnet Beam.
+ *   They share MM5's $0699 value and live energy byte. Graphics from the
+ *   player's MM1 PRG (CHR-RAM tiles, MM1's colour order remapped: WpnSet.raw);
+ *   tile sets as MM5's. Damage on MM1 enemies and bosses from MM1's tables
+ *   (mm6_weapons_mm1_damage / _index, called by mm6_enemies.c); elsewhere the
+ *   nibble. MM1's piercing shots (Cutter, Ice, Fire Storm, Thunder, the
+ *   Super Arm quarters) hit by themselves (Shot.nohit + wpn_hit_once). MM1
+ *   y speeds are + = up: the files negate them.
  */
 #ifndef MM6_WEAPONS_AI_H
 #define MM6_WEAPONS_AI_H
@@ -188,6 +197,27 @@ int mm6_wpn4_rain_left(void);                 /* mm6_wpn4_rain.c: frames of rain
 void mm6_wpn4_rain_show_draw(void);           /* mm6_wpn4_rain.c: Toad's drops, from the sprite pass */
 /* copy sprite tile t of weapon k's set ($71-$7F) to sprite tile dst; on = 0 blanks dst */
 void wpn_tile_copy(int k, int t, int dst, int on);
+/* MM6 hitbox id's half width / height (3F:F7DC / F845), 0 out of range */
+int wpn_hb_w(int id);
+int wpn_hb_h(int id);
+/* target overlapping the box centred on world (x, y) with half sizes hw, hh,
+ * from slot `from` down to 8 (-1 none): any = 0 objects shots can hit (as
+ * wpn_target), any = 1 also contact-only ones (class $D: e.g. MM1's immune
+ * flame pillars, which the Ice Slasher freezes) */
+int wpn_target_box(int x, int y, int hw, int hh, int from, int any);
+/* MM1 helpers (mm6_wpn1_arm.c): the Guts block (MM1 override type 2, the
+ * crossover's switch group 7) covering world px (x, y) of the MM1 stage being
+ * played, still in place: 1 and its 32 x 32 box's top-left in *bx, *by; take:
+ * remove it (its cells become air, MM6's $0340 bits: until the stage is
+ * entered again); quarters: MM1's 4 block quarters (place_block_quarter) of
+ * the block whose top-left is (bx, by), flying toward `right`, as kind `kind`
+ * of weapon k with shot byte `shot`; returns how many were spawned */
+int wpn1_guts_block(int x, int y, int *bx, int *by);
+void wpn1_guts_take(int bx, int by);
+int wpn1_quarters(int k, int kind, int bx, int by, int right, uint8_t shot);
+int wpn1_guts_stage(void);                    /* 1 in Guts Man's stage (MM1 draws the blocks with palette 3 there) */
+/* off the camera's screen (MM1's shots die there: reaction 1 / 4) */
+static inline int wpn1_off(const Shot *o) { int x = wpx(o->x) - wpn_cam_x(), y = wpx(o->y); return x < 0 || x > 255 || y < 0 || y >= 0xF0; }
 /* Skull Barrier vs an MM4 Robot Master's contact-only (class $D) object overlapping
  * the shot: its slot (-1 none); *destroy = 1 when MM4 deletes it with the barrier,
  * 0 when it only breaks the barrier */
@@ -287,6 +317,13 @@ const WpnDef *mm6_wpn5_napalm(void);
 const WpnDef *mm6_wpn5_crystal(void);
 const WpnDef *mm6_wpn5_arrow(void);
 const WpnDef *mm6_wpn5_beat(void);
+const WpnDef *mm6_wpn1_cutter(void);
+const WpnDef *mm6_wpn1_arm(void);
+const WpnDef *mm6_wpn1_ice(void);
+const WpnDef *mm6_wpn1_bomb(void);
+const WpnDef *mm6_wpn1_fire(void);
+const WpnDef *mm6_wpn1_thunder(void);
+const WpnDef *mm6_wpn1_magnet(void);
 /* MM3: damage table value of weapon k (9-19; Rush = the buster's) against the
  * MM3 enemy of global id mm3_type (bank $0A by the enemy's routine): 0 = tink,
  * $58 = Spark Shock freeze; -1 when unknown. The enemy in a slot:

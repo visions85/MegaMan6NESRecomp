@@ -6,11 +6,14 @@
  * cancelled. Robot Masters (MM2 boss_spawn_check, bank0B): Flash Man's HP is
  * held full; Quick Man loses 1 HP every 30 frames (counter starts at 1, not
  * doubled on Normal) and when that empties him the stop ends and he dies.
+ * Bosses of other games whose weakness-chart MM2 pick is Time Stopper
+ * (mm6_weak.c: Top, Pharaoh, Charge) drain the same way, 1 HP per 60 frames.
  * Object state: phase 0 new / 1 running, timer = the 15-frame drain
  * counter (MM2's x_vel_sub), aux = the boss counter (boss_spawn_timer). */
 #include "mm6_weapons_ai.h"
 #include "mm6_crossover.h"
 #include "mm6_enemies.h"
+#include "mm6_weak.h"
 
 enum { B_TYPE = 0x03A0, B_HP = 0x03E5, B_INBOX = 0x056C, HIT_TIMER = 0x0640 };
 
@@ -32,6 +35,15 @@ static int boss_is(int stage)
            R(B_TYPE + 8) == mm6_enemies_boss_type(stage);
 }
 
+/* the slot (8-$15) of this crossover stage's Robot Master body, else -1 */
+static int boss_slot(int stage)
+{
+    int t = R(0x51) == 0 ? mm6_enemies_boss_type(stage) : -1;
+    if (t < 0) return -1;
+    for (int i = 8; i <= 0x15; ++i) if (R(B_TYPE + i) == t) return i;
+    return -1;
+}
+
 static void stop(Shot *s)
 {
     wpn_set_frozen(0);
@@ -51,13 +63,16 @@ static void shot(Shot *s)
     int cx = R(0x57) << 8 | R(0x56);
     s->x = (int32_t)(cx + 0x80) << 8; s->y = 0x80 << 8;
     if (boss_is(5)) W(B_HP + 8, 0x1B);                        /* Flash Man: HP forced full */
-    else if (boss_is(4) && ++s->aux >= 30) {                  /* Quick Man: -1 per 30 frames */
-        s->aux = 0;
-        int hp = (int8_t)R(B_HP + 8) - 1;
-        if (hp >= 0) W(B_HP + 8, hp);
-        else {                                                /* MM2: HP 0 ends the stop; he dies */
-            W(B_HP + 8, 0); W(HIT_TIMER, 0); W(B_INBOX + 8, 0x11);   /* a buster hit at 0 HP on his next frame */
-            stop(s);
+    else {                                                    /* Quick Man: -1 per 30 frames; chart picks per 60 */
+        int st = mm6_crossover_current(), n = mm6_weak_time_drain(st), b = n ? (st == 4 ? (boss_is(4) ? 8 : -1) : boss_slot(st)) : -1;
+        if (b >= 0 && ++s->aux >= n) {
+            s->aux = 0;
+            int hp = (int8_t)R(B_HP + b) - 1;
+            if (hp >= 0) W(B_HP + b, hp);
+            else {                                            /* MM2: HP 0 ends the stop; he dies */
+                W(B_HP + b, 0); W(HIT_TIMER, 0); W(B_INBOX + b, 0x11);   /* a buster hit at 0 HP on his next frame */
+                stop(s);
+            }
         }
     }
 }

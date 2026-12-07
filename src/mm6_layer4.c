@@ -23,6 +23,7 @@
 #include "mm6_crossover5.h"   /* [F5] mm6_crossover_mm5 */
 #include "cyc_mod.h"
 #include "cyc_core.h"
+#include "cyc_ring.h"   /* trace only: the frame number */
 #include "mod_savestate.h"
 #include "mod_function_hooks.h"
 #include <stdio.h>
@@ -49,6 +50,10 @@ static LayerR S2;
  * applied, and the IRQ in flight (set by the dispatch hook, used by the hook in handler $03) */
 typedef struct { uint8_t n; Mm6x4Split sp[MM6X4_SPLITS]; uint8_t s_n; Mm6x4Split s_sp[MM6X4_SPLITS]; uint8_t cur, cur_on; } LayerS;
 static LayerS S3;
+/* [T] the top part's x (own savestate record "mm6.layer4t"): the request, and the $069D offset
+ * frame_end wrote (s_on: written) */
+typedef struct { uint8_t on, x; uint8_t s_on, s_off, s_x; } LayerT;
+static LayerT S4;
 
 void mm6x4_layer(int k, const Mm6x4Layer *l)
 {
@@ -56,6 +61,7 @@ void mm6x4_layer(int k, const Mm6x4Layer *l)
     S.asked = 1; S.ask_k = (uint8_t)k;
     S.top = l->top ? 1 : 0; S.y = l->y; S.irq = l->irq; S.line = l->line; S.snd = l->snd ? 1 : 0; S.screen = l->screen;
     S2.row = l->row; S2.irq2 = l->irq2; S2.next = l->next; S2.head_rows = l->head_rows; S2.head = l->head;
+    S4.on = l->topx ? 1 : 0; S4.x = l->top_x;   /* [T] */
     /* [S] */
     S3.n = 0;
     if (l->nsplit && l->nsplit <= MM6X4_SPLITS) {
@@ -159,8 +165,55 @@ static void trace_lines(void)
     fprintf(stderr, "\n");
 }
 
+/* MM6_LAYER_TRACE: did the picture just drawn show the splits frame_end applied before it? (S3
+ * chains: each split's line shows its nametable / row / fixed x; MM6 chains: the rows break at the
+ * first IRQ; [T] the top part's x). "MISS" lines; MM6_LAYER_TRACE=2 adds the frame's 240 lines. */
+static void check_lines(void)
+{
+    const CycLine *ln = cyc_frame_lines();
+    if (!ln || !S.shown) return;
+    int bad = -1;
+    if (S4.s_on) {
+        int end = S3.s_n ? S3.s_sp[0].line : S.s_line + 1;
+        for (int l = 0; l < end && l < 240 && bad < 0; l += 7)
+            if ((((((ln[l].v & 31) - 2) & 31) * 8 + ln[l].fine_x) & 255) != S4.s_x) bad = 9;   /* 9: the top part */
+    }
+    if (S3.s_n) {
+        for (int i = 0; i < S3.s_n && bad < 0; ++i) {
+            const Mm6x4Split *p = &S3.s_sp[i];
+            unsigned v = ln[p->line].v, nt = ((v >> 10) & 3) ^ ((v & 31) < 2), y = ((v >> 5) & 31) * 8 + (v >> 12 & 7);
+            unsigned x = ((((v & 31) - 2) & 31) * 8 + ln[p->line].fine_x) & 255;
+            if (nt != (p->layer ? 2u : 0u) || y != p->y || (!p->cam && x != p->x)) bad = i;
+        }
+    } else if (S.s_line >= 1 && S.s_line + 2 < 240) {
+        unsigned a = ln[S.s_line - 1].v, b = ln[S.s_line + 2].v;
+        unsigned ya = ((a >> 5) & 31) * 8 + (a >> 12 & 7), yb = ((b >> 5) & 31) * 8 + (b >> 12 & 7);
+        if (((a >> 10) & 3) == ((b >> 10) & 3) && yb == ya + 3) bad = 0;
+    }
+    if (bad >= 0) {
+        fprintf(stderr, "[layer4] MISS frame %u split %d F4=%02X 0672=%02X 0677=%02X 0676=%02X\n", (unsigned)cyc_ring_frame, bad, R(0xF4), R(0x0672), R(0x0677), R(0x0676));
+        if (getenv("MM6_LAYER_TRACE")[0] == '2')
+            for (int l = 0; l < 240; ++l) {
+                unsigned v = ln[l].v;
+                fprintf(stderr, "[layer4]   %d:nt%u y%u x%u\n", l, ((v >> 10) & 3) ^ ((v & 31) < 2), ((v >> 5) & 31) * 8 + (v >> 12 & 7),
+                        ((((v & 31) - 2) & 31) * 8 + ln[l].fine_x) & 255);
+            }
+    }
+}
+/* [T] the top part's x: MM6's NMI scrolls by $F7 + $069D (MM6 itself leaves $069D at 0) */
+static void top_x(int on)
+{
+    if (on) {
+        S4.s_off = (uint8_t)(S4.x - R(0xF7)); S4.s_on = 1; S4.s_x = S4.x;
+        W(0x069D, S4.s_off);
+    } else if (S4.s_on) {
+        if (R(0x069D) == S4.s_off) W(0x069D, 0);
+        S4.s_on = 0;
+    }
+}
 static void release(void)
 {
+    top_x(0);
     if (!S.shown) return;
     if (R(0xF8) == 2 && S.s_top) W(0xF8, 0);
     if (R(0x069C) == S.s_y) W(0x069C, 0);
@@ -172,12 +225,13 @@ static void release(void)
 void mm6x4_layer_frame(int k)
 {
     if (cyc_mod_isolated()) return;
+    if (getenv("MM6_LAYER_TRACE")) check_lines();
     /* [R] frame_end comes every video frame: in a lag frame (MM6's logic still running, its
      * NMI takes the short path) nobody has asked yet, so the last request is kept once */
     int asked = S.asked ? S.ask_k == k : S.shown && S.k == k && !S2.miss;
     S2.miss = S.asked ? 0 : 1;
     int ok = asked && !(getenv("MM6_LAYER_OFF") && *getenv("MM6_LAYER_OFF")) && mm6_crossover_current() == k && R(0x51) == 0 && !(R(0xFA) & 1) && R(0xF9) == 0;
-    if (!ok && getenv("MM6_LAYER_TRACE")) fprintf(stderr, "[layer4] off: asked %d k %d cur %d 51=%02X FA=%02X F9=%02X\n", asked, k, mm6_crossover_current(), R(0x51), R(0xFA), R(0xF9));
+    if (!ok && getenv("MM6_LAYER_TRACE")) fprintf(stderr, "[layer4] off: ring %u asked %d k %d cur %d 51=%02X FA=%02X F9=%02X\n", (unsigned)cyc_ring_frame, asked, k, mm6_crossover_current(), R(0x51), R(0xFA), R(0xF9));
     S.asked = 0;
     if (!ok) { release(); return; }
     draw(k - 16, S.screen, S2.row, S2.head_rows, S2.head);
@@ -185,6 +239,7 @@ void mm6x4_layer_frame(int k)
     W(0x069C, S.y);
     W(0x0677, S.irq);
     W(0x0672, S.line);
+    top_x(S4.on);
     S3.s_n = S3.n; memcpy(S3.s_sp, S3.sp, sizeof S3.sp); S3.cur_on = 0;   /* [S] */
     if (!S3.n && S2.next && S.irq == MM6_IRQ_B_ROW7) W(0x0673, S2.next);    /* [R] */
     if (!S3.n && S2.next && S.irq == MM6_IRQ_A_ROW7) W(0x0674, S2.next);
@@ -212,14 +267,30 @@ static int on_probe(uint16_t addr)
 }
 /* 3E:C0A9 (the NMI's sound decision, after it armed the IRQ): the chain runs
  * the sound driver, so the NMI does not (first line read as < $70; the latch
- * is already written, and frame_end writes $0672 again) */
+ * is already written, and frame_end writes $0672 again).
+ * [S] A mod-written chain's handlers never run it, so the NMI does, and the
+ * NMI lets the IRQ in while it does (CLI: the I flag the NMI entry set is
+ * cleared; RTI restores the program's). Without that the NMI's tail (the
+ * sound driver, then the RNG) holds every IRQ until RTI: a frame whose NMI
+ * also uploads a column, or whose driver starts a sound effect, ran past the
+ * first split's line, the first IRQ came that much late and the whole chain
+ * with it (the top part went on down the screen). MM6 avoids it its own way
+ * (a first IRQ above line $70 runs the driver in the chain), which a chain of
+ * handler $03 cannot. Safe: handler $03 and the hooks below touch the PPU and
+ * the MMC3 IRQ registers only, never the bank registers or the driver's RAM. */
 static int on_sound(uint16_t addr)
 {
     (void)addr;
-    if (S.shown && S.s_snd && mm6_crossover_current() == S.k && R(0x0677) == S.s_irq && R(0xF4) && !cyc_mod_isolated()) W(0x0672, 0);
+    if (!S.shown || mm6_crossover_current() != S.k || R(0x0677) != S.s_irq || !R(0xF4) || cyc_mod_isolated()) return 0;
+    if (S.s_snd) W(0x0672, 0);
     /* [R] snd = 0 with a first line < $70: no handler runs it, so the NMI does (line read as $70) */
-    else if (S.shown && !S.s_snd && mm6_crossover_current() == S.k && R(0x0677) == S.s_irq && R(0xF4) &&
-             R(0x0672) < 0x70 && !cyc_mod_isolated()) W(0x0672, 0x70);
+    else if (R(0x0672) < 0x70) W(0x0672, 0x70);
+    if (S3.s_n) {
+        CycModRegs r;
+        cyc_mod_regs(&r);
+        r.p &= (uint8_t)~0x04;
+        cyc_mod_set_regs(&r);
+    }
     return 0;
 }
 /* [R] 3E:C104 (the IRQ's handler dispatch, LDA $0676): the second IRQ of a
@@ -257,7 +328,8 @@ static int on_v(uint16_t addr)
     S3.cur_on = 0;
     if (!S.shown || !S3.s_n || S3.cur >= S3.s_n || mm6_crossover_current() != S.k || cyc_mod_isolated()) return 0;
     const Mm6x4Split *p = &S3.s_sp[S3.cur];
-    uint8_t x = p->cam ? R(0x06A7) : p->x, y = p->y;   /* the x the NMI applied above ($F7 + $069D) */
+    /* the camera's x as the NMI applied it ($06A7 = $F7 + $069D; [T] less our top-x offset) */
+    uint8_t x = p->cam ? (uint8_t)(R(0x06A7) - (S4.s_on ? S4.s_off : 0)) : p->x, y = p->y;
     cyc_mod_io_write(0x2006, p->layer ? 0x08 : 0x00);
     cyc_mod_io_write(0x2005, y);
     cyc_mod_io_write(0x2005, x);
@@ -309,6 +381,20 @@ static int ss3_set(const uint8_t *in, int len)
     if (len) memcpy(&S3, in, sizeof S3); else memset(&S3, 0, sizeof S3);
     return 1;
 }
+/* [T] */
+static int ss4_get(uint8_t *out, int cap)
+{
+    if (cap < (int)sizeof S4) return -1;
+    memcpy(out, &S4, sizeof S4);
+    return (int)sizeof S4;
+}
+static int ss4_valid(const uint8_t *in, int len) { return !len || (in && len == (int)sizeof S4); }
+static int ss4_set(const uint8_t *in, int len)
+{
+    if (!ss4_valid(in, len)) return 0;
+    if (len) memcpy(&S4, in, sizeof S4); else memset(&S4, 0, sizeof S4);
+    return 1;
+}
 void mm6x4_layer_register(void)
 {
     nes_mod_register_savestate_hook("mm6.layer4", ss_get, ss_set);
@@ -317,6 +403,8 @@ void mm6x4_layer_register(void)
     nes_mod_register_savestate_validator("mm6.layer4r", ss2_valid);
     nes_mod_register_savestate_hook("mm6.layer4s", ss3_get, ss3_set);
     nes_mod_register_savestate_validator("mm6.layer4s", ss3_valid);
+    nes_mod_register_savestate_hook("mm6.layer4t", ss4_get, ss4_set);
+    nes_mod_register_savestate_validator("mm6.layer4t", ss4_valid);
     static const struct { const char *id; uint16_t addr; NESModFunctionEntryCallback fn; } k_hooks[] = {
         {"mm6.x4.layer-probe", 0xDA11, on_probe}, {"mm6.x4.layer-sound", 0xC0A9, on_sound},
         {"mm6.x4.layer-irq", 0xC104, on_irq}, {"mm6.x4.layer-v", 0xC1EF, on_v}};

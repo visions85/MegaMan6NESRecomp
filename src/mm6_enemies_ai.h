@@ -194,6 +194,76 @@
  *   en_rng4 / en_rng4_mix exactly as in MM4 stages. MM5's SBC mixes ("$E6 - $E4"):
  *   (uint8_t)(en_rng4(2) - en_rng4(0)) (carry taken as set).
  * - Set pieces: see "MM5 set-piece API" below and MM6_OBJECT_NOTES.md section 11.
+ *
+ * MM1 stages (Obj.stage 32-37 = MM1 stage 0-5: cut ice bomb fire elec guts;
+ * mm6_enemies1_<stage>.c, mm6_boss1_<stage>.c, shared types in mm6_enemies1_common.c,
+ * stage gimmick objects in CS's mm6_gimmick1.c via mm6_ai1_gimmick). The template is the
+ * Met ($01) in mm6_enemies1_guts.c. Numbers: tools/crossover/mm1/MM1_ENEMIES_*.md section 1
+ * and the types' JSON; read MM1 tables at run time with en1_rd (never copy ROM bytes).
+ * - Kinds per stage and MM1 type (o->kd->type = MM1 AI type $06E0, game 1). MM1 children
+ *   are real MM1 types and so their own kinds: spawn them with en_spawn(o->stage, child
+ *   type, x, y, right) (MM1 spawn_entity_of_type F:$F663: they start with hp 20, counters 0,
+ *   the parent's facing, contact only); set their speeds / timer after en_spawn. Each kind
+ *   has one MM1 anim: id = its type, frame i = MM1 anim slot i (MM1's anim_frame >> 4):
+ *   en_hold(o, slot), or en_anim(o, o->kd->type, t, loop) with MM1's per-slot durations.
+ *   Frames face LEFT; Obj.right mirrors (MM1 flags bit6).
+ * - RAM mapping (MM1 -> Obj): anim_ctrl $0640 (the AI clock) = Obj.timer; $0580+slot (the
+ *   per-enemy scratch / one-hit guard) = Obj.aux; Obj.phase is free for the AI's states.
+ *   MM1 flags $0420: bit6 facing = Obj.right; bit3 "activated" = EN1_ACT in O_FLAGS
+ *   (en1_activated / en1_set_activated; kept by the framework); bit5 invisible = Obj.hidden
+ *   with Obj.cls 0; bit4 gravity / bit0 tile collision are the flags the AI passes to
+ *   en1_motion (EN1_F_GRAVITY / EN1_F_TILE); bits 2 / 1 (shootable / contact) = Obj.cls
+ *   (both: $10 | contact, contact only: $D0 | contact, neither: 0).
+ * - First frame (list spawn, MM1 spawn_from_record F:$D9AD): the framework sets the class
+ *   from the type's spawn flags (06:$A380 = kd->sflags), the speeds from its velocity row
+ *   (06:$A3C6), Obj.timer = its anim_ctrl (06:$A40C), the facing from flags bit6, hp 20.
+ * - Speeds: Obj.vy = -(MM1 yvel) (+ = down, MM6's sign; MM1's yvel + = up). Obj.vx = MM1's
+ *   xvel: a MAGNITUDE (8.8), the direction is Obj.right (MM1 move_right / move_left), as
+ *   en1_motion moves. en1_row(o, row) loads MM1's velocity row (F:$F54C + row: ysub ypx xsub
+ *   xpx) the same way; en1_row_raw gives MM1's raw values. en_move_free / en_move_terrain
+ *   are NOT for MM1 kinds (they take a signed vx).
+ * - Movement: en1_motion(o, flags, hw, hh) is MM1's motion_tick (05:$BE49) after the damage
+ *   step: x by xvel along the facing (EN1_F_TILE: the wall probe at the leading edge, rows
+ *   y - hh and y + hh - 1, class 1, pushed out: EN1_WALL); then y: the screen edges ($E8-$FB,
+ *   < 4) despawn (fate 2, EN1_GONE); a floater (neither flag) moves y only; EN1_F_TILE:
+ *   vertical_collision (05:$9BC4: the head probe when MM1's yvel >= 0, else the feet, at x
+ *   +- (hw - 1), classes 1 and 4; a hit snaps to the tile, yvel = FF.40 (vy = +0.75):
+ *   EN1_LANDED, + EN1_CEILING for the head); EN1_F_GRAVITY: yvel -= 0.25 a frame, terminal
+ *   -12 (en1_gravity). hw / hh 0 = the kind's half-size (MM1 $FB38 / $FC06). The
+ *   horizontal despawn (x screen != the camera's) is the framework's (en_offscreen).
+ * - Terrain: en1_class(stage, x, y) = MM1's sample_tile class (0 air, 1 solid, 2 ladder, 3
+ *   spikes, 4 solid snow top, 5 Ice's class 5, 6 Fire's class 6), override records and
+ *   switched cells (appearing blocks on, Guts blocks lifted) included.
+ * - Damage: en_take_hits = MM1's apply_weapon_damage: hp -= the type's entry (kd->dmg1 by
+ *   MM1 weapon id $5F; W's mm6_weapons_mm1_damage for MM1 weapons), plain subtraction, 20
+ *   hp, a 0 entry is still a hit (shot used up, no damage); the buster dmg1[0] per power
+ *   unit; MM6 / MM2-MM5 weapons in buster-shot units. MM1 has no generic clank: closed
+ *   poses that clank call en1_clank(o) instead of en_take_hits (05:$AFA3: the shot is used
+ *   up, sound $1D). Death: fate 7 (MM6's small burst, then MM1's drop roll 05:$BEE9: no
+ *   bonus pearls / score, the energy items and the 1-UP as MM6 items). Ice Slasher's
+ *   freeze is W's (mm6_weapons_mm1_freeze: the AI is not called while frozen).
+ * - Random numbers: MM1's RNG (NMI: ((t ^ rng) + frame) >> 1, 0-127) steps once a frame in
+ *   an MM1 stage: en1_rng(), en1_random(n) = MM1's random_mod (rng mod n, F:$C5A0).
+ * - Sounds: MM1's own (mm6_music.h mm6_music_mm1_sfx(id), MM1 ids $11-$32).
+ * - Stage ticks mm6_tick1_<stage>() run once a frame in play (as MM3's); the stage RAM
+ *   en_stage_ram() bytes 0-13 are theirs (14-15: EN1_RAM_DROP, EN1_RAM_RNG).
+ * - $FE activate records are the framework's (they set EN1_ACT on the live objects of the
+ *   record's type; $1F / $09 also get yvel 4.0 up, $09 timer $40). Multi-spawner records
+ *   (y $FF) are placed as their type with Mm2Obj.secondary $FF, at y 255: the AI of such a
+ *   type must check its spawn y (R(O_Y + slot) == $FF on the first frame) and run the
+ *   spawner (05 $DB02, F:$DB53 / $DB57 lists). CHR stream records are the framework's
+ *   (the room tiles). The $42 Magnet Beam pickup is the framework's.
+ * - Robot Masters (mm6_boss1_<stage>.c): the body is pseudo type $80 + stage
+ *   (k_mm2_boss[32 + s].body), one kind with every anim of the fight by MM1 anim id
+ *   (mm1_bosses.json sprite_types, projectile_sprite_types, common $19 / $5F): en_anim(o,
+ *   anim id, t, loop). Projectiles are spawned as the same type and marked in RAM (phase
+ *   | $80). MM6 runs the intro (MM1's one-shot intro anim held at its pose state; MM1 has
+ *   no drop: the body appears on the floor, probe = its half-size) and fills the bar in
+ *   MM1's 56 frames; the AI starts after it in slot 8 at MM1's seq_step 5, hp = the bar.
+ *   en_boss_hits every frame: dmg1 by MM1 weapon id, the buster dmg1[0], a 0 entry still
+ *   counts (iframes, sound), MM1's iframes (k_mm2_boss[].iframes: 30 / 63; MM1 $56; O $0640
+ *   here), O_HP = MM1 hp - 1, fate 4 at death. Until a boss has an AI the body made after
+ *   the intro goes at once (an empty room, no stock boss).
  */
 #ifndef MM6_ENEMIES_AI_H
 #define MM6_ENEMIES_AI_H
@@ -230,7 +300,8 @@ typedef struct {
     uint8_t cls, hitbox;
     int fs;                           /* frameset to show (-1 = keep) */
     int fate;                         /* 0 live, 1 explode with drop, 2 delete, 3 big explosion no drop,
-                                         4 boss death, 5 small explosion no drop, 6 = 5 with a 0-damage touch */
+                                         4 boss death, 5 small explosion no drop, 6 = 5 with a 0-damage touch,
+                                         7 = 5, then MM1's drop roll (MM1 deaths) */
     int flash;                        /* hit this frame: blink */
     int up;                           /* MM5 gravity flip: upside down (O_FLAGS bit 7, MM6 draws it vflipped) */
 } Obj;
@@ -392,6 +463,43 @@ AiFn mm6_boss5_star(uint8_t mm5);
 AiFn mm6_boss5_charge(uint8_t mm5);
 AiFn mm6_boss5_napalm(uint8_t mm5);
 AiFn mm6_boss5_crystal(uint8_t mm5);
+/* ---- MM1 (see the MM1 section above) ---------------------------------------- */
+AiFn mm6_ai1_common(uint8_t mm1);            /* types shared by several MM1 stages (bullets) */
+AiFn mm6_ai1_cut(uint8_t mm1);
+AiFn mm6_ai1_ice(uint8_t mm1);
+AiFn mm6_ai1_bomb(uint8_t mm1);
+AiFn mm6_ai1_fire(uint8_t mm1);
+AiFn mm6_ai1_elec(uint8_t mm1);
+AiFn mm6_ai1_guts(uint8_t mm1);
+AiFn mm6_ai1_gimmick(uint8_t mm1);           /* CS (mm6_gimmick1.c): lifts, appearing blocks, pillars */
+AiFn mm6_boss1_cut(uint8_t type);            /* the Robot Master: pseudo type $80 + stage */
+AiFn mm6_boss1_ice(uint8_t type);
+AiFn mm6_boss1_bomb(uint8_t type);
+AiFn mm6_boss1_fire(uint8_t type);
+AiFn mm6_boss1_elec(uint8_t type);
+AiFn mm6_boss1_guts(uint8_t type);
+void mm6_tick1_cut(void);
+void mm6_tick1_ice(void);
+void mm6_tick1_bomb(void);
+void mm6_tick1_fire(void);
+void mm6_tick1_elec(void);
+void mm6_tick1_guts(void);
+const uint8_t *en_mm1(void);                  /* MM1 PRG, 128 KB, no header (CHR-RAM game) */
+uint8_t en1_rd(unsigned bank, unsigned addr); /* MM1 PRG byte: 16 KB bank 0-6 at $8000, fixed bank 7 at $C000 */
+#define EN1_ACT 0x08                          /* O_FLAGS bit 3: activated by a $FE record (MM1 flags bit 3) */
+enum { EN1_RAM_DROP = 14, EN1_RAM_RNG = 15 }; /* en_stage_ram() bytes the MM1 framework uses */
+enum { EN1_F_TILE = 0x01, EN1_F_GRAVITY = 0x10 };                     /* MM1 flags bits for en1_motion */
+enum { EN1_LANDED = 1, EN1_WALL = 2, EN1_CEILING = 4, EN1_GONE = 8 };  /* en1_motion results */
+uint8_t en1_rng(void);                        /* MM1's rng (0-127) */
+int en1_random(int n);                        /* random_mod: rng mod n */
+void en1_row_raw(int row, int *yvel, int *xvel);   /* velocity row F:$F54C + row: MM1's values (8.8, y + = up) */
+void en1_row(Obj *o, int row);                /* the same into vy (negated) / vx (magnitude) */
+void en1_gravity(Obj *o);                     /* MM1: yvel -= $40 / 256, terminal -12 (vy += $40, cap +12) */
+int en1_class(int stage, int x, int y);       /* MM1 collision class at a world px */
+int en1_motion(Obj *o, int flags, int hw, int hh);   /* motion_tick: EN1_* bits */
+int en1_clank(Obj *o);                        /* guarded_hit_clank: 1 when a shot was used up */
+int en1_activated(const Obj *o);
+void en1_set_activated(Obj *o, int on);
 /* ---- MM5 set-piece API (see MM6_OBJECT_NOTES.md section 11) ----------------
  * MM5's 8-frame hit stun of ordinary enemies: O_FLAGS bits 2-3 (MM6 ignores them) */
 #define EN5_STUN 0x0C
@@ -409,11 +517,10 @@ void en_carry(const Obj *o, int on, int32_t x0, int32_t y0);
  * en5_flipped() / en5_set_flipped(f) read / write the stage-wide flag (kept in
  * en_stage_ram()[EN5_RAM_FLIP], cleared on stage entry and on a restart), and en_fall5 is MM5's E7B7 / E9E1:
  * as en_fall4 when !o->up; when o->up gravity pulls up (yvel += $40 toward the ceiling, cap
- * 7) and the object "lands" on the ceiling (its head probe). Obj.up sets MM6's O_FLAGS bit 7,
- * which only flips each 8x8 tile (MM6's sprite builder does not mirror the y offsets as MM5's
- * $F8 - dy does): fine for one-row sprites; taller ones need vflipped framesets (not built:
- * MM6_OBJECT_NOTES.md section 11). Returns 1 landed, 2 hit the other side, 0 in the air.
- * The PLAYER's inverted physics are not done (see the notes): set-piece work. */
+ * 7) and the object "lands" on the ceiling (its head probe). Obj.up sets MM6's O_FLAGS bit 7:
+ * MM6's sprite builder (3F:E391, y = y - 8 - dy) then mirrors the whole frame vertically, as
+ * MM5's $F8 - dy does, so tall sprites need no special framesets. Returns 1 landed, 2 hit the
+ * other side, 0 in the air. The PLAYER's inverted physics are src/mm6_gravity5.c (B1). */
 int en5_flipped(void);
 void en5_set_flipped(int f);
 int en_fall5(Obj *o, int foot, int head, const int8_t *xs, int n);

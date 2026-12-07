@@ -31,4 +31,5 @@ uint8_t mm6x5_beam_y(int s, int page, int (*solid_top)(int s, int page, int x16,
 void mm6x5_frame(int k);                   /* per frame while crossover stage k (24-31) is chosen */
 void mm6x5_sprites(void);                  /* the object pass ended (mm6_crossover4.c on_split): foreground cells */
 void mm6x5_register(void);
+void mm6x5_bg_row(int k, int row, const uint8_t c[3]);   /* an AI's BG palette row, colours 1-3 (k 24-31); c NULL = the room's own back */
 #endif

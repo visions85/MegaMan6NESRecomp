@@ -1,4 +1,4 @@
-/* MM2 and MM3 music in their stages (mm6_music.h).
+/* MM1-MM5 music in their stages (mm6_music.h).
  *
  * MM6's sound requests all go through 3E:C8B2 (A = id, queued for the NMI's
  * driver call at 3E:C8C1, which maps banks $34/$35 and does JSR $8003 with a
@@ -34,7 +34,20 @@
  * byte: code bank $18, data $19, extra $1A (immediates at bank offsets $52
  * #$1A / $5F #$19), same RAM. MM5 only ever stops with $F0, so its fade is
  * $F0 too. Aliases $7C ($18), $7D ($19), $7E ($1A), fixed for the whole run
- * like the other drivers' (MM6X_MM5_FIRST + b). */
+ * like the other drivers' (MM6X_MM5_FIRST + b).
+ *
+ * MM1's driver (tools/crossover/mm1/MM1_MUSIC.md) is the MM2 driver's
+ * ancestor: MM1 16 KB bank 4 (8 KB banks MM6X_MM1_FIRST + 8 / + 9, aliases
+ * $E6 / $E7), the same RAM ($E0-$F5, $0500-$057F) and stop codes ($FE effects,
+ * $FF music). Its entries are $9003 submit / $9000 tick, but C8C1's JSR $8003
+ * / JSR $8000 are compiled (their operands cannot be overridden), so while it
+ * runs the first 6 bytes of its bank (MM1 bank 4 $8000-$8005: Elec Man's
+ * metatiles, which the driver never reads) read JMP $9000 / JMP $9003 (the
+ * foreign code runs on the interpreter, which reads opcodes through the
+ * overrides). Its tick skips the music streams while game RAM $41
+ * bit 0 is set (MM1's pause flag; MM6 uses $41 for other things): call_driver
+ * pokes $41 = 0 inside the isolated call (restored at its end). MM1 never
+ * queues the $FD fade, so MM6's fade stops it ($FF). */
 #include "mm6_music.h"
 #include "mm6_crossover.h"
 #include "cyc_apu_voice.h"
@@ -59,7 +72,10 @@ static const uint8_t k_mm2_stage_track[8] = {0x03, 0x04, 0x01, 0x07, 0x06, 0x00,
 static const uint8_t k_mm4_stage_track[8] = {0x00, 0x01, 0x03, 0x04, 0x02, 0x07, 0x05, 0x06};
 /* MM5 F:$D4D2: stage 0-7 (gravity wave stone gyro star charge napalm crystal) -> track */
 static const uint8_t k_mm5_stage_track[8] = {0x00, 0x02, 0x01, 0x05, 0x03, 0x06, 0x07, 0x04};
-#define GAMES 4                 /* drivers: 0 MM2, 1 MM3, 2 MM4, 3 MM5 */
+/* MM1 05:$9394: stage 0-5 (cut ice bomb fire elec guts) -> track */
+static const uint8_t k_mm1_stage_track[6] = {0x05, 0x0F, 0x08, 0x07, 0x09, 0x0A};
+#define GAMES 5                 /* drivers: 0 MM2, 1 MM3, 2 MM4, 3 MM5, 4 MM1 */
+#define MM1_DRV 4
 
 /* One foreign driver: aliases for its banks, its RAM, its stop command, and
  * immediate bank operands inside its own code that must read as aliases. */
@@ -85,7 +101,10 @@ static const Driver k_drv[GAMES] = {
      {MM4_BANK(0x1E) * 0x2000u + 0x52u, MM4_BANK(0x1E) * 0x2000u + 0x5Fu}, {0x1D, 0x1F}, {0x7A, 0x79}, 0x14},
     {0x7C, MM5_BANK(0x18), 0x7E, MM5_BANK(0x1A), 0xC0, 0x19, 0x0700, 0x80, 0xF0, 0xF0,
      {MM5_BANK(0x18) * 0x2000u + 0x52u, MM5_BANK(0x18) * 0x2000u + 0x5Fu}, {0x1A, 0x19}, {0x7E, 0x7D}, 0},
+    /* MM1: entries through s_tramp (below) */
+    {0xE6, MM6X_MM1_FIRST + 8u, 0, 0, 0xE0, 0x16, 0x0500, 0x80, 0xFF, 0xFF, {0, 0}, {0, 0}, {0, 0}, 0},
 };
+static const char *const k_drv_name[GAMES] = {"MM2", "MM3", "MM4", "MM5", "MM1"};
 
 /* presentation state */
 static struct {
@@ -93,8 +112,13 @@ static struct {
     uint8_t track;              /* MM2 track playing ($FF none) */
     uint8_t queue[4], nq;       /* MM2 commands for the next tick */
     uint8_t paused;
-    uint8_t game;               /* driver of the shadow: 0 MM2, 1 MM3, 2 MM4, 3 MM5 */
+    uint8_t game;               /* driver of the shadow: 0 MM2, 1 MM3, 2 MM4, 3 MM5, 4 MM1 */
 } S;
+/* MM1's entry trampoline: JMP $9000 / JMP $9003 over its bank's $8000-$8005 (compare =
+ * the MM1 PRG's own bytes, read at enable; host policy like the aliases) */
+static const uint8_t k_tramp[6] = {0x4C, 0x00, 0x90, 0x4C, 0x03, 0x90};
+static uint8_t s_tramp_cmp[6];
+#define TRAMP_OFF (MM6X_MM1_FIRST + 8u) * 0x2000u
 static CycApuVoice *s_voice;
 static int s_on, s_ready[GAMES];
 static CycApuWrite s_writes[MAX_WRITES];
@@ -163,6 +187,18 @@ static int mm5_track_for(uint8_t id, int stage)
     default: return -1;
     }
 }
+static int mm1_track_for(uint8_t id, int stage)
+{
+    if (id <= 0x07) return k_mm1_stage_track[stage];
+    switch (id) {
+    case 0x0C: return 0x0D;     /* boss fight: the Robot Master battle (05:$932F) */
+    case 0x10: return 0x02;     /* boss intro: MM1's stage-select START tune (06:$B77A) */
+    case 0x13: return 0x04;     /* boss defeated: victory (F:$C071) */
+    case 0x14: return 0x03;     /* game over (F:$FAAD) */
+    case 0x16: return 0x00;     /* weapon get: MM1 has none; its short tally jingle ($00) */
+    default: return -1;
+    }
+}
 static int on_request(uint16_t addr)
 {
     (void)addr;
@@ -181,10 +217,10 @@ static int on_request(uint16_t addr)
         else if (id == 0xF6 && S.track != 0xFF) queue(d->fade);
         return 0;
     }
-    int game = k >= 0 && k < 32 ? k / 8 : -1;
+    int game = k >= 0 && k < 32 ? k / 8 : k >= 32 && k < 38 ? MM1_DRV : -1;
     int t = game < 0 || !s_ready[game] ? -1 : game == 0 ? mm2_track_for(id, k) : game == 1 ? mm3_track_for(id, k - 8) :
-            game == 2 ? mm4_track_for(id, k - 16) : mm5_track_for(id, k - 24);
-    if (getenv("MM6_MUSIC_DEBUG") && t >= 0) fprintf(stderr, "[music] frame %u game %d track %02X\n", (unsigned)cyc_ring_frame, game + 2, t);
+            game == 2 ? mm4_track_for(id, k - 16) : game == 3 ? mm5_track_for(id, k - 24) : mm1_track_for(id, k - 32);
+    if (getenv("MM6_MUSIC_DEBUG") && t >= 0) fprintf(stderr, "[music] frame %u %s track %02X\n", (unsigned)cyc_ring_frame, k_drv_name[game], t);
     if (t < 0) {                                      /* MM6 music: ours stops */
         if (S.track != 0xFF) queue(d->stop);
         S.track = 0xFF;
@@ -220,6 +256,29 @@ void mm6_music_mm3(uint8_t track)
     S.paused = 0;
 }
 
+/* An MM5 stage's own sound effect (or driver command, e.g. $F1 stop effects) on MM5's driver, as
+ * MM5's queue_sound F:$EC5D: the driver plays it on the same voice as the MM5 track, taking
+ * channels from the music by its own priorities ($CE / $CF), as in MM5. */
+void mm6_music_mm5_sfx(uint8_t id)
+{
+    int k = mm6_crossover_current();
+    if (!s_on || !s_ready[3] || cyc_mod_isolated() || k < 24 || k >= 32 || S.game != 3) return;
+    if (getenv("MM6_MUSIC_DEBUG")) fprintf(stderr, "[music] frame %u MM5 sfx %02X\n", (unsigned)cyc_ring_frame, id);
+    queue(id);
+}
+
+/* An MM1 stage's own sound effect ($11-$32, MM1_MUSIC.md) or driver command ($FE stop effects),
+ * as MM1's queue_sound F:$C477: MM1's driver plays it on the voice of the MM1 track, taking
+ * channels from the music by its own priorities ($E0 high nibble, $E1 mask), as in MM1. */
+void mm6_music_mm1_sfx(uint8_t id)
+{
+    int k = mm6_crossover_current();
+    if (!s_on || !s_ready[MM1_DRV] || cyc_mod_isolated() || k < 32 || k >= 38 || S.game != MM1_DRV) return;
+    if (id >= 0x33 && id < 0xFD) return;              /* MM1's NMI drops these */
+    if (getenv("MM6_MUSIC_DEBUG")) fprintf(stderr, "[music] frame %u MM1 sfx %02X\n", (unsigned)cyc_ring_frame, id);
+    queue(id);
+}
+
 /* ---- the driver tick (frame_end) ------------------------------------------- */
 static void on_apu(uint16_t addr, uint8_t value, uint64_t cycle)
 {
@@ -237,6 +296,7 @@ static int call_driver(const Driver *d, uint8_t cmd, int has_cmd)
     cyc_mod_poke(0xB0, cmd);
     cyc_mod_poke(0xDB, 0);
     cyc_mod_poke(0xD9, has_cmd ? 1 : 0);
+    if (d == &k_drv[MM1_DRV]) cyc_mod_poke(0x41, 0);  /* MM1's pause flag (its tick reads $41 bit 0) */
     CycModRegs r;
     cyc_mod_regs(&r);
     r.a = 0; r.x = 0; r.y = d->y;
@@ -260,7 +320,8 @@ static uint8_t audible(void)
 void mm6_music_frame(void)
 {
     if (!s_on || !s_ready[S.game] || cyc_mod_isolated()) return;
-    int active = S.track != 0xFF || S.nq;
+    int active = S.track != 0xFF || S.nq || (S.game == 3 && (S.shadow[0x10] | S.shadow[0x11])) ||  /* MM5 effect ($D0/$D1) */
+                 (S.game == MM1_DRV && ((S.shadow[0] & 0xF0) | S.shadow[1]));                        /* MM1 effect ($E0 hi / $E1) */
     if (!active) return;
     if (!ensure_voice()) return;
     s_nw = 0;
@@ -269,7 +330,9 @@ void mm6_music_frame(void)
     cyc_mod_set_prg_read_override(OP_HI, 0x35, (uint8_t)(d->alias + 1));
     for (int i = 0; i < 2; ++i) if (d->op_off[i]) cyc_mod_set_prg_read_override(d->op_off[i], d->op_val[i], d->op_alias[i]);
     int ok = 1;
-    if (cyc_mod_isolate_begin()) {
+    if (S.game == MM1_DRV)
+        for (unsigned i = 0; i < 6 && ok; ++i) ok = cyc_mod_set_prg_read_override(TRAMP_OFF + i, s_tramp_cmp[i], k_tramp[i]);
+    if (ok && cyc_mod_isolate_begin()) {
         cyc_mod_set_apu_write_hook(on_apu);
         if (S.paused) { for (unsigned i = 0; i < S.nq && ok; ++i) ok = call_driver(d, S.queue[i], 1); }
         else if (!S.nq) ok = call_driver(d, 0, 0);
@@ -279,9 +342,17 @@ void mm6_music_frame(void)
     cyc_mod_remove_prg_read_override(OP_LO);
     cyc_mod_remove_prg_read_override(OP_HI);
     for (int i = 0; i < 2; ++i) if (d->op_off[i]) cyc_mod_remove_prg_read_override(d->op_off[i]);
+    if (S.game == MM1_DRV) for (unsigned i = 0; i < 6; ++i) cyc_mod_remove_prg_read_override(TRAMP_OFF + i);
     S.nq = 0;
-    if (!ok) { static int warned; if (!warned++) fprintf(stderr, "[music] MM%d driver call failed\n", S.game + 2); }
+    if (!ok) { static int warned; if (!warned++) fprintf(stderr, "[music] %s driver call failed\n", k_drv_name[S.game]); }
     cyc_apu_voice_run(s_voice, s_writes, s_nw, FRAME_CYCLES, S.paused ? 0 : audible());
+    const char *dbg = getenv("MM6_MUSIC_DEBUG");
+    if (dbg && dbg[0] == '2') {                       /* QA: the voice's periods / volumes after this frame */
+        static uint8_t reg[0x18];
+        for (size_t i = 0; i < s_nw; ++i) reg[s_writes[i].addr - 0x4000] = s_writes[i].value;
+        fprintf(stderr, "[apu] %u %d %d %d %d %d\n", (unsigned)cyc_ring_frame, reg[2] | (reg[3] & 7) << 8,
+                reg[6] | (reg[7] & 7) << 8, reg[0xA] | (reg[0xB] & 7) << 8, reg[0] & 15, reg[4] & 15);
+    }
 }
 static void mix(int16_t *samples, size_t count)
 {
@@ -330,16 +401,21 @@ void mm6_music_enable(int mm2, int mm3)
 {
     /* MM4 / MM5: when any of that game's stages (16-23 / 24-31) is installed
      * (mm6_crossover owns the PRG copies) */
-    int mm4 = 0, mm5 = 0;
+    int mm4 = 0, mm5 = 0, mm1 = 0;
     for (int k = 16; k < 24; ++k) mm4 |= mm6_crossover_stage_ready(k);
     for (int k = 24; k < 32; ++k) mm5 |= mm6_crossover_stage_ready(k);
+    for (int k = 32; k < 38; ++k) mm1 |= mm6_crossover_stage_ready(k);
+    const uint8_t *m1 = mm6_crossover_mm1();
+    if (!m1) mm1 = 0;
+    else for (int i = 0; i < 6; ++i) s_tramp_cmp[i] = m1[4u * 0x4000u + (unsigned)i];
     for (int g = 0; g < GAMES; ++g) {
         const Driver *d = &k_drv[g];
-        int want = g == 0 ? mm2 : g == 1 ? mm3 : g == 2 ? mm4 : mm5;
+        int want = g == 0 ? mm2 : g == 1 ? mm3 : g == 2 ? mm4 : g == 3 ? mm5 : mm1;
         s_ready[g] = want && cyc_mod_set_prg_alias(d->alias, d->phys) && cyc_mod_set_prg_alias((uint8_t)(d->alias + 1), d->phys + 1) &&
                      (!d->extra_alias || cyc_mod_set_prg_alias(d->extra_alias, d->extra_phys));
     }
-    s_on = s_ready[0] || s_ready[1] || s_ready[2] || s_ready[3];
+    s_on = 0;
+    for (int g = 0; g < GAMES; ++g) s_on |= s_ready[g];
     reset_state();
     nes_mod_set_function_hook_enabled("mm6.music.request", s_on);
 }

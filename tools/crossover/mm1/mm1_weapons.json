@@ -1,0 +1,6259 @@
+{
+ "rom": "Mega Man (USA).nes (CRC32 5DED683E, SHA1 2f88381557339a14c20428455f6991c1eb902c99; UNROM 8 x 16 KB PRG, CHR-RAM)",
+ "note": "Generated from the ROM by scratch gen_mm1_weapons_json.py. Offsets and decoded values only (no ROM bytes). Read with MM1_WEAPONS.md. Not checked in an emulator.",
+ "stage_order": [
+  "0 Cut",
+  "1 Ice",
+  "2 Bomb",
+  "3 Fire",
+  "4 Elec",
+  "5 Guts"
+ ],
+ "conventions": {
+  "file": "file offset INCLUDING the 16-byte iNES header. Bank n ($8000-$BFFF): 0x10 + n*0x4000 + (addr-$8000); fixed bank 7 ($C000-$FFFF): 0x1C010 + (addr-$C000). Addresses: 'bb:$addr' (16 KB bank) or 'F:$addr' (fixed).",
+  "speeds": "whole.sub hex (sub/256 px per frame); y positive = UP (y -= y_vel); x is a magnitude applied along the facing (ent_flags bit 6 = right)",
+  "gravity": "flags bit 4: y_vel -= 00.40 per frame (exact, no borrow), clamped at F4.00 (-12)",
+  "frames": "MM2 json format: x,y = sprite top-left offset from the object origin, drawn facing LEFT (MM1 X table 6:$843A); facing right uses 6:$853A = -x-8 with hflip toggled. duration = rate + 1 frames; MM1 anims loop (no end-delete frame).",
+  "tiles": "tile = file offset of the 16-byte CHR tile in PRG (MM1 is CHR-RAM). Sprite tiles $00-$7F: b0:$9000 page block; $D0-$DF: b2:$B800; $F0-$FF: b2:$9700; $E0-$EF: the weapon page loaded at menu close (chr_E0_EF_page).",
+  "palettes": "MM1 sprite palette 0 (Mega Man) = 0F light dark 0F; palette 1 = 0F 20 38 0F in every RM stage. MM6/MM2 order is 0F 0F light dark: MM1 sprite pixels 1/2/3 must become 2/3/1 for MM6's palettes."
+ },
+ "ram": {
+  "current_weapon": "$5F (0-7)",
+  "weapons_owned": "$5D (bit per weapon: C $20, I $10, B $02, F $40, E $04, G $08, M $80)",
+  "energy": "$6B-$71 = weapons 1-7 ($6A = player HP), 0-28",
+  "cost_counters": "$9F-$A5 (weapon 1-7; N is always 1)",
+  "shot_state": "$60: bit 7 a shot is out, bit 6 serviced, low bits = weapon; $C7 = Magnet Beam out (platforms on); $61 = weapon timer; $62 = Hyper Bomb bounces; $63/$64 Cutter kick; $65/$66 Cutter return speed",
+  "guts_block_target": "$52 = override record offset of the block in front ($FF none)",
+  "boss_iframes": "$56",
+  "refill_request": "$AD (bit 7 = weapon, low = units)",
+  "bonus_pearls": "$AE",
+  "entities": "32 slots, stride $20: $0400 anim, $0420 flags, $0440 anim frame, $0460 x screen, $0480 x, $04A0 x sub, $04C0/$04E0 x vel px/sub, $0600 y, $0620 y sub, $0640 anim ctrl, $0660/$0680 y vel sub/px, $06A0 timer, $06C0 hp, $06E0 AI type. Slot 0 player, 1 boss, 2-15 shots/items, $10-$1F enemies"
+ },
+ "tables": {
+  "fire_dispatch": {
+   "addr": "05:$A737",
+   "file": "0x16747"
+  },
+  "flight_dispatch": {
+   "addr": "05:$A383",
+   "file": "0x16393"
+  },
+  "collision_dispatch": {
+   "addr": "05:$A288",
+   "file": "0x16298"
+  },
+  "shot_records": {
+   "addr": "05:$A999",
+   "file": "0x169A9",
+   "entries": 16,
+   "format": "anim, start anim frame, flags, y vel sub, y vel px, x vel sub, x vel px, dy, dx"
+  },
+  "spawn_player_shot": {
+   "addr": "05:$A913",
+   "file": "0x16923"
+  },
+  "consume_weapon_energy": {
+   "addr": "05:$A8C0",
+   "file": "0x168D0"
+  },
+  "firing_pose": {
+   "addr": "05:$A8E6",
+   "file": "0x168F6"
+  },
+  "cost_units": {
+   "addr": "05:$A8DF",
+   "values": [
+    1,
+    1,
+    2,
+    1,
+    1,
+    2,
+    2
+   ]
+  },
+  "cost_shots_per_unit_step": {
+   "addr": "05:$A8D8",
+   "values": [
+    1,
+    1,
+    1,
+    1,
+    1,
+    1,
+    1
+   ]
+  },
+  "suit_colors": {
+   "addr": "F:$D485",
+   "file": "0x1D495",
+   "format": "(light, dark) per weapon -> sprite palette shadow $03E1/$03E2",
+   "values": [
+    "2C 11",
+    "30 00",
+    "30 12",
+    "30 19",
+    "28 16",
+    "38 00",
+    "30 17",
+    "2C 11"
+   ]
+  },
+  "weapon_chr_page": {
+   "addr": "6:$B39F",
+   "file": "0x1B3AF",
+   "bank": 2,
+   "values": [
+    "0x91",
+    "0x91",
+    "0x91",
+    "0x92",
+    "0x90",
+    "0x94",
+    "0x95",
+    "0x91"
+   ]
+  },
+  "shot_vs_enemy": {
+   "addr": "F:$C8B2",
+   "file": "0x1C8C2"
+  },
+  "hitbox_overlap": {
+   "addr": "F:$C9C2",
+   "file": "0x1C9D2"
+  },
+  "enemy_damage_pointers": {
+   "addr": "05:$BF44",
+   "file": "0x17F54",
+   "values": [
+    "F:$FC51",
+    "F:$FC8C",
+    "F:$FCC7",
+    "F:$FD02",
+    "F:$FD3D",
+    "F:$FD78",
+    "F:$FDB3"
+   ],
+   "note": "weapon 7 (Magnet Beam) has no table (its pointer slot runs into code); it never collides"
+  },
+  "apply_weapon_damage": {
+   "addr": "05:$BEC2",
+   "file": "0x17ED2"
+  },
+  "enemy_death": {
+   "addr": "05:$BEE9",
+   "file": "0x17EF9"
+  },
+  "drop_thresholds": {
+   "addr": "05:$BF3E",
+   "values": [
+    99,
+    97,
+    95,
+    80,
+    65,
+    12
+   ]
+  },
+  "boss_damage": {
+   "addr": "F:$FDEE",
+   "file": "0x1FDFE",
+   "index": "game_mode*8 + weapon (P C I B F E G M)",
+   "rows": {
+    "0": [
+     3,
+     1,
+     0,
+     2,
+     3,
+     1,
+     14,
+     0
+    ],
+    "1": [
+     1,
+     2,
+     0,
+     4,
+     1,
+     10,
+     0,
+     0
+    ],
+    "2": [
+     2,
+     2,
+     0,
+     1,
+     4,
+     2,
+     0,
+     0
+    ],
+    "3": [
+     2,
+     2,
+     4,
+     1,
+     1,
+     1,
+     0,
+     0
+    ],
+    "4": [
+     1,
+     10,
+     0,
+     2,
+     1,
+     1,
+     4,
+     0
+    ],
+    "5": [
+     2,
+     1,
+     0,
+     10,
+     2,
+     1,
+     1,
+     0
+    ],
+    "6": [
+     2,
+     2,
+     0,
+     0,
+     2,
+     4,
+     0,
+     0
+    ],
+    "7": [
+     1,
+     1,
+     0,
+     2,
+     2,
+     2,
+     0,
+     0
+    ],
+    "8": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "9": [
+     1,
+     1,
+     1,
+     1,
+     4,
+     1,
+     1,
+     0
+    ],
+    "10": [
+     1,
+     1,
+     0,
+     1,
+     1,
+     1,
+     1,
+     0
+    ]
+   }
+  },
+  "boss_iframes_by_mode": {
+   "addr": "F:$C994",
+   "values": [
+    63,
+    30,
+    30,
+    30,
+    63,
+    30,
+    9,
+    63,
+    30,
+    9,
+    9
+   ]
+  },
+  "scatter_rows": {
+   "addr": "F:$C824/$C829/$C82E",
+   "rows": [
+    {
+     "y_vel": "04.54",
+     "x_vel": "2.80"
+    },
+    {
+     "y_vel": "02.80",
+     "x_vel": "4.50"
+    },
+    {
+     "y_vel": "00.00",
+     "x_vel": "5.00"
+    },
+    {
+     "y_vel": "BD.80",
+     "x_vel": "4.50"
+    },
+    {
+     "y_vel": "FB.AC",
+     "x_vel": "2.80"
+    }
+   ]
+  },
+  "bomb_burst_rows": [
+   {
+    "row": 0,
+    "x_vel": "00.00",
+    "y_vel_up": "02.00",
+    "right": false
+   },
+   {
+    "row": 1,
+    "x_vel": "02.00",
+    "y_vel_up": "00.00",
+    "right": true
+   },
+   {
+    "row": 2,
+    "x_vel": "00.00",
+    "y_vel_up": "FE.00",
+    "right": false
+   },
+   {
+    "row": 3,
+    "x_vel": "02.00",
+    "y_vel_up": "00.00",
+    "right": false
+   },
+   {
+    "row": 4,
+    "x_vel": "01.60",
+    "y_vel_up": "01.60",
+    "right": true
+   },
+   {
+    "row": 5,
+    "x_vel": "01.60",
+    "y_vel_up": "FE.A0",
+    "right": true
+   },
+   {
+    "row": 6,
+    "x_vel": "01.60",
+    "y_vel_up": "FE.A0",
+    "right": false
+   },
+   {
+    "row": 7,
+    "x_vel": "01.60",
+    "y_vel_up": "01.60",
+    "right": false
+   },
+   {
+    "row": 8,
+    "x_vel": "00.00",
+    "y_vel_up": "00.C0",
+    "right": false
+   },
+   {
+    "row": 9,
+    "x_vel": "00.C0",
+    "y_vel_up": "00.00",
+    "right": true
+   },
+   {
+    "row": 10,
+    "x_vel": "00.00",
+    "y_vel_up": "FF.40",
+    "right": false
+   },
+   {
+    "row": 11,
+    "x_vel": "00.E0",
+    "y_vel_up": "00.00",
+    "right": false
+   }
+  ],
+  "menu": {
+   "main": {
+    "addr": "06:$B0CB",
+    "file": "0x1B0DB"
+   },
+   "row_to_weapon": "6:$B51F",
+   "weapon_to_row": "6:$B50D",
+   "owned_bit_by_row": "6:$B515",
+   "row_y_letter": "6:$B4EF",
+   "letter_tiles": "$E0-$E7 (B E G I C F M P) from b2:$AC00 during the menu"
+  }
+ },
+ "chr": {
+  "stage_list_sprite_pages": "every RM stage loads b0:$9000 x8 -> $0000-$07FF, b2:$B800 -> $0D00, b0:$B600 -> $0E00, b2:$9700 -> $0F00; $0800-$0CFF per stage/area (column streaming)",
+  "weapon_page": "6:$B2D9-$B2F9: closing the menu copies 16 tiles of bank 2 page $B39F[weapon] (Super Arm: $B2E1/$B2EC[stage]) to $0E00, one per frame"
+ },
+ "items": {
+  "pickup_dispatch": {
+   "addr": "F:$C833",
+   "file": "0x1C843"
+  },
+  "types": {
+   "0x3C": "bonus pearl (bonus_pearls $AE +1, max 99; +1000 points each at the stage-clear tally)",
+   "0x3D": "weapon energy small (+2, current weapon only)",
+   "0x3E": "life energy small (+2)",
+   "0x3F": "weapon energy big (+10)",
+   "0x40": "life energy big (+10)",
+   "0x41": "1UP (lives max 99, sound $32)",
+   "0x42": "Magnet Beam ($5D |= $80, $71 = 28)",
+   "0x43": "invisible teleporter trigger (Wily 4; $26 = 1, $B0 = 1)",
+   "0x44": "boss orb -> stage clear tally",
+   "0x45": "Yashichi (Wily 4 only): HP and all 7 energies = 28"
+  },
+  "refill": "05:$9453: 1 unit per 4 frames, sound $18 every 8 frames, world paused; weapon refills go to the current weapon only, discarded with the Buster",
+  "drop_roll": "rng mod 100: 0-11 none, 12-64 pearl, 65-79 weapon small, 80-94 life small, 95-96 weapon big, 97-98 life big, 99 1UP; dropped items live 240 frames",
+  "magnet_beam_record": {
+   "stage": 4,
+   "record": 30,
+   "addr": "6:$A7CC",
+   "screen": "0x0C",
+   "x": "0xD0",
+   "y": "0x78",
+   "type": "0x42",
+   "sprite": {
+    "tiles": [
+     "AE",
+     "AF"
+    ],
+    "tile_files": [
+     "0x0A5F0",
+     "0x0A600"
+    ],
+    "note": "stage 4 sprite page $0A00 = b2:$A500"
+   }
+  },
+  "item_sprites": {
+   "3C": {
+    "frames": [
+     "7E"
+    ],
+    "hitbox_half": [
+     4,
+     4
+    ]
+   },
+   "3D": {
+    "frames": [
+     "7F"
+    ],
+    "hitbox_half": [
+     6,
+     6
+    ]
+   },
+   "3E": {
+    "frames": [
+     "80"
+    ],
+    "hitbox_half": [
+     6,
+     6
+    ]
+   },
+   "3F": {
+    "frames": [
+     "81",
+     "82"
+    ],
+    "hitbox_half": [
+     4,
+     8
+    ]
+   },
+   "40": {
+    "frames": [
+     "83",
+     "84"
+    ],
+    "hitbox_half": [
+     4,
+     8
+    ]
+   },
+   "41": {
+    "frames": [
+     "85"
+    ],
+    "hitbox_half": [
+     4,
+     8
+    ]
+   },
+   "42": {
+    "frames": [
+     "86"
+    ],
+    "hitbox_half": [
+     4,
+     8
+    ]
+   },
+   "43": {
+    "frames": [
+     "00"
+    ],
+    "hitbox_half": [
+     2,
+     16
+    ]
+   },
+   "44": {
+    "frames": [
+     "8A",
+     "8B"
+    ],
+    "hitbox_half": [
+     8,
+     8
+    ]
+   },
+   "45": {
+    "frames": [
+     "50"
+    ],
+    "hitbox_half": [
+     8,
+     8
+    ]
+   }
+  }
+ },
+ "enemies_note": "index = enemy ent_ai_type ($06E0). Names/behaviour: MM1_ENEMIES_0-2.md / 3-5.md (R1/R2). damage[w] for w = 0 P, 1 C, 2 I, 3 B, 4 F, 5 E, 6 G (Magnet Beam: no collision). Default spawn hp 20. 0 = no effect (no clank in general; the shot is still consumed unless it pierces).",
+ "enemies": [
+  {
+   "type": "0x00",
+   "contact_damage": 3,
+   "points_bcd_hundreds": "0x05",
+   "damage": [
+    20,
+    20,
+    0,
+    20,
+    20,
+    20,
+    20
+   ]
+  },
+  {
+   "type": "0x01",
+   "contact_damage": 1,
+   "points_bcd_hundreds": "0x05",
+   "damage": [
+    20,
+    20,
+    0,
+    20,
+    20,
+    20,
+    20
+   ]
+  },
+  {
+   "type": "0x02",
+   "contact_damage": 2,
+   "points_bcd_hundreds": "0x03",
+   "damage": [
+    20,
+    20,
+    0,
+    20,
+    20,
+    20,
+    20
+   ]
+  },
+  {
+   "type": "0x03",
+   "contact_damage": 3,
+   "points_bcd_hundreds": "0x02",
+   "damage": [
+    0,
+    20,
+    0,
+    20,
+    20,
+    20,
+    20
+   ]
+  },
+  {
+   "type": "0x04",
+   "contact_damage": 4,
+   "points_bcd_hundreds": "0x03",
+   "damage": [
+    4,
+    20,
+    0,
+    20,
+    20,
+    20,
+    20
+   ]
+  },
+  {
+   "type": "0x05",
+   "contact_damage": 1,
+   "points_bcd_hundreds": "0x05",
+   "damage": [
+    7,
+    20,
+    0,
+    20,
+    20,
+    20,
+    20
+   ]
+  },
+  {
+   "type": "0x06",
+   "contact_damage": 4,
+   "points_bcd_hundreds": "0x08",
+   "damage": [
+    20,
+    20,
+    0,
+    20,
+    20,
+    20,
+    20
+   ]
+  },
+  {
+   "type": "0x07",
+   "contact_damage": 4,
+   "points_bcd_hundreds": "0x05",
+   "damage": [
+    20,
+    20,
+    0,
+    20,
+    20,
+    20,
+    20
+   ]
+  },
+  {
+   "type": "0x08",
+   "contact_damage": 3,
+   "points_bcd_hundreds": "0x08",
+   "damage": [
+    20,
+    20,
+    0,
+    20,
+    20,
+    20,
+    20
+   ]
+  },
+  {
+   "type": "0x09",
+   "contact_damage": 10,
+   "points_bcd_hundreds": "0x90",
+   "damage": [
+    1,
+    1,
+    0,
+    4,
+    1,
+    4,
+    7
+   ]
+  },
+  {
+   "type": "0x0A",
+   "contact_damage": 1,
+   "points_bcd_hundreds": "0x08",
+   "damage": [
+    20,
+    20,
+    0,
+    20,
+    20,
+    20,
+    20
+   ]
+  },
+  {
+   "type": "0x0B",
+   "contact_damage": 1,
+   "points_bcd_hundreds": "0x02",
+   "damage": [
+    20,
+    20,
+    0,
+    20,
+    20,
+    20,
+    20
+   ]
+  },
+  {
+   "type": "0x0C",
+   "contact_damage": 4,
+   "points_bcd_hundreds": "0x03",
+   "damage": [
+    20,
+    20,
+    0,
+    20,
+    20,
+    20,
+    20
+   ]
+  },
+  {
+   "type": "0x0D",
+   "contact_damage": 1,
+   "points_bcd_hundreds": "0x00",
+   "damage": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "type": "0x0E",
+   "contact_damage": 3,
+   "points_bcd_hundreds": "0x03",
+   "damage": [
+    20,
+    20,
+    0,
+    20,
+    20,
+    20,
+    20
+   ]
+  },
+  {
+   "type": "0x0F",
+   "contact_damage": 3,
+   "points_bcd_hundreds": "0x05",
+   "damage": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "type": "0x10",
+   "contact_damage": 4,
+   "points_bcd_hundreds": "0x08",
+   "damage": [
+    20,
+    20,
+    0,
+    20,
+    20,
+    20,
+    20
+   ]
+  },
+  {
+   "type": "0x11",
+   "contact_damage": 4,
+   "points_bcd_hundreds": "0x15",
+   "damage": [
+    4,
+    4,
+    0,
+    20,
+    4,
+    2,
+    20
+   ]
+  },
+  {
+   "type": "0x12",
+   "contact_damage": 4,
+   "points_bcd_hundreds": "0x50",
+   "damage": [
+    2,
+    4,
+    0,
+    20,
+    4,
+    7,
+    20
+   ]
+  },
+  {
+   "type": "0x13",
+   "contact_damage": 3,
+   "points_bcd_hundreds": "0x00",
+   "damage": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "type": "0x14",
+   "contact_damage": 1,
+   "points_bcd_hundreds": "0x05",
+   "damage": [
+    7,
+    7,
+    0,
+    20,
+    20,
+    20,
+    20
+   ]
+  },
+  {
+   "type": "0x15",
+   "contact_damage": 3,
+   "points_bcd_hundreds": "0x15",
+   "damage": [
+    2,
+    2,
+    0,
+    20,
+    20,
+    4,
+    20
+   ]
+  },
+  {
+   "type": "0x16",
+   "contact_damage": 2,
+   "points_bcd_hundreds": "0x05",
+   "damage": [
+    7,
+    20,
+    0,
+    20,
+    20,
+    20,
+    20
+   ]
+  },
+  {
+   "type": "0x17",
+   "contact_damage": 1,
+   "points_bcd_hundreds": "0x02",
+   "damage": [
+    20,
+    20,
+    0,
+    20,
+    20,
+    20,
+    20
+   ]
+  },
+  {
+   "type": "0x18",
+   "contact_damage": 3,
+   "points_bcd_hundreds": "0x03",
+   "damage": [
+    20,
+    20,
+    0,
+    20,
+    20,
+    20,
+    20
+   ]
+  },
+  {
+   "type": "0x19",
+   "contact_damage": 4,
+   "points_bcd_hundreds": "0x03",
+   "damage": [
+    20,
+    20,
+    0,
+    20,
+    20,
+    20,
+    20
+   ]
+  },
+  {
+   "type": "0x1A",
+   "contact_damage": 2,
+   "points_bcd_hundreds": "0x00",
+   "damage": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "type": "0x1B",
+   "contact_damage": 1,
+   "points_bcd_hundreds": "0x00",
+   "damage": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "type": "0x1C",
+   "contact_damage": 4,
+   "points_bcd_hundreds": "0x15",
+   "damage": [
+    2,
+    2,
+    0,
+    20,
+    2,
+    1,
+    20
+   ]
+  },
+  {
+   "type": "0x1D",
+   "contact_damage": 3,
+   "points_bcd_hundreds": "0x05",
+   "damage": [
+    20,
+    20,
+    0,
+    20,
+    20,
+    20,
+    20
+   ]
+  },
+  {
+   "type": "0x1E",
+   "contact_damage": 3,
+   "points_bcd_hundreds": "0x05",
+   "damage": [
+    7,
+    7,
+    0,
+    20,
+    20,
+    20,
+    20
+   ]
+  },
+  {
+   "type": "0x1F",
+   "contact_damage": 3,
+   "points_bcd_hundreds": "0x05",
+   "damage": [
+    20,
+    20,
+    0,
+    20,
+    20,
+    20,
+    20
+   ]
+  },
+  {
+   "type": "0x20",
+   "contact_damage": 3,
+   "points_bcd_hundreds": "0x00",
+   "damage": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "type": "0x21",
+   "contact_damage": 4,
+   "points_bcd_hundreds": "0x03",
+   "damage": [
+    4,
+    20,
+    0,
+    20,
+    20,
+    20,
+    20
+   ]
+  },
+  {
+   "type": "0x22",
+   "contact_damage": 1,
+   "points_bcd_hundreds": "0x02",
+   "damage": [
+    20,
+    20,
+    0,
+    20,
+    20,
+    20,
+    20
+   ]
+  },
+  {
+   "type": "0x23",
+   "contact_damage": 1,
+   "points_bcd_hundreds": "0x02",
+   "damage": [
+    20,
+    20,
+    0,
+    20,
+    20,
+    20,
+    20
+   ]
+  },
+  {
+   "type": "0x24",
+   "contact_damage": 4,
+   "points_bcd_hundreds": "0x03",
+   "damage": [
+    20,
+    20,
+    0,
+    20,
+    20,
+    20,
+    20
+   ]
+  },
+  {
+   "type": "0x25",
+   "contact_damage": 4,
+   "points_bcd_hundreds": "0x03",
+   "damage": [
+    20,
+    20,
+    0,
+    20,
+    20,
+    20,
+    20
+   ]
+  },
+  {
+   "type": "0x26",
+   "contact_damage": 1,
+   "points_bcd_hundreds": "0x00",
+   "damage": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "type": "0x27",
+   "contact_damage": 4,
+   "points_bcd_hundreds": "0x08",
+   "damage": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "type": "0x28",
+   "contact_damage": 3,
+   "points_bcd_hundreds": "0x00",
+   "damage": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "type": "0x29",
+   "contact_damage": 3,
+   "points_bcd_hundreds": "0x05",
+   "damage": [
+    4,
+    4,
+    0,
+    20,
+    20,
+    20,
+    20
+   ]
+  },
+  {
+   "type": "0x2A",
+   "contact_damage": 3,
+   "points_bcd_hundreds": "0x04",
+   "damage": [
+    20,
+    20,
+    0,
+    20,
+    20,
+    20,
+    20
+   ]
+  },
+  {
+   "type": "0x2B",
+   "contact_damage": 3,
+   "points_bcd_hundreds": "0x00",
+   "damage": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "type": "0x2C",
+   "contact_damage": 0,
+   "points_bcd_hundreds": "0x00",
+   "damage": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "type": "0x2D",
+   "contact_damage": 2,
+   "points_bcd_hundreds": "0x00",
+   "damage": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "type": "0x2E",
+   "contact_damage": 2,
+   "points_bcd_hundreds": "0x00",
+   "damage": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "type": "0x2F",
+   "contact_damage": 0,
+   "points_bcd_hundreds": "0x00",
+   "damage": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "type": "0x30",
+   "contact_damage": 0,
+   "points_bcd_hundreds": "0x00",
+   "damage": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "type": "0x31",
+   "contact_damage": 2,
+   "points_bcd_hundreds": "0x02",
+   "damage": [
+    20,
+    20,
+    0,
+    20,
+    20,
+    20,
+    20
+   ]
+  },
+  {
+   "type": "0x32",
+   "contact_damage": 4,
+   "points_bcd_hundreds": "0x00",
+   "damage": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "type": "0x33",
+   "contact_damage": 10,
+   "points_bcd_hundreds": "0x00",
+   "damage": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "type": "0x34",
+   "contact_damage": 4,
+   "points_bcd_hundreds": "0x00",
+   "damage": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "type": "0x35",
+   "contact_damage": 4,
+   "points_bcd_hundreds": "0x00",
+   "damage": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "type": "0x36",
+   "contact_damage": 10,
+   "points_bcd_hundreds": "0x00",
+   "damage": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "type": "0x37",
+   "contact_damage": 4,
+   "points_bcd_hundreds": "0x00",
+   "damage": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "type": "0x38",
+   "contact_damage": 4,
+   "points_bcd_hundreds": "0x00",
+   "damage": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "type": "0x39",
+   "contact_damage": 4,
+   "points_bcd_hundreds": "0x00",
+   "damage": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  },
+  {
+   "type": "0x3A",
+   "contact_damage": 4,
+   "points_bcd_hundreds": "0x00",
+   "damage": [
+    2,
+    2,
+    0,
+    7,
+    2,
+    4,
+    20
+   ]
+  }
+ ],
+ "mod_weapon_map": {
+  "note": "MM1_FRAMEWORK.md section 1: mod weapon = {-, 43, 45, 46, 47, 48, 44, 49}[MM1 $5F id]; boss k (32-37) gives {43, 45, 46, 47, 48, 44}[k-32]; the Buster (id 0) is MM6's own buster",
+  "by_mm1_id": [
+   null,
+   43,
+   45,
+   46,
+   47,
+   48,
+   44,
+   49
+  ]
+ },
+ "weapons": [
+  {
+   "mod_weapon": null,
+   "mm1_id": 0,
+   "id": 0,
+   "name": "Mega Buster",
+   "letter": "P",
+   "menu_label": "M.BUSTER",
+   "source": "default",
+   "menu": {
+    "row": 8,
+    "note": "MM1 menu rows top-down: B E G I C F M, then P (6:$B4EF / $B51F)"
+   },
+   "energy_ram": null,
+   "owned_bit": null,
+   "fire_handler": {
+    "addr": "05:$A747",
+    "file": "0x16757"
+   },
+   "flight_handler": {
+    "addr": "05:$A709",
+    "file": "0x16719"
+   },
+   "collision_handler": {
+    "addr": "05:$A298",
+    "file": "0x162A8"
+   },
+   "spawn": [
+    {
+     "record": 4,
+     "name": "Buster",
+     "file": "0x169CD",
+     "anim": "0x1A",
+     "start_anim_frame": "0x00",
+     "flags": "0x00",
+     "flags_meaning": "none (floats, no terrain, consumed by a hit)",
+     "y_vel_up_positive": {
+      "hex": "00.00",
+      "px_per_frame": 0.0
+     },
+     "x_vel": {
+      "hex": "04.00",
+      "px_per_frame": 4.0
+     },
+     "dy_px": 0,
+     "dx_px_toward_facing": 16,
+     "slot": "first free of 2-4"
+    }
+   ],
+   "cost": 0,
+   "max_on_screen": 3,
+   "slots": [
+    2,
+    3,
+    4
+   ],
+   "sound": "0x14",
+   "pose": "anim_ctrl $1F (variant +1 = shooting pose, 15 frames)",
+   "chr_E0_EF_page": {
+    "bank": 2,
+    "addr": "$9100",
+    "file": "0x09110",
+    "ppu": "$0E00-$0EFF (sprite tiles $E0-$EF)",
+    "loaded": "when the weapon menu closes (6:$B2D9 / $B2F9 select the page), one tile per frame"
+   },
+   "sprite_types": {
+    "1A": {
+     "frames": {
+      "sprite_def": {
+       "anim": "0x1A",
+       "directory": "06:$8186",
+       "frame_list": {
+        "addr": "06:$A0E4",
+        "file": "0x1A0F4"
+       },
+       "rate_ticks": 0,
+       "last_frame_slot": 0
+      },
+      "sequence": [
+       {
+        "anim_id": 0,
+        "frame_id": 33,
+        "duration": 1,
+        "frame_file": "0x18A78",
+        "layout": 0,
+        "sprites": [
+         {
+          "x": -4,
+          "y": -4,
+          "chr": 105,
+          "tile": 5792,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       }
+      ]
+     },
+     "hitbox_half": {
+      "w": 4,
+      "h": 4,
+      "table_w": "F:$FAB5+anim",
+      "table_h": "F:$FB83+anim"
+     }
+    }
+   },
+   "tiles_used": [
+    "69"
+   ],
+   "damage": {
+    "enemy_table": {
+     "addr": "F:$FC51",
+     "file": "0x1FC61",
+     "entries": 59,
+     "index": "enemy ent_ai_type $00-$3A"
+    },
+    "boss_column": 0,
+    "boss_table": {
+     "addr": "F:$FDEE",
+     "file": "0x1FDFE",
+     "index": "game_mode*8 + weapon"
+    }
+   },
+   "menu_icon": {
+    "type": "1A",
+    "anim_id": 0
+   },
+   "megaman_palette_sprite0_colors_1_3": [
+    "0F",
+    "2C",
+    "11"
+   ],
+   "mm1_sprite_palette0": [
+    "0F",
+    "2C",
+    "11",
+    "0F"
+   ],
+   "palette_note": "MM1 sprite palette 0 = (0F, light, dark, 0F): pixel 1 light, 2 dark, 3 black. megaman_palette_sprite0_colors_1_3 is in MM2/MM6 order (pixel 1 black, 2 light, 3 dark)."
+  },
+  {
+   "mod_weapon": 43,
+   "mm1_id": 1,
+   "id": 1,
+   "name": "Rolling Cutter",
+   "letter": "C",
+   "menu_label": "R.CUTTER",
+   "source": "Cut Man (stage 0)",
+   "menu": {
+    "row": 5,
+    "note": "MM1 menu rows top-down: B E G I C F M, then P (6:$B4EF / $B51F)"
+   },
+   "energy_ram": "$6B",
+   "owned_bit": "0x20",
+   "fire_handler": {
+    "addr": "05:$A76D",
+    "file": "0x1677D"
+   },
+   "flight_handler": {
+    "addr": "05:$A393",
+    "file": "0x163A3"
+   },
+   "collision_handler": {
+    "addr": "05:$A2AB",
+    "file": "0x162BB"
+   },
+   "spawn": [
+    {
+     "record": 14,
+     "name": "Rolling Cutter",
+     "file": "0x16A27",
+     "anim": "0x5B",
+     "start_anim_frame": "0x00",
+     "flags": "0x04",
+     "flags_meaning": "pierces (not consumed by a hit)",
+     "y_vel_up_positive": {
+      "hex": "02.00",
+      "px_per_frame": 2.0
+     },
+     "x_vel": {
+      "hex": "02.00",
+      "px_per_frame": 2.0
+     },
+     "dy_px": -4,
+     "dx_px_toward_facing": 12,
+     "slot": 5
+    }
+   ],
+   "cost": {
+    "units": 1,
+    "shots_per_cost": 1,
+    "table_units": "05:$A8DE+id",
+    "table_n": "05:$A8D7+id",
+    "counter_ram": "$9F"
+   },
+   "max_on_screen": 1,
+   "slots": [
+    5
+   ],
+   "sound": "0x25",
+   "pose": "throw: standing -> player state 4 (anim $6E, 18 frames); airborne/ladder -> anim $6F while fuse < 15",
+   "chr_E0_EF_page": {
+    "bank": 2,
+    "addr": "$9100",
+    "file": "0x09110",
+    "ppu": "$0E00-$0EFF (sprite tiles $E0-$EF)",
+    "loaded": "when the weapon menu closes (6:$B2D9 / $B2F9 select the page), one tile per frame"
+   },
+   "sprite_types": {
+    "5B": {
+     "frames": {
+      "sprite_def": {
+       "anim": "0x5B",
+       "directory": "06:$8186",
+       "frame_list": {
+        "addr": "06:$A1CE",
+        "file": "0x1A1DE"
+       },
+       "rate_ticks": 4,
+       "last_frame_slot": 3
+      },
+      "sequence": [
+       {
+        "anim_id": 0,
+        "frame_id": 121,
+        "duration": 5,
+        "frame_file": "0x1919A",
+        "layout": 36,
+        "sprites": [
+         {
+          "x": -8,
+          "y": -8,
+          "chr": 236,
+          "tile": 37328,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -8,
+          "chr": 236,
+          "tile": 37328,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": 0,
+          "chr": 237,
+          "tile": 37344,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": 0,
+          "chr": 237,
+          "tile": 37344,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 1,
+        "frame_id": 124,
+        "duration": 5,
+        "frame_file": "0x191B8",
+        "layout": 36,
+        "sprites": [
+         {
+          "x": -8,
+          "y": -8,
+          "chr": 239,
+          "tile": 37376,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -8,
+          "chr": 238,
+          "tile": 37360,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": 0,
+          "chr": 239,
+          "tile": 37376,
+          "palette": 0,
+          "hflip": true,
+          "vflip": true
+         },
+         {
+          "x": 0,
+          "y": 0,
+          "chr": 238,
+          "tile": 37360,
+          "palette": 0,
+          "hflip": true,
+          "vflip": true
+         }
+        ]
+       },
+       {
+        "anim_id": 2,
+        "frame_id": 123,
+        "duration": 5,
+        "frame_file": "0x191AE",
+        "layout": 36,
+        "sprites": [
+         {
+          "x": -8,
+          "y": -8,
+          "chr": 237,
+          "tile": 37344,
+          "palette": 0,
+          "hflip": false,
+          "vflip": true
+         },
+         {
+          "x": 0,
+          "y": -8,
+          "chr": 237,
+          "tile": 37344,
+          "palette": 0,
+          "hflip": true,
+          "vflip": true
+         },
+         {
+          "x": -8,
+          "y": 0,
+          "chr": 236,
+          "tile": 37328,
+          "palette": 0,
+          "hflip": false,
+          "vflip": true
+         },
+         {
+          "x": 0,
+          "y": 0,
+          "chr": 236,
+          "tile": 37328,
+          "palette": 0,
+          "hflip": true,
+          "vflip": true
+         }
+        ]
+       },
+       {
+        "anim_id": 3,
+        "frame_id": 122,
+        "duration": 5,
+        "frame_file": "0x191A4",
+        "layout": 36,
+        "sprites": [
+         {
+          "x": -8,
+          "y": -8,
+          "chr": 238,
+          "tile": 37360,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -8,
+          "chr": 239,
+          "tile": 37376,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": 0,
+          "chr": 238,
+          "tile": 37360,
+          "palette": 0,
+          "hflip": false,
+          "vflip": true
+         },
+         {
+          "x": 0,
+          "y": 0,
+          "chr": 239,
+          "tile": 37376,
+          "palette": 0,
+          "hflip": false,
+          "vflip": true
+         }
+        ]
+       }
+      ]
+     },
+     "hitbox_half": {
+      "w": 8,
+      "h": 8,
+      "table_w": "F:$FAB5+anim",
+      "table_h": "F:$FB83+anim"
+     }
+    }
+   },
+   "tiles_used": [
+    "EC",
+    "ED",
+    "EE",
+    "EF"
+   ],
+   "damage": {
+    "enemy_table": {
+     "addr": "F:$FC8C",
+     "file": "0x1FC9C",
+     "entries": 59,
+     "index": "enemy ent_ai_type $00-$3A"
+    },
+    "boss_column": 1,
+    "boss_table": {
+     "addr": "F:$FDEE",
+     "file": "0x1FDFE",
+     "index": "game_mode*8 + weapon"
+    }
+   },
+   "menu_icon": {
+    "type": "5B",
+    "anim_id": 0
+   },
+   "megaman_palette_sprite0_colors_1_3": [
+    "0F",
+    "30",
+    "00"
+   ],
+   "mm1_sprite_palette0": [
+    "0F",
+    "30",
+    "00",
+    "0F"
+   ],
+   "palette_note": "MM1 sprite palette 0 = (0F, light, dark, 0F): pixel 1 light, 2 dark, 3 black. megaman_palette_sprite0_colors_1_3 is in MM2/MM6 order (pixel 1 black, 2 light, 3 dark).",
+   "flight": {
+    "outbound_frames": 42,
+    "outbound_y_accel_up": "-00.1A per frame",
+    "return_start_speed": "02.80",
+    "return_accel": "+00.08 per frame",
+    "catch_range_px": 12,
+    "throw_kick": {
+     "init": "02.80 ($63/$64)",
+     "decay": "-00.20 per frame in the return phase, subtracted from y vel"
+    }
+   }
+  },
+  {
+   "mod_weapon": 45,
+   "mm1_id": 2,
+   "id": 2,
+   "name": "Ice Slasher",
+   "letter": "I",
+   "menu_label": "I.SLASHR",
+   "source": "Ice Man (stage 1)",
+   "menu": {
+    "row": 4,
+    "note": "MM1 menu rows top-down: B E G I C F M, then P (6:$B4EF / $B51F)"
+   },
+   "energy_ram": "$6C",
+   "owned_bit": "0x10",
+   "fire_handler": {
+    "addr": "05:$A784",
+    "file": "0x16794"
+   },
+   "flight_handler": {
+    "addr": "05:$A709",
+    "file": "0x16719"
+   },
+   "collision_handler": {
+    "addr": "05:$A2B1",
+    "file": "0x162C1"
+   },
+   "spawn": [
+    {
+     "record": 5,
+     "name": "Ice Slasher",
+     "file": "0x169D6",
+     "anim": "0x5C",
+     "start_anim_frame": "0x00",
+     "flags": "0x04",
+     "flags_meaning": "pierces (not consumed by a hit)",
+     "y_vel_up_positive": {
+      "hex": "00.00",
+      "px_per_frame": 0.0
+     },
+     "x_vel": {
+      "hex": "04.00",
+      "px_per_frame": 4.0
+     },
+     "dy_px": 0,
+     "dx_px_toward_facing": 16,
+     "slot": 5
+    }
+   ],
+   "cost": {
+    "units": 1,
+    "shots_per_cost": 1,
+    "table_units": "05:$A8DE+id",
+    "table_n": "05:$A8D7+id",
+    "counter_ram": "$A0"
+   },
+   "max_on_screen": 1,
+   "slots": [
+    5
+   ],
+   "sound": "0x2A",
+   "pose": "anim_ctrl $1F",
+   "chr_E0_EF_page": {
+    "bank": 2,
+    "addr": "$9100",
+    "file": "0x09110",
+    "ppu": "$0E00-$0EFF (sprite tiles $E0-$EF)",
+    "loaded": "when the weapon menu closes (6:$B2D9 / $B2F9 select the page), one tile per frame"
+   },
+   "sprite_types": {
+    "5C": {
+     "frames": {
+      "sprite_def": {
+       "anim": "0x5C",
+       "directory": "06:$8186",
+       "frame_list": {
+        "addr": "06:$A1D3",
+        "file": "0x1A1E3"
+       },
+       "rate_ticks": 8,
+       "last_frame_slot": 1
+      },
+      "sequence": [
+       {
+        "anim_id": 0,
+        "frame_id": 125,
+        "duration": 9,
+        "frame_file": "0x191C2",
+        "layout": 36,
+        "sprites": [
+         {
+          "x": -8,
+          "y": -8,
+          "chr": 224,
+          "tile": 37136,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -8,
+          "chr": 225,
+          "tile": 37152,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": 0,
+          "chr": 226,
+          "tile": 37168,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": 0,
+          "chr": 227,
+          "tile": 37184,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 1,
+        "frame_id": 126,
+        "duration": 9,
+        "frame_file": "0x191CC",
+        "layout": 36,
+        "sprites": [
+         {
+          "x": -8,
+          "y": -8,
+          "chr": 228,
+          "tile": 37200,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -8,
+          "chr": 229,
+          "tile": 37216,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": 0,
+          "chr": 230,
+          "tile": 37232,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": 0,
+          "chr": 231,
+          "tile": 37248,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       }
+      ]
+     },
+     "hitbox_half": {
+      "w": 8,
+      "h": 8,
+      "table_w": "F:$FAB5+anim",
+      "table_h": "F:$FB83+anim"
+     }
+    }
+   },
+   "tiles_used": [
+    "E0",
+    "E1",
+    "E2",
+    "E3",
+    "E4",
+    "E5",
+    "E6",
+    "E7"
+   ],
+   "damage": {
+    "enemy_table": {
+     "addr": "F:$FCC7",
+     "file": "0x1FCD7",
+     "entries": 59,
+     "index": "enemy ent_ai_type $00-$3A"
+    },
+    "boss_column": 2,
+    "boss_table": {
+     "addr": "F:$FDEE",
+     "file": "0x1FDFE",
+     "index": "game_mode*8 + weapon"
+    }
+   },
+   "menu_icon": {
+    "type": "5C",
+    "anim_id": 0
+   },
+   "megaman_palette_sprite0_colors_1_3": [
+    "0F",
+    "30",
+    "12"
+   ],
+   "mm1_sprite_palette0": [
+    "0F",
+    "30",
+    "12",
+    "0F"
+   ],
+   "palette_note": "MM1 sprite palette 0 = (0F, light, dark, 0F): pixel 1 light, 2 dark, 3 black. megaman_palette_sprite0_colors_1_3 is in MM2/MM6 order (pixel 1 black, 2 light, 3 dark).",
+   "freeze": {
+    "ent_timer": "0xFF",
+    "frames": 255,
+    "condition": "any enemy hit while seq_step == 0 (not in a boss fight)",
+    "addr": "05:$A2B1 (shotcoll_ice)"
+   }
+  },
+  {
+   "mod_weapon": 46,
+   "mm1_id": 3,
+   "id": 3,
+   "name": "Hyper Bomb",
+   "letter": "B",
+   "menu_label": "H.BOMB",
+   "source": "Bomb Man (stage 2)",
+   "menu": {
+    "row": 1,
+    "note": "MM1 menu rows top-down: B E G I C F M, then P (6:$B4EF / $B51F)"
+   },
+   "energy_ram": "$6D",
+   "owned_bit": "0x02",
+   "fire_handler": {
+    "addr": "05:$A7A1",
+    "file": "0x167B1"
+   },
+   "flight_handler": {
+    "addr": "05:$A465",
+    "file": "0x16475"
+   },
+   "collision_handler": {
+    "addr": "05:$A2C7",
+    "file": "0x162D7"
+   },
+   "spawn": [
+    {
+     "record": 13,
+     "name": "Hyper Bomb",
+     "file": "0x16A1E",
+     "anim": "0x5D",
+     "start_anim_frame": "0x00",
+     "flags": "0x11",
+     "flags_meaning": "tile collision, gravity",
+     "y_vel_up_positive": {
+      "hex": "03.00",
+      "px_per_frame": 3.0
+     },
+     "x_vel": {
+      "hex": "01.80",
+      "px_per_frame": 1.5
+     },
+     "dy_px": -4,
+     "dx_px_toward_facing": 12,
+     "slot": 5
+    }
+   ],
+   "cost": {
+    "units": 2,
+    "shots_per_cost": 1,
+    "table_units": "05:$A8DE+id",
+    "table_n": "05:$A8D7+id",
+    "counter_ram": "$A1"
+   },
+   "max_on_screen": 1,
+   "slots": [
+    5
+   ],
+   "sound": null,
+   "pose": "throw pose as Rolling Cutter",
+   "chr_E0_EF_page": {
+    "bank": 2,
+    "addr": "$9200",
+    "file": "0x09210",
+    "ppu": "$0E00-$0EFF (sprite tiles $E0-$EF)",
+    "loaded": "when the weapon menu closes (6:$B2D9 / $B2F9 select the page), one tile per frame"
+   },
+   "sprite_types": {
+    "5D": {
+     "frames": {
+      "sprite_def": {
+       "anim": "0x5D",
+       "directory": "06:$8186",
+       "frame_list": {
+        "addr": "06:$A1D6",
+        "file": "0x1A1E6"
+       },
+       "rate_ticks": 0,
+       "last_frame_slot": 0
+      },
+      "sequence": [
+       {
+        "anim_id": 0,
+        "frame_id": 127,
+        "duration": 1,
+        "frame_file": "0x191D6",
+        "layout": 36,
+        "sprites": [
+         {
+          "x": -8,
+          "y": -8,
+          "chr": 234,
+          "tile": 37552,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -8,
+          "chr": 235,
+          "tile": 37568,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": 0,
+          "chr": 236,
+          "tile": 37584,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": 0,
+          "chr": 236,
+          "tile": 37584,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         }
+        ]
+       }
+      ]
+     },
+     "hitbox_half": {
+      "w": 8,
+      "h": 8,
+      "table_w": "F:$FAB5+anim",
+      "table_h": "F:$FB83+anim"
+     }
+    },
+    "5F": {
+     "frames": {
+      "sprite_def": {
+       "anim": "0x5F",
+       "directory": "06:$8186",
+       "frame_list": {
+        "addr": "06:$A1DA",
+        "file": "0x1A1EA"
+       },
+       "rate_ticks": 0,
+       "last_frame_slot": 4
+      },
+      "sequence": [
+       {
+        "anim_id": 0,
+        "frame_id": 96,
+        "duration": 1,
+        "frame_file": "0x1908C",
+        "layout": 0,
+        "sprites": [
+         {
+          "x": -4,
+          "y": -4,
+          "chr": 214,
+          "tile": 47216,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 1,
+        "frame_id": 97,
+        "duration": 1,
+        "frame_file": "0x19090",
+        "layout": 36,
+        "sprites": [
+         {
+          "x": -8,
+          "y": -8,
+          "chr": 215,
+          "tile": 47232,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -8,
+          "chr": 215,
+          "tile": 47232,
+          "palette": 1,
+          "hflip": true,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": 0,
+          "chr": 215,
+          "tile": 47232,
+          "palette": 1,
+          "hflip": false,
+          "vflip": true
+         },
+         {
+          "x": 0,
+          "y": 0,
+          "chr": 215,
+          "tile": 47232,
+          "palette": 1,
+          "hflip": true,
+          "vflip": true
+         }
+        ]
+       },
+       {
+        "anim_id": 2,
+        "frame_id": 98,
+        "duration": 1,
+        "frame_file": "0x1909A",
+        "layout": 36,
+        "sprites": [
+         {
+          "x": -8,
+          "y": -8,
+          "chr": 216,
+          "tile": 47248,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -8,
+          "chr": 216,
+          "tile": 47248,
+          "palette": 1,
+          "hflip": true,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": 0,
+          "chr": 216,
+          "tile": 47248,
+          "palette": 1,
+          "hflip": false,
+          "vflip": true
+         },
+         {
+          "x": 0,
+          "y": 0,
+          "chr": 216,
+          "tile": 47248,
+          "palette": 1,
+          "hflip": true,
+          "vflip": true
+         }
+        ]
+       },
+       {
+        "anim_id": 3,
+        "frame_id": 99,
+        "duration": 1,
+        "frame_file": "0x190A4",
+        "layout": 36,
+        "sprites": [
+         {
+          "x": -8,
+          "y": -8,
+          "chr": 217,
+          "tile": 47264,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -8,
+          "chr": 217,
+          "tile": 47264,
+          "palette": 1,
+          "hflip": true,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": 0,
+          "chr": 217,
+          "tile": 47264,
+          "palette": 1,
+          "hflip": false,
+          "vflip": true
+         },
+         {
+          "x": 0,
+          "y": 0,
+          "chr": 217,
+          "tile": 47264,
+          "palette": 1,
+          "hflip": true,
+          "vflip": true
+         }
+        ]
+       },
+       {
+        "anim_id": 4,
+        "frame_id": 96,
+        "duration": 1,
+        "frame_file": "0x1908C",
+        "layout": 0,
+        "sprites": [
+         {
+          "x": -4,
+          "y": -4,
+          "chr": 214,
+          "tile": 47216,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       }
+      ]
+     },
+     "hitbox_half": {
+      "w": 8,
+      "h": 8,
+      "table_w": "F:$FAB5+anim",
+      "table_h": "F:$FB83+anim"
+     }
+    }
+   },
+   "tiles_used": [
+    "D6",
+    "D7",
+    "D8",
+    "D9",
+    "EA",
+    "EB",
+    "EC"
+   ],
+   "damage": {
+    "enemy_table": {
+     "addr": "F:$FD02",
+     "file": "0x1FD12",
+     "entries": 59,
+     "index": "enemy ent_ai_type $00-$3A"
+    },
+    "boss_column": 3,
+    "boss_table": {
+     "addr": "F:$FDEE",
+     "file": "0x1FDFE",
+     "index": "game_mode*8 + weapon"
+    }
+   },
+   "menu_icon": {
+    "type": "5D",
+    "anim_id": 0
+   },
+   "megaman_palette_sprite0_colors_1_3": [
+    "0F",
+    "30",
+    "19"
+   ],
+   "mm1_sprite_palette0": [
+    "0F",
+    "30",
+    "19",
+    "0F"
+   ],
+   "palette_note": "MM1 sprite palette 0 = (0F, light, dark, 0F): pixel 1 light, 2 dark, 3 black. megaman_palette_sprite0_colors_1_3 is in MM2/MM6 order (pixel 1 black, 2 light, 3 dark).",
+   "fuse_frames": 146,
+   "burst": {
+    "flames": 12,
+    "anim": "0x5F",
+    "slots": "2-13",
+    "hit_window_frames": "fuse $92-$9F (14 frames)",
+    "cleanup_at": 160,
+    "velocity_rows": "F:$F88A x sub / $F896 x px / $F8A2 y sub / $F8AE y px / $F8BA flags, rows $0B..$00",
+    "sound": "0x12"
+   },
+   "bounces": 3,
+   "bounce_rule": "landing (floor contact while falling): y vel = n.n with n = bounces left (3.03, 2.02, 1.01, then 0), x vel halved"
+  },
+  {
+   "mod_weapon": 47,
+   "mm1_id": 4,
+   "id": 4,
+   "name": "Fire Storm",
+   "letter": "F",
+   "menu_label": "F.STORM",
+   "source": "Fire Man (stage 3)",
+   "menu": {
+    "row": 6,
+    "note": "MM1 menu rows top-down: B E G I C F M, then P (6:$B4EF / $B51F)"
+   },
+   "energy_ram": "$6E",
+   "owned_bit": "0x40",
+   "fire_handler": {
+    "addr": "05:$A7CD",
+    "file": "0x167DD"
+   },
+   "flight_handler": {
+    "addr": "05:$A4C7",
+    "file": "0x164D7"
+   },
+   "collision_handler": {
+    "addr": "05:$A2D4",
+    "file": "0x162E4"
+   },
+   "spawn": [
+    {
+     "record": 0,
+     "name": "Fire Storm wave",
+     "file": "0x169A9",
+     "anim": "0x60",
+     "start_anim_frame": "0x00",
+     "flags": "0x04",
+     "flags_meaning": "pierces (not consumed by a hit)",
+     "y_vel_up_positive": {
+      "hex": "00.00",
+      "px_per_frame": 0.0
+     },
+     "x_vel": {
+      "hex": "04.00",
+      "px_per_frame": 4.0
+     },
+     "dy_px": 0,
+     "dx_px_toward_facing": 16,
+     "slot": 5
+    },
+    {
+     "record": 1,
+     "name": "Fire Storm shield",
+     "file": "0x169B2",
+     "anim": "0x61",
+     "start_anim_frame": "0x00",
+     "flags": "0x04",
+     "flags_meaning": "pierces (not consumed by a hit)",
+     "y_vel_up_positive": {
+      "hex": "00.00",
+      "px_per_frame": 0.0
+     },
+     "x_vel": {
+      "hex": "00.00",
+      "px_per_frame": 0.0
+     },
+     "dy_px": -20,
+     "dx_px_toward_facing": 0,
+     "slot": 6
+    }
+   ],
+   "cost": {
+    "units": 1,
+    "shots_per_cost": 1,
+    "table_units": "05:$A8DE+id",
+    "table_n": "05:$A8D7+id",
+    "counter_ram": "$A2"
+   },
+   "max_on_screen": 1,
+   "slots": [
+    5,
+    6
+   ],
+   "sound": "0x2E",
+   "pose": "anim_ctrl $1F",
+   "chr_E0_EF_page": {
+    "bank": 2,
+    "addr": "$9000",
+    "file": "0x09010",
+    "ppu": "$0E00-$0EFF (sprite tiles $E0-$EF)",
+    "loaded": "when the weapon menu closes (6:$B2D9 / $B2F9 select the page), one tile per frame"
+   },
+   "sprite_types": {
+    "60": {
+     "frames": {
+      "sprite_def": {
+       "anim": "0x60",
+       "directory": "06:$8186",
+       "frame_list": {
+        "addr": "06:$A1E0",
+        "file": "0x1A1F0"
+       },
+       "rate_ticks": 6,
+       "last_frame_slot": 2
+      },
+      "sequence": [
+       {
+        "anim_id": 0,
+        "frame_id": 132,
+        "duration": 7,
+        "frame_file": "0x19214",
+        "layout": 36,
+        "sprites": [
+         {
+          "x": -8,
+          "y": -8,
+          "chr": 224,
+          "tile": 36880,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -8,
+          "chr": 225,
+          "tile": 36896,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": 0,
+          "chr": 224,
+          "tile": 36880,
+          "palette": 0,
+          "hflip": false,
+          "vflip": true
+         },
+         {
+          "x": 0,
+          "y": 0,
+          "chr": 225,
+          "tile": 36896,
+          "palette": 0,
+          "hflip": false,
+          "vflip": true
+         }
+        ]
+       },
+       {
+        "anim_id": 1,
+        "frame_id": 133,
+        "duration": 7,
+        "frame_file": "0x1921E",
+        "layout": 36,
+        "sprites": [
+         {
+          "x": -8,
+          "y": -8,
+          "chr": 228,
+          "tile": 36944,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -8,
+          "chr": 229,
+          "tile": 36960,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": 0,
+          "chr": 228,
+          "tile": 36944,
+          "palette": 0,
+          "hflip": false,
+          "vflip": true
+         },
+         {
+          "x": 0,
+          "y": 0,
+          "chr": 229,
+          "tile": 36960,
+          "palette": 0,
+          "hflip": false,
+          "vflip": true
+         }
+        ]
+       },
+       {
+        "anim_id": 2,
+        "frame_id": 134,
+        "duration": 7,
+        "frame_file": "0x19228",
+        "layout": 36,
+        "sprites": [
+         {
+          "x": -8,
+          "y": -8,
+          "chr": 232,
+          "tile": 37008,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -8,
+          "chr": 233,
+          "tile": 37024,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": 0,
+          "chr": 232,
+          "tile": 37008,
+          "palette": 0,
+          "hflip": false,
+          "vflip": true
+         },
+         {
+          "x": 0,
+          "y": 0,
+          "chr": 233,
+          "tile": 37024,
+          "palette": 0,
+          "hflip": false,
+          "vflip": true
+         }
+        ]
+       }
+      ]
+     },
+     "hitbox_half": {
+      "w": 8,
+      "h": 8,
+      "table_w": "F:$FAB5+anim",
+      "table_h": "F:$FB83+anim"
+     }
+    },
+    "61": {
+     "frames": {
+      "sprite_def": {
+       "anim": "0x61",
+       "directory": "06:$8186",
+       "frame_list": {
+        "addr": "06:$A1E4",
+        "file": "0x1A1F4"
+       },
+       "rate_ticks": 0,
+       "last_frame_slot": 3
+      },
+      "sequence": [
+       {
+        "anim_id": 0,
+        "frame_id": 135,
+        "duration": 1,
+        "frame_file": "0x19232",
+        "layout": 36,
+        "sprites": [
+         {
+          "x": -8,
+          "y": -8,
+          "chr": 236,
+          "tile": 37072,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -8,
+          "chr": 236,
+          "tile": 37072,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": 0,
+          "chr": 236,
+          "tile": 37072,
+          "palette": 0,
+          "hflip": false,
+          "vflip": true
+         },
+         {
+          "x": 0,
+          "y": 0,
+          "chr": 236,
+          "tile": 37072,
+          "palette": 0,
+          "hflip": true,
+          "vflip": true
+         }
+        ]
+       },
+       {
+        "anim_id": 1,
+        "frame_id": 136,
+        "duration": 1,
+        "frame_file": "0x1923C",
+        "layout": 36,
+        "sprites": [
+         {
+          "x": -8,
+          "y": -8,
+          "chr": 237,
+          "tile": 37088,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -8,
+          "chr": 237,
+          "tile": 37088,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": 0,
+          "chr": 237,
+          "tile": 37088,
+          "palette": 0,
+          "hflip": false,
+          "vflip": true
+         },
+         {
+          "x": 0,
+          "y": 0,
+          "chr": 237,
+          "tile": 37088,
+          "palette": 0,
+          "hflip": true,
+          "vflip": true
+         }
+        ]
+       },
+       {
+        "anim_id": 2,
+        "frame_id": 137,
+        "duration": 1,
+        "frame_file": "0x19246",
+        "layout": 36,
+        "sprites": [
+         {
+          "x": -8,
+          "y": -8,
+          "chr": 238,
+          "tile": 37104,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -8,
+          "chr": 238,
+          "tile": 37104,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": 0,
+          "chr": 238,
+          "tile": 37104,
+          "palette": 0,
+          "hflip": false,
+          "vflip": true
+         },
+         {
+          "x": 0,
+          "y": 0,
+          "chr": 238,
+          "tile": 37104,
+          "palette": 0,
+          "hflip": true,
+          "vflip": true
+         }
+        ]
+       },
+       {
+        "anim_id": 3,
+        "frame_id": 136,
+        "duration": 1,
+        "frame_file": "0x1923C",
+        "layout": 36,
+        "sprites": [
+         {
+          "x": -8,
+          "y": -8,
+          "chr": 237,
+          "tile": 37088,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -8,
+          "chr": 237,
+          "tile": 37088,
+          "palette": 0,
+          "hflip": true,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": 0,
+          "chr": 237,
+          "tile": 37088,
+          "palette": 0,
+          "hflip": false,
+          "vflip": true
+         },
+         {
+          "x": 0,
+          "y": 0,
+          "chr": 237,
+          "tile": 37088,
+          "palette": 0,
+          "hflip": true,
+          "vflip": true
+         }
+        ]
+       }
+      ]
+     },
+     "hitbox_half": {
+      "w": 8,
+      "h": 8,
+      "table_w": "F:$FAB5+anim",
+      "table_h": "F:$FB83+anim"
+     }
+    }
+   },
+   "tiles_used": [
+    "E0",
+    "E1",
+    "E4",
+    "E5",
+    "E8",
+    "E9",
+    "EC",
+    "ED",
+    "EE"
+   ],
+   "damage": {
+    "enemy_table": {
+     "addr": "F:$FD3D",
+     "file": "0x1FD4D",
+     "entries": 59,
+     "index": "enemy ent_ai_type $00-$3A"
+    },
+    "boss_column": 4,
+    "boss_table": {
+     "addr": "F:$FDEE",
+     "file": "0x1FDFE",
+     "index": "game_mode*8 + weapon"
+    }
+   },
+   "menu_icon": {
+    "type": "60",
+    "anim_id": 0
+   },
+   "megaman_palette_sprite0_colors_1_3": [
+    "0F",
+    "28",
+    "16"
+   ],
+   "mm1_sprite_palette0": [
+    "0F",
+    "28",
+    "16",
+    "0F"
+   ],
+   "palette_note": "MM1 sprite palette 0 = (0F, light, dark, 0F): pixel 1 light, 2 dark, 3 black. megaman_palette_sprite0_colors_1_3 is in MM2/MM6 order (pixel 1 black, 2 light, 3 dark).",
+   "shield": {
+    "frames": 32,
+    "orbit_steps": 8,
+    "radius_px": 20,
+    "offsets_y": "05:$A4FA",
+    "offsets_x": "05:$A502",
+    "x_screen_carry": "05:$A50A"
+   }
+  },
+  {
+   "mod_weapon": 48,
+   "mm1_id": 5,
+   "id": 5,
+   "name": "Thunder Beam",
+   "letter": "E",
+   "menu_label": "T.BEAM",
+   "source": "Elec Man (stage 4)",
+   "menu": {
+    "row": 2,
+    "note": "MM1 menu rows top-down: B E G I C F M, then P (6:$B4EF / $B51F)"
+   },
+   "energy_ram": "$6F",
+   "owned_bit": "0x04",
+   "fire_handler": {
+    "addr": "05:$A7FA",
+    "file": "0x1680A"
+   },
+   "flight_handler": {
+    "addr": "05:$A512",
+    "file": "0x16522"
+   },
+   "collision_handler": {
+    "addr": "05:$A2DA",
+    "file": "0x162EA"
+   },
+   "spawn": [
+    {
+     "record": 6,
+     "name": "Thunder Beam piece 1",
+     "file": "0x169DF",
+     "anim": "0x62",
+     "start_anim_frame": "0x40",
+     "flags": "0x04",
+     "flags_meaning": "pierces (not consumed by a hit)",
+     "y_vel_up_positive": {
+      "hex": "00.00",
+      "px_per_frame": 0.0
+     },
+     "x_vel": {
+      "hex": "01.50",
+      "px_per_frame": 1.3125
+     },
+     "dy_px": -4,
+     "dx_px_toward_facing": 16,
+     "slot": 5
+    },
+    {
+     "record": 7,
+     "name": "Thunder Beam piece 2",
+     "file": "0x169E8",
+     "anim": "0x63",
+     "start_anim_frame": "0x30",
+     "flags": "0x04",
+     "flags_meaning": "pierces (not consumed by a hit)",
+     "y_vel_up_positive": {
+      "hex": "00.00",
+      "px_per_frame": 0.0
+     },
+     "x_vel": {
+      "hex": "01.50",
+      "px_per_frame": 1.3125
+     },
+     "dy_px": 8,
+     "dx_px_toward_facing": 20,
+     "slot": 6
+    },
+    {
+     "record": 8,
+     "name": "Thunder Beam piece 3",
+     "file": "0x169F1",
+     "anim": "0x64",
+     "start_anim_frame": "0x20",
+     "flags": "0x04",
+     "flags_meaning": "pierces (not consumed by a hit)",
+     "y_vel_up_positive": {
+      "hex": "00.00",
+      "px_per_frame": 0.0
+     },
+     "x_vel": {
+      "hex": "01.50",
+      "px_per_frame": 1.3125
+     },
+     "dy_px": -4,
+     "dx_px_toward_facing": 24,
+     "slot": 7
+    },
+    {
+     "record": 9,
+     "name": "Thunder Beam piece 4",
+     "file": "0x169FA",
+     "anim": "0x65",
+     "start_anim_frame": "0x10",
+     "flags": "0x04",
+     "flags_meaning": "pierces (not consumed by a hit)",
+     "y_vel_up_positive": {
+      "hex": "00.00",
+      "px_per_frame": 0.0
+     },
+     "x_vel": {
+      "hex": "01.50",
+      "px_per_frame": 1.3125
+     },
+     "dy_px": -20,
+     "dx_px_toward_facing": 32,
+     "slot": 8
+    },
+    {
+     "record": 10,
+     "name": "Thunder Beam piece 5",
+     "file": "0x16A03",
+     "anim": "0x66",
+     "start_anim_frame": "0x01",
+     "flags": "0x04",
+     "flags_meaning": "pierces (not consumed by a hit)",
+     "y_vel_up_positive": {
+      "hex": "00.00",
+      "px_per_frame": 0.0
+     },
+     "x_vel": {
+      "hex": "01.50",
+      "px_per_frame": 1.3125
+     },
+     "dy_px": -20,
+     "dx_px_toward_facing": 40,
+     "slot": 9
+    },
+    {
+     "record": 11,
+     "name": "Thunder Beam up",
+     "file": "0x16A0C",
+     "anim": "0x6A",
+     "start_anim_frame": "0x00",
+     "flags": "0x04",
+     "flags_meaning": "pierces (not consumed by a hit)",
+     "y_vel_up_positive": {
+      "hex": "06.00",
+      "px_per_frame": 6.0
+     },
+     "x_vel": {
+      "hex": "00.00",
+      "px_per_frame": 0.0
+     },
+     "dy_px": -16,
+     "dx_px_toward_facing": 16,
+     "slot": 10
+    },
+    {
+     "record": 12,
+     "name": "Thunder Beam down",
+     "file": "0x16A15",
+     "anim": "0x6B",
+     "start_anim_frame": "0x00",
+     "flags": "0x04",
+     "flags_meaning": "pierces (not consumed by a hit)",
+     "y_vel_up_positive": {
+      "hex": "FA.00",
+      "px_per_frame": -6.0
+     },
+     "x_vel": {
+      "hex": "00.00",
+      "px_per_frame": 0.0
+     },
+     "dy_px": 16,
+     "dx_px_toward_facing": 16,
+     "slot": 11
+    }
+   ],
+   "cost": {
+    "units": 1,
+    "shots_per_cost": 1,
+    "table_units": "05:$A8DE+id",
+    "table_n": "05:$A8D7+id",
+    "counter_ram": "$A3"
+   },
+   "max_on_screen": 1,
+   "slots": [
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11
+   ],
+   "sound": "0x1E",
+   "pose": "anim_ctrl $1F",
+   "chr_E0_EF_page": {
+    "bank": 2,
+    "addr": "$9400",
+    "file": "0x09410",
+    "ppu": "$0E00-$0EFF (sprite tiles $E0-$EF)",
+    "loaded": "when the weapon menu closes (6:$B2D9 / $B2F9 select the page), one tile per frame"
+   },
+   "sprite_types": {
+    "62": {
+     "frames": {
+      "sprite_def": {
+       "anim": "0x62",
+       "directory": "06:$8186",
+       "frame_list": {
+        "addr": "06:$A1E9",
+        "file": "0x1A1F9"
+       },
+       "rate_ticks": 1,
+       "last_frame_slot": 4
+      },
+      "sequence": [
+       {
+        "anim_id": 0,
+        "frame_id": 138,
+        "duration": 2,
+        "frame_file": "0x19250",
+        "layout": 43,
+        "sprites": [
+         {
+          "x": -4,
+          "y": -8,
+          "chr": 224,
+          "tile": 37904,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -4,
+          "y": 0,
+          "chr": 225,
+          "tile": 37920,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 1,
+        "frame_id": 138,
+        "duration": 2,
+        "frame_file": "0x19250",
+        "layout": 43,
+        "sprites": [
+         {
+          "x": -4,
+          "y": -8,
+          "chr": 224,
+          "tile": 37904,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -4,
+          "y": 0,
+          "chr": 225,
+          "tile": 37920,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 2,
+        "frame_id": 138,
+        "duration": 2,
+        "frame_file": "0x19250",
+        "layout": 43,
+        "sprites": [
+         {
+          "x": -4,
+          "y": -8,
+          "chr": 224,
+          "tile": 37904,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -4,
+          "y": 0,
+          "chr": 225,
+          "tile": 37920,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 3,
+        "frame_id": 138,
+        "duration": 2,
+        "frame_file": "0x19250",
+        "layout": 43,
+        "sprites": [
+         {
+          "x": -4,
+          "y": -8,
+          "chr": 224,
+          "tile": 37904,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -4,
+          "y": 0,
+          "chr": 225,
+          "tile": 37920,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 4,
+        "frame_id": 138,
+        "duration": 2,
+        "frame_file": "0x19250",
+        "layout": 43,
+        "sprites": [
+         {
+          "x": -4,
+          "y": -8,
+          "chr": 224,
+          "tile": 37904,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -4,
+          "y": 0,
+          "chr": 225,
+          "tile": 37920,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       }
+      ]
+     },
+     "hitbox_half": {
+      "w": 4,
+      "h": 8,
+      "table_w": "F:$FAB5+anim",
+      "table_h": "F:$FB83+anim"
+     }
+    },
+    "63": {
+     "frames": {
+      "sprite_def": {
+       "anim": "0x63",
+       "directory": "06:$8186",
+       "frame_list": {
+        "addr": "06:$A1EF",
+        "file": "0x1A1FF"
+       },
+       "rate_ticks": 1,
+       "last_frame_slot": 4
+      },
+      "sequence": [
+       {
+        "anim_id": 0,
+        "frame_id": 139,
+        "duration": 2,
+        "frame_file": "0x19256",
+        "layout": 42,
+        "sprites": [
+         {
+          "x": -8,
+          "y": -4,
+          "chr": 227,
+          "tile": 37952,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -4,
+          "chr": 226,
+          "tile": 37936,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 1,
+        "frame_id": 139,
+        "duration": 2,
+        "frame_file": "0x19256",
+        "layout": 42,
+        "sprites": [
+         {
+          "x": -8,
+          "y": -4,
+          "chr": 227,
+          "tile": 37952,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -4,
+          "chr": 226,
+          "tile": 37936,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 2,
+        "frame_id": 139,
+        "duration": 2,
+        "frame_file": "0x19256",
+        "layout": 42,
+        "sprites": [
+         {
+          "x": -8,
+          "y": -4,
+          "chr": 227,
+          "tile": 37952,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -4,
+          "chr": 226,
+          "tile": 37936,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 3,
+        "frame_id": 139,
+        "duration": 2,
+        "frame_file": "0x19256",
+        "layout": 42,
+        "sprites": [
+         {
+          "x": -8,
+          "y": -4,
+          "chr": 227,
+          "tile": 37952,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -4,
+          "chr": 226,
+          "tile": 37936,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 4,
+        "frame_id": 139,
+        "duration": 2,
+        "frame_file": "0x19256",
+        "layout": 42,
+        "sprites": [
+         {
+          "x": -8,
+          "y": -4,
+          "chr": 227,
+          "tile": 37952,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -4,
+          "chr": 226,
+          "tile": 37936,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       }
+      ]
+     },
+     "hitbox_half": {
+      "w": 8,
+      "h": 4,
+      "table_w": "F:$FAB5+anim",
+      "table_h": "F:$FB83+anim"
+     }
+    },
+    "64": {
+     "frames": {
+      "sprite_def": {
+       "anim": "0x64",
+       "directory": "06:$8186",
+       "frame_list": {
+        "addr": "06:$A1F5",
+        "file": "0x1A205"
+       },
+       "rate_ticks": 1,
+       "last_frame_slot": 4
+      },
+      "sequence": [
+       {
+        "anim_id": 0,
+        "frame_id": 140,
+        "duration": 2,
+        "frame_file": "0x1925C",
+        "layout": 43,
+        "sprites": [
+         {
+          "x": -4,
+          "y": -8,
+          "chr": 228,
+          "tile": 37968,
+          "palette": 1,
+          "hflip": false,
+          "vflip": true
+         },
+         {
+          "x": -4,
+          "y": 0,
+          "chr": 228,
+          "tile": 37968,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 1,
+        "frame_id": 140,
+        "duration": 2,
+        "frame_file": "0x1925C",
+        "layout": 43,
+        "sprites": [
+         {
+          "x": -4,
+          "y": -8,
+          "chr": 228,
+          "tile": 37968,
+          "palette": 1,
+          "hflip": false,
+          "vflip": true
+         },
+         {
+          "x": -4,
+          "y": 0,
+          "chr": 228,
+          "tile": 37968,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 2,
+        "frame_id": 140,
+        "duration": 2,
+        "frame_file": "0x1925C",
+        "layout": 43,
+        "sprites": [
+         {
+          "x": -4,
+          "y": -8,
+          "chr": 228,
+          "tile": 37968,
+          "palette": 1,
+          "hflip": false,
+          "vflip": true
+         },
+         {
+          "x": -4,
+          "y": 0,
+          "chr": 228,
+          "tile": 37968,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 3,
+        "frame_id": 140,
+        "duration": 2,
+        "frame_file": "0x1925C",
+        "layout": 43,
+        "sprites": [
+         {
+          "x": -4,
+          "y": -8,
+          "chr": 228,
+          "tile": 37968,
+          "palette": 1,
+          "hflip": false,
+          "vflip": true
+         },
+         {
+          "x": -4,
+          "y": 0,
+          "chr": 228,
+          "tile": 37968,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 4,
+        "frame_id": 140,
+        "duration": 2,
+        "frame_file": "0x1925C",
+        "layout": 43,
+        "sprites": [
+         {
+          "x": -4,
+          "y": -8,
+          "chr": 228,
+          "tile": 37968,
+          "palette": 1,
+          "hflip": false,
+          "vflip": true
+         },
+         {
+          "x": -4,
+          "y": 0,
+          "chr": 228,
+          "tile": 37968,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       }
+      ]
+     },
+     "hitbox_half": {
+      "w": 4,
+      "h": 8,
+      "table_w": "F:$FAB5+anim",
+      "table_h": "F:$FB83+anim"
+     }
+    },
+    "65": {
+     "frames": {
+      "sprite_def": {
+       "anim": "0x65",
+       "directory": "06:$8186",
+       "frame_list": {
+        "addr": "06:$A1FB",
+        "file": "0x1A20B"
+       },
+       "rate_ticks": 1,
+       "last_frame_slot": 4
+      },
+      "sequence": [
+       {
+        "anim_id": 0,
+        "frame_id": 141,
+        "duration": 2,
+        "frame_file": "0x19262",
+        "layout": 43,
+        "sprites": [
+         {
+          "x": -4,
+          "y": -8,
+          "chr": 226,
+          "tile": 37936,
+          "palette": 1,
+          "hflip": false,
+          "vflip": true
+         },
+         {
+          "x": -4,
+          "y": 0,
+          "chr": 229,
+          "tile": 37984,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 1,
+        "frame_id": 141,
+        "duration": 2,
+        "frame_file": "0x19262",
+        "layout": 43,
+        "sprites": [
+         {
+          "x": -4,
+          "y": -8,
+          "chr": 226,
+          "tile": 37936,
+          "palette": 1,
+          "hflip": false,
+          "vflip": true
+         },
+         {
+          "x": -4,
+          "y": 0,
+          "chr": 229,
+          "tile": 37984,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 2,
+        "frame_id": 141,
+        "duration": 2,
+        "frame_file": "0x19262",
+        "layout": 43,
+        "sprites": [
+         {
+          "x": -4,
+          "y": -8,
+          "chr": 226,
+          "tile": 37936,
+          "palette": 1,
+          "hflip": false,
+          "vflip": true
+         },
+         {
+          "x": -4,
+          "y": 0,
+          "chr": 229,
+          "tile": 37984,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 3,
+        "frame_id": 141,
+        "duration": 2,
+        "frame_file": "0x19262",
+        "layout": 43,
+        "sprites": [
+         {
+          "x": -4,
+          "y": -8,
+          "chr": 226,
+          "tile": 37936,
+          "palette": 1,
+          "hflip": false,
+          "vflip": true
+         },
+         {
+          "x": -4,
+          "y": 0,
+          "chr": 229,
+          "tile": 37984,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 4,
+        "frame_id": 141,
+        "duration": 2,
+        "frame_file": "0x19262",
+        "layout": 43,
+        "sprites": [
+         {
+          "x": -4,
+          "y": -8,
+          "chr": 226,
+          "tile": 37936,
+          "palette": 1,
+          "hflip": false,
+          "vflip": true
+         },
+         {
+          "x": -4,
+          "y": 0,
+          "chr": 229,
+          "tile": 37984,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       }
+      ]
+     },
+     "hitbox_half": {
+      "w": 4,
+      "h": 8,
+      "table_w": "F:$FAB5+anim",
+      "table_h": "F:$FB83+anim"
+     }
+    },
+    "66": {
+     "frames": {
+      "sprite_def": {
+       "anim": "0x66",
+       "directory": "06:$8186",
+       "frame_list": {
+        "addr": "06:$A201",
+        "file": "0x1A211"
+       },
+       "rate_ticks": 1,
+       "last_frame_slot": 4
+      },
+      "sequence": [
+       {
+        "anim_id": 0,
+        "frame_id": 142,
+        "duration": 2,
+        "frame_file": "0x19268",
+        "layout": 43,
+        "sprites": [
+         {
+          "x": -4,
+          "y": -8,
+          "chr": 227,
+          "tile": 37952,
+          "palette": 1,
+          "hflip": false,
+          "vflip": true
+         },
+         {
+          "x": -4,
+          "y": 0,
+          "chr": 230,
+          "tile": 38000,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 1,
+        "frame_id": 142,
+        "duration": 2,
+        "frame_file": "0x19268",
+        "layout": 43,
+        "sprites": [
+         {
+          "x": -4,
+          "y": -8,
+          "chr": 227,
+          "tile": 37952,
+          "palette": 1,
+          "hflip": false,
+          "vflip": true
+         },
+         {
+          "x": -4,
+          "y": 0,
+          "chr": 230,
+          "tile": 38000,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 2,
+        "frame_id": 142,
+        "duration": 2,
+        "frame_file": "0x19268",
+        "layout": 43,
+        "sprites": [
+         {
+          "x": -4,
+          "y": -8,
+          "chr": 227,
+          "tile": 37952,
+          "palette": 1,
+          "hflip": false,
+          "vflip": true
+         },
+         {
+          "x": -4,
+          "y": 0,
+          "chr": 230,
+          "tile": 38000,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 3,
+        "frame_id": 142,
+        "duration": 2,
+        "frame_file": "0x19268",
+        "layout": 43,
+        "sprites": [
+         {
+          "x": -4,
+          "y": -8,
+          "chr": 227,
+          "tile": 37952,
+          "palette": 1,
+          "hflip": false,
+          "vflip": true
+         },
+         {
+          "x": -4,
+          "y": 0,
+          "chr": 230,
+          "tile": 38000,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 4,
+        "frame_id": 142,
+        "duration": 2,
+        "frame_file": "0x19268",
+        "layout": 43,
+        "sprites": [
+         {
+          "x": -4,
+          "y": -8,
+          "chr": 227,
+          "tile": 37952,
+          "palette": 1,
+          "hflip": false,
+          "vflip": true
+         },
+         {
+          "x": -4,
+          "y": 0,
+          "chr": 230,
+          "tile": 38000,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       }
+      ]
+     },
+     "hitbox_half": {
+      "w": 4,
+      "h": 8,
+      "table_w": "F:$FAB5+anim",
+      "table_h": "F:$FB83+anim"
+     }
+    },
+    "67": {
+     "frames": {
+      "sprite_def": {
+       "anim": "0x67",
+       "directory": "06:$8186",
+       "frame_list": {
+        "addr": "06:$A207",
+        "file": "0x1A217"
+       },
+       "rate_ticks": 1,
+       "last_frame_slot": 4
+      },
+      "sequence": [
+       {
+        "anim_id": 0,
+        "frame_id": 143,
+        "duration": 2,
+        "frame_file": "0x1926E",
+        "layout": 42,
+        "sprites": [
+         {
+          "x": -8,
+          "y": -4,
+          "chr": 232,
+          "tile": 38032,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -4,
+          "chr": 226,
+          "tile": 37936,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 1,
+        "frame_id": 143,
+        "duration": 2,
+        "frame_file": "0x1926E",
+        "layout": 42,
+        "sprites": [
+         {
+          "x": -8,
+          "y": -4,
+          "chr": 232,
+          "tile": 38032,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -4,
+          "chr": 226,
+          "tile": 37936,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 2,
+        "frame_id": 143,
+        "duration": 2,
+        "frame_file": "0x1926E",
+        "layout": 42,
+        "sprites": [
+         {
+          "x": -8,
+          "y": -4,
+          "chr": 232,
+          "tile": 38032,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -4,
+          "chr": 226,
+          "tile": 37936,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 3,
+        "frame_id": 143,
+        "duration": 2,
+        "frame_file": "0x1926E",
+        "layout": 42,
+        "sprites": [
+         {
+          "x": -8,
+          "y": -4,
+          "chr": 232,
+          "tile": 38032,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -4,
+          "chr": 226,
+          "tile": 37936,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 4,
+        "frame_id": 143,
+        "duration": 2,
+        "frame_file": "0x1926E",
+        "layout": 42,
+        "sprites": [
+         {
+          "x": -8,
+          "y": -4,
+          "chr": 232,
+          "tile": 38032,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -4,
+          "chr": 226,
+          "tile": 37936,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       }
+      ]
+     },
+     "hitbox_half": {
+      "w": 8,
+      "h": 4,
+      "table_w": "F:$FAB5+anim",
+      "table_h": "F:$FB83+anim"
+     }
+    },
+    "68": {
+     "frames": {
+      "sprite_def": {
+       "anim": "0x68",
+       "directory": "06:$8186",
+       "frame_list": {
+        "addr": "06:$A20D",
+        "file": "0x1A21D"
+       },
+       "rate_ticks": 1,
+       "last_frame_slot": 4
+      },
+      "sequence": [
+       {
+        "anim_id": 0,
+        "frame_id": 144,
+        "duration": 2,
+        "frame_file": "0x19274",
+        "layout": 42,
+        "sprites": [
+         {
+          "x": -8,
+          "y": -4,
+          "chr": 233,
+          "tile": 38048,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -4,
+          "chr": 231,
+          "tile": 38016,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 1,
+        "frame_id": 144,
+        "duration": 2,
+        "frame_file": "0x19274",
+        "layout": 42,
+        "sprites": [
+         {
+          "x": -8,
+          "y": -4,
+          "chr": 233,
+          "tile": 38048,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -4,
+          "chr": 231,
+          "tile": 38016,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 2,
+        "frame_id": 144,
+        "duration": 2,
+        "frame_file": "0x19274",
+        "layout": 42,
+        "sprites": [
+         {
+          "x": -8,
+          "y": -4,
+          "chr": 233,
+          "tile": 38048,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -4,
+          "chr": 231,
+          "tile": 38016,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 3,
+        "frame_id": 144,
+        "duration": 2,
+        "frame_file": "0x19274",
+        "layout": 42,
+        "sprites": [
+         {
+          "x": -8,
+          "y": -4,
+          "chr": 233,
+          "tile": 38048,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -4,
+          "chr": 231,
+          "tile": 38016,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 4,
+        "frame_id": 144,
+        "duration": 2,
+        "frame_file": "0x19274",
+        "layout": 42,
+        "sprites": [
+         {
+          "x": -8,
+          "y": -4,
+          "chr": 233,
+          "tile": 38048,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -4,
+          "chr": 231,
+          "tile": 38016,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       }
+      ]
+     },
+     "hitbox_half": {
+      "w": 8,
+      "h": 4,
+      "table_w": "F:$FAB5+anim",
+      "table_h": "F:$FB83+anim"
+     }
+    },
+    "69": {
+     "frames": {
+      "sprite_def": {
+       "anim": "0x69",
+       "directory": "06:$8186",
+       "frame_list": {
+        "addr": "06:$A213",
+        "file": "0x1A223"
+       },
+       "rate_ticks": 1,
+       "last_frame_slot": 4
+      },
+      "sequence": [
+       {
+        "anim_id": 0,
+        "frame_id": 145,
+        "duration": 2,
+        "frame_file": "0x1927A",
+        "layout": 43,
+        "sprites": [
+         {
+          "x": -4,
+          "y": -8,
+          "chr": 225,
+          "tile": 37920,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -4,
+          "y": 0,
+          "chr": 230,
+          "tile": 38000,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 1,
+        "frame_id": 145,
+        "duration": 2,
+        "frame_file": "0x1927A",
+        "layout": 43,
+        "sprites": [
+         {
+          "x": -4,
+          "y": -8,
+          "chr": 225,
+          "tile": 37920,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -4,
+          "y": 0,
+          "chr": 230,
+          "tile": 38000,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 2,
+        "frame_id": 145,
+        "duration": 2,
+        "frame_file": "0x1927A",
+        "layout": 43,
+        "sprites": [
+         {
+          "x": -4,
+          "y": -8,
+          "chr": 225,
+          "tile": 37920,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -4,
+          "y": 0,
+          "chr": 230,
+          "tile": 38000,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 3,
+        "frame_id": 145,
+        "duration": 2,
+        "frame_file": "0x1927A",
+        "layout": 43,
+        "sprites": [
+         {
+          "x": -4,
+          "y": -8,
+          "chr": 225,
+          "tile": 37920,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -4,
+          "y": 0,
+          "chr": 230,
+          "tile": 38000,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 4,
+        "frame_id": 145,
+        "duration": 2,
+        "frame_file": "0x1927A",
+        "layout": 43,
+        "sprites": [
+         {
+          "x": -4,
+          "y": -8,
+          "chr": 225,
+          "tile": 37920,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -4,
+          "y": 0,
+          "chr": 230,
+          "tile": 38000,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       }
+      ]
+     },
+     "hitbox_half": {
+      "w": 4,
+      "h": 8,
+      "table_w": "F:$FAB5+anim",
+      "table_h": "F:$FB83+anim"
+     }
+    },
+    "6A": {
+     "frames": {
+      "sprite_def": {
+       "anim": "0x6A",
+       "directory": "06:$8186",
+       "frame_list": {
+        "addr": "06:$A219",
+        "file": "0x1A229"
+       },
+       "rate_ticks": 0,
+       "last_frame_slot": 2
+      },
+      "sequence": [
+       {
+        "anim_id": 0,
+        "frame_id": 146,
+        "duration": 1,
+        "frame_file": "0x19280",
+        "layout": 36,
+        "sprites": [
+         {
+          "x": -8,
+          "y": -8,
+          "chr": 238,
+          "tile": 38128,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -8,
+          "chr": 239,
+          "tile": 38144,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": 0,
+          "chr": 234,
+          "tile": 38064,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": 0,
+          "chr": 235,
+          "tile": 38080,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": -16,
+          "chr": 236,
+          "tile": 38096,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -16,
+          "chr": 237,
+          "tile": 38112,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": 8,
+          "chr": 236,
+          "tile": 38096,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": 8,
+          "chr": 237,
+          "tile": 38112,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 1,
+        "frame_id": 147,
+        "duration": 1,
+        "frame_file": "0x19292",
+        "layout": 36,
+        "sprites": [
+         {
+          "x": -8,
+          "y": -8,
+          "chr": 236,
+          "tile": 38096,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -8,
+          "chr": 237,
+          "tile": 38112,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": 0,
+          "chr": 238,
+          "tile": 38128,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": 0,
+          "chr": 239,
+          "tile": 38144,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": -16,
+          "chr": 234,
+          "tile": 38064,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -16,
+          "chr": 235,
+          "tile": 38080,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": 8,
+          "chr": 234,
+          "tile": 38064,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": 8,
+          "chr": 235,
+          "tile": 38080,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 2,
+        "frame_id": 148,
+        "duration": 1,
+        "frame_file": "0x192A4",
+        "layout": 36,
+        "sprites": [
+         {
+          "x": -8,
+          "y": -8,
+          "chr": 234,
+          "tile": 38064,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -8,
+          "chr": 235,
+          "tile": 38080,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": 0,
+          "chr": 236,
+          "tile": 38096,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": 0,
+          "chr": 237,
+          "tile": 38112,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": -16,
+          "chr": 238,
+          "tile": 38128,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -16,
+          "chr": 239,
+          "tile": 38144,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": 8,
+          "chr": 238,
+          "tile": 38128,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": 8,
+          "chr": 239,
+          "tile": 38144,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       }
+      ]
+     },
+     "hitbox_half": {
+      "w": 8,
+      "h": 16,
+      "table_w": "F:$FAB5+anim",
+      "table_h": "F:$FB83+anim"
+     }
+    },
+    "6B": {
+     "frames": {
+      "sprite_def": {
+       "anim": "0x6B",
+       "directory": "06:$8186",
+       "frame_list": {
+        "addr": "06:$A21D",
+        "file": "0x1A22D"
+       },
+       "rate_ticks": 1,
+       "last_frame_slot": 2
+      },
+      "sequence": [
+       {
+        "anim_id": 0,
+        "frame_id": 146,
+        "duration": 2,
+        "frame_file": "0x19280",
+        "layout": 36,
+        "sprites": [
+         {
+          "x": -8,
+          "y": -8,
+          "chr": 238,
+          "tile": 38128,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -8,
+          "chr": 239,
+          "tile": 38144,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": 0,
+          "chr": 234,
+          "tile": 38064,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": 0,
+          "chr": 235,
+          "tile": 38080,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": -16,
+          "chr": 236,
+          "tile": 38096,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -16,
+          "chr": 237,
+          "tile": 38112,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": 8,
+          "chr": 236,
+          "tile": 38096,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": 8,
+          "chr": 237,
+          "tile": 38112,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 1,
+        "frame_id": 148,
+        "duration": 2,
+        "frame_file": "0x192A4",
+        "layout": 36,
+        "sprites": [
+         {
+          "x": -8,
+          "y": -8,
+          "chr": 234,
+          "tile": 38064,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -8,
+          "chr": 235,
+          "tile": 38080,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": 0,
+          "chr": 236,
+          "tile": 38096,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": 0,
+          "chr": 237,
+          "tile": 38112,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": -16,
+          "chr": 238,
+          "tile": 38128,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -16,
+          "chr": 239,
+          "tile": 38144,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": 8,
+          "chr": 238,
+          "tile": 38128,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": 8,
+          "chr": 239,
+          "tile": 38144,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 2,
+        "frame_id": 147,
+        "duration": 2,
+        "frame_file": "0x19292",
+        "layout": 36,
+        "sprites": [
+         {
+          "x": -8,
+          "y": -8,
+          "chr": 236,
+          "tile": 38096,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -8,
+          "chr": 237,
+          "tile": 38112,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": 0,
+          "chr": 238,
+          "tile": 38128,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": 0,
+          "chr": 239,
+          "tile": 38144,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": -16,
+          "chr": 234,
+          "tile": 38064,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -16,
+          "chr": 235,
+          "tile": 38080,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": 8,
+          "chr": 234,
+          "tile": 38064,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": 8,
+          "chr": 235,
+          "tile": 38080,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       }
+      ]
+     },
+     "hitbox_half": {
+      "w": 8,
+      "h": 16,
+      "table_w": "F:$FAB5+anim",
+      "table_h": "F:$FB83+anim"
+     }
+    }
+   },
+   "tiles_used": [
+    "E0",
+    "E1",
+    "E2",
+    "E3",
+    "E4",
+    "E5",
+    "E6",
+    "E7",
+    "E8",
+    "E9",
+    "EA",
+    "EB",
+    "EC",
+    "ED",
+    "EE",
+    "EF"
+   ],
+   "damage": {
+    "enemy_table": {
+     "addr": "F:$FD78",
+     "file": "0x1FD88",
+     "entries": 59,
+     "index": "enemy ent_ai_type $00-$3A"
+    },
+    "boss_column": 5,
+    "boss_table": {
+     "addr": "F:$FDEE",
+     "file": "0x1FDFE",
+     "index": "game_mode*8 + weapon"
+    }
+   },
+   "menu_icon": {
+    "type": "62",
+    "anim_id": 0
+   },
+   "megaman_palette_sprite0_colors_1_3": [
+    "0F",
+    "38",
+    "00"
+   ],
+   "mm1_sprite_palette0": [
+    "0F",
+    "38",
+    "00",
+    "0F"
+   ],
+   "palette_note": "MM1 sprite palette 0 = (0F, light, dark, 0F): pixel 1 light, 2 dark, 3 black. megaman_palette_sprite0_colors_1_3 is in MM2/MM6 order (pixel 1 black, 2 light, 3 dark).",
+   "stretch": {
+    "tables": {
+     "dx": "05:$A5A9",
+     "dy": "05:$A5B1",
+     "next_anim": "05:$A5B9"
+    },
+    "steps": [
+     {
+      "anim": "0x62",
+      "next": "0x67",
+      "dx": 28,
+      "dy": -4
+     },
+     {
+      "anim": "0x63",
+      "next": "0x68",
+      "dx": 32,
+      "dy": -24
+     },
+     {
+      "anim": "0x64",
+      "next": "0x69",
+      "dx": 32,
+      "dy": 0
+     },
+     {
+      "anim": "0x65",
+      "next": "0x63",
+      "dx": 28,
+      "dy": 28
+     },
+     {
+      "anim": "0x66",
+      "next": "0x64",
+      "dx": 24,
+      "dy": 16
+     },
+     {
+      "anim": "0x67",
+      "next": "0x65",
+      "dx": 28,
+      "dy": -12
+     },
+     {
+      "anim": "0x68",
+      "next": "0x66",
+      "dx": 28,
+      "dy": -4
+     },
+     {
+      "anim": "0x69",
+      "next": "0x67",
+      "dx": 28,
+      "dy": -4
+     }
+    ]
+   }
+  },
+  {
+   "mod_weapon": 44,
+   "mm1_id": 6,
+   "id": 6,
+   "name": "Super Arm",
+   "letter": "G",
+   "menu_label": "S.ARM",
+   "source": "Guts Man (stage 5)",
+   "menu": {
+    "row": 3,
+    "note": "MM1 menu rows top-down: B E G I C F M, then P (6:$B4EF / $B51F)"
+   },
+   "energy_ram": "$70",
+   "owned_bit": "0x08",
+   "fire_handler": {
+    "addr": "05:$A827",
+    "file": "0x16837"
+   },
+   "flight_handler": {
+    "addr": "05:$A5C1",
+    "file": "0x165D1"
+   },
+   "collision_handler": {
+    "addr": "05:$A318",
+    "file": "0x16328"
+   },
+   "spawn": [
+    {
+     "record": 2,
+     "name": "Super Arm held block",
+     "file": "0x169BB",
+     "anim": "0x00",
+     "start_anim_frame": "0x00",
+     "flags": "0x24",
+     "flags_meaning": "pierces (not consumed by a hit), no collision",
+     "y_vel_up_positive": {
+      "hex": "00.00",
+      "px_per_frame": 0.0
+     },
+     "x_vel": {
+      "hex": "00.00",
+      "px_per_frame": 0.0
+     },
+     "dy_px": -16,
+     "dx_px_toward_facing": 16,
+     "slot": 5
+    },
+    {
+     "record": 3,
+     "name": "Super Arm thrown block",
+     "file": "0x169C4",
+     "anim": "0x6C",
+     "start_anim_frame": "0x00",
+     "flags": "0x15",
+     "flags_meaning": "tile collision, pierces (not consumed by a hit), gravity",
+     "y_vel_up_positive": {
+      "hex": "03.00",
+      "px_per_frame": 3.0
+     },
+     "x_vel": {
+      "hex": "03.A0",
+      "px_per_frame": 3.625
+     },
+     "dy_px": -16,
+     "dx_px_toward_facing": 16,
+     "slot": 5
+    }
+   ],
+   "cost": {
+    "units": 2,
+    "shots_per_cost": 1,
+    "table_units": "05:$A8DE+id",
+    "table_n": "05:$A8D7+id",
+    "counter_ram": "$A4"
+   },
+   "max_on_screen": 1,
+   "slots": [
+    5
+   ],
+   "sound": "0x17 (block lifted / broken)",
+   "pose": "carrying: anim_ctrl $2F (variant +2) each frame; throw: as Rolling Cutter",
+   "chr_E0_EF_page": {
+    "bank": 2,
+    "addr": "$9500",
+    "file": "0x09510",
+    "ppu": "$0E00-$0EFF (sprite tiles $E0-$EF)",
+    "loaded": "when the weapon menu closes (6:$B2D9 / $B2F9 select the page), one tile per frame"
+   },
+   "sprite_types": {
+    "6C": {
+     "frames": {
+      "sprite_def": {
+       "anim": "0x6C",
+       "directory": "06:$8186",
+       "frame_list": {
+        "addr": "06:$A221",
+        "file": "0x1A231"
+       },
+       "rate_ticks": 0,
+       "last_frame_slot": 0
+      },
+      "sequence": [
+       {
+        "anim_id": 0,
+        "frame_id": 149,
+        "duration": 1,
+        "frame_file": "0x192B6",
+        "layout": 36,
+        "sprites": [
+         {
+          "x": -8,
+          "y": -8,
+          "chr": 227,
+          "tile": 22080,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -8,
+          "chr": 229,
+          "tile": 22112,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": 0,
+          "chr": 234,
+          "tile": 22192,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": 0,
+          "chr": 236,
+          "tile": 22224,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": -16,
+          "chr": 226,
+          "tile": 22064,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -16,
+          "chr": 228,
+          "tile": 22096,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": 8,
+          "chr": 235,
+          "tile": 22208,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": 8,
+          "chr": 237,
+          "tile": 22240,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -16,
+          "y": -16,
+          "chr": 224,
+          "tile": 22032,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 8,
+          "y": -16,
+          "chr": 230,
+          "tile": 22128,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -16,
+          "y": -8,
+          "chr": 225,
+          "tile": 22048,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 8,
+          "y": -8,
+          "chr": 231,
+          "tile": 22144,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -16,
+          "y": 0,
+          "chr": 232,
+          "tile": 22160,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 8,
+          "y": 0,
+          "chr": 238,
+          "tile": 22256,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -16,
+          "y": 8,
+          "chr": 233,
+          "tile": 22176,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 8,
+          "y": 8,
+          "chr": 239,
+          "tile": 22272,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       }
+      ]
+     },
+     "hitbox_half": {
+      "w": 16,
+      "h": 16,
+      "table_w": "F:$FAB5+anim",
+      "table_h": "F:$FB83+anim"
+     },
+     "stage_variants": {
+      "0": "page b1:$9600",
+      "4": "page b1:$B600",
+      "tile_files_stage4": [
+       "0x07610",
+       "0x07620",
+       "0x07630",
+       "0x07640",
+       "0x07650",
+       "0x07660",
+       "0x07670",
+       "0x07680",
+       "0x07690",
+       "0x076A0",
+       "0x076B0",
+       "0x076C0",
+       "0x076D0",
+       "0x076E0",
+       "0x076F0",
+       "0x07700"
+      ]
+     }
+    },
+    "32": {
+     "frames": {
+      "sprite_def": {
+       "anim": "0x32",
+       "directory": "06:$8186",
+       "frame_list": {
+        "addr": "06:$A124",
+        "file": "0x1A134"
+       },
+       "rate_ticks": 15,
+       "last_frame_slot": 2
+      },
+      "sequence": [
+       {
+        "anim_id": 0,
+        "frame_id": 91,
+        "duration": 16,
+        "frame_file": "0x19022",
+        "layout": 36,
+        "sprites": [
+         {
+          "x": -8,
+          "y": -8,
+          "chr": 195,
+          "tile": 39488,
+          "palette": 3,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -8,
+          "chr": 197,
+          "tile": 39520,
+          "palette": 3,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": 0,
+          "chr": 202,
+          "tile": 39600,
+          "palette": 3,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": 0,
+          "chr": 204,
+          "tile": 39632,
+          "palette": 3,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": -16,
+          "chr": 194,
+          "tile": 39472,
+          "palette": 3,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -16,
+          "chr": 196,
+          "tile": 39504,
+          "palette": 3,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": 8,
+          "chr": 203,
+          "tile": 39616,
+          "palette": 3,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": 8,
+          "chr": 205,
+          "tile": 39648,
+          "palette": 3,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -16,
+          "y": -16,
+          "chr": 192,
+          "tile": 39440,
+          "palette": 3,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 8,
+          "y": -16,
+          "chr": 198,
+          "tile": 39536,
+          "palette": 3,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -16,
+          "y": -8,
+          "chr": 193,
+          "tile": 39456,
+          "palette": 3,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 8,
+          "y": -8,
+          "chr": 199,
+          "tile": 39552,
+          "palette": 3,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -16,
+          "y": 0,
+          "chr": 200,
+          "tile": 39568,
+          "palette": 3,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 8,
+          "y": 0,
+          "chr": 206,
+          "tile": 39664,
+          "palette": 3,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -16,
+          "y": 8,
+          "chr": 201,
+          "tile": 39584,
+          "palette": 3,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 8,
+          "y": 8,
+          "chr": 207,
+          "tile": 39680,
+          "palette": 3,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 1,
+        "frame_id": 91,
+        "duration": 16,
+        "frame_file": "0x19022",
+        "layout": 36,
+        "sprites": [
+         {
+          "x": -8,
+          "y": -8,
+          "chr": 195,
+          "tile": 39488,
+          "palette": 3,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -8,
+          "chr": 197,
+          "tile": 39520,
+          "palette": 3,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": 0,
+          "chr": 202,
+          "tile": 39600,
+          "palette": 3,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": 0,
+          "chr": 204,
+          "tile": 39632,
+          "palette": 3,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": -16,
+          "chr": 194,
+          "tile": 39472,
+          "palette": 3,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -16,
+          "chr": 196,
+          "tile": 39504,
+          "palette": 3,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": 8,
+          "chr": 203,
+          "tile": 39616,
+          "palette": 3,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": 8,
+          "chr": 205,
+          "tile": 39648,
+          "palette": 3,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -16,
+          "y": -16,
+          "chr": 192,
+          "tile": 39440,
+          "palette": 3,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 8,
+          "y": -16,
+          "chr": 198,
+          "tile": 39536,
+          "palette": 3,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -16,
+          "y": -8,
+          "chr": 193,
+          "tile": 39456,
+          "palette": 3,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 8,
+          "y": -8,
+          "chr": 199,
+          "tile": 39552,
+          "palette": 3,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -16,
+          "y": 0,
+          "chr": 200,
+          "tile": 39568,
+          "palette": 3,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 8,
+          "y": 0,
+          "chr": 206,
+          "tile": 39664,
+          "palette": 3,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -16,
+          "y": 8,
+          "chr": 201,
+          "tile": 39584,
+          "palette": 3,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 8,
+          "y": 8,
+          "chr": 207,
+          "tile": 39680,
+          "palette": 3,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       },
+       {
+        "anim_id": 2,
+        "frame_id": 91,
+        "duration": 16,
+        "frame_file": "0x19022",
+        "layout": 36,
+        "sprites": [
+         {
+          "x": -8,
+          "y": -8,
+          "chr": 195,
+          "tile": 39488,
+          "palette": 3,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -8,
+          "chr": 197,
+          "tile": 39520,
+          "palette": 3,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": 0,
+          "chr": 202,
+          "tile": 39600,
+          "palette": 3,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": 0,
+          "chr": 204,
+          "tile": 39632,
+          "palette": 3,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": -16,
+          "chr": 194,
+          "tile": 39472,
+          "palette": 3,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -16,
+          "chr": 196,
+          "tile": 39504,
+          "palette": 3,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": 8,
+          "chr": 203,
+          "tile": 39616,
+          "palette": 3,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": 8,
+          "chr": 205,
+          "tile": 39648,
+          "palette": 3,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -16,
+          "y": -16,
+          "chr": 192,
+          "tile": 39440,
+          "palette": 3,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 8,
+          "y": -16,
+          "chr": 198,
+          "tile": 39536,
+          "palette": 3,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -16,
+          "y": -8,
+          "chr": 193,
+          "tile": 39456,
+          "palette": 3,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 8,
+          "y": -8,
+          "chr": 199,
+          "tile": 39552,
+          "palette": 3,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -16,
+          "y": 0,
+          "chr": 200,
+          "tile": 39568,
+          "palette": 3,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 8,
+          "y": 0,
+          "chr": 206,
+          "tile": 39664,
+          "palette": 3,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -16,
+          "y": 8,
+          "chr": 201,
+          "tile": 39584,
+          "palette": 3,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 8,
+          "y": 8,
+          "chr": 207,
+          "tile": 39680,
+          "palette": 3,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       }
+      ]
+     },
+     "hitbox_half": {
+      "w": 14,
+      "h": 14,
+      "table_w": "F:$FAB5+anim",
+      "table_h": "F:$FB83+anim"
+     },
+     "note": "Guts Man's stage (5): block anim $32, tiles $C0-$CF from the stage CHR (b2:$9A00 -> $0C00; column streaming may replace that page, see R2)"
+    },
+    "6D": {
+     "frames": {
+      "sprite_def": {
+       "anim": "0x6D",
+       "directory": "06:$8186",
+       "frame_list": {
+        "addr": "06:$A223",
+        "file": "0x1A233"
+       },
+       "rate_ticks": 0,
+       "last_frame_slot": 0
+      },
+      "sequence": [
+       {
+        "anim_id": 0,
+        "frame_id": 129,
+        "duration": 1,
+        "frame_file": "0x191E6",
+        "layout": 36,
+        "sprites": [
+         {
+          "x": -8,
+          "y": -8,
+          "chr": 255,
+          "tile": 38912,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -8,
+          "chr": 255,
+          "tile": 38912,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": 0,
+          "chr": 255,
+          "tile": 38912,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": 0,
+          "chr": 255,
+          "tile": 38912,
+          "palette": 1,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       }
+      ]
+     },
+     "hitbox_half": {
+      "w": 4,
+      "h": 4,
+      "table_w": "F:$FAB5+anim",
+      "table_h": "F:$FB83+anim"
+     }
+    },
+    "56": {
+     "frames": {
+      "sprite_def": {
+       "anim": "0x56",
+       "directory": "06:$8186",
+       "frame_list": {
+        "addr": "06:$A1C3",
+        "file": "0x1A1D3"
+       },
+       "rate_ticks": 0,
+       "last_frame_slot": 0
+      },
+      "sequence": [
+       {
+        "anim_id": 0,
+        "frame_id": 119,
+        "duration": 1,
+        "frame_file": "0x19176",
+        "layout": 36,
+        "sprites": [
+         {
+          "x": -8,
+          "y": -8,
+          "chr": 255,
+          "tile": 38912,
+          "palette": 3,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -8,
+          "chr": 255,
+          "tile": 38912,
+          "palette": 3,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": -8,
+          "y": 0,
+          "chr": 255,
+          "tile": 38912,
+          "palette": 3,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": 0,
+          "chr": 255,
+          "tile": 38912,
+          "palette": 3,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       }
+      ]
+     },
+     "hitbox_half": {
+      "w": 4,
+      "h": 4,
+      "table_w": "F:$FAB5+anim",
+      "table_h": "F:$FB83+anim"
+     }
+    }
+   },
+   "tiles_used": [
+    "C0",
+    "C1",
+    "C2",
+    "C3",
+    "C4",
+    "C5",
+    "C6",
+    "C7",
+    "C8",
+    "C9",
+    "CA",
+    "CB",
+    "CC",
+    "CD",
+    "CE",
+    "CF",
+    "E0",
+    "E1",
+    "E2",
+    "E3",
+    "E4",
+    "E5",
+    "E6",
+    "E7",
+    "E8",
+    "E9",
+    "EA",
+    "EB",
+    "EC",
+    "ED",
+    "EE",
+    "EF",
+    "FF"
+   ],
+   "damage": {
+    "enemy_table": {
+     "addr": "F:$FDB3",
+     "file": "0x1FDC3",
+     "entries": 59,
+     "index": "enemy ent_ai_type $00-$3A"
+    },
+    "boss_column": 6,
+    "boss_table": {
+     "addr": "F:$FDEE",
+     "file": "0x1FDFE",
+     "index": "game_mode*8 + weapon"
+    }
+   },
+   "menu_icon": {
+    "type": "6D",
+    "anim_id": 0
+   },
+   "megaman_palette_sprite0_colors_1_3": [
+    "0F",
+    "30",
+    "17"
+   ],
+   "mm1_sprite_palette0": [
+    "0F",
+    "30",
+    "17",
+    "0F"
+   ],
+   "palette_note": "MM1 sprite palette 0 = (0F, light, dark, 0F): pixel 1 light, 2 dark, 3 black. megaman_palette_sprite0_colors_1_3 is in MM2/MM6 order (pixel 1 black, 2 light, 3 dark).",
+   "block_anim_by_stage": {
+    "table": "05:$A888",
+    "values": [
+     "0x6C",
+     "0x00",
+     "0x00",
+     "0x00",
+     "0x6C",
+     "0x32",
+     "0x6C",
+     "0x6C",
+     "0x6C",
+     "0x6C",
+     "0x6C"
+    ]
+   },
+   "quarter_anim_by_stage": {
+    "table": "F:$F836",
+    "values": [
+     "0x6D",
+     "0x6D",
+     "0x6D",
+     "0x6D",
+     "0x6D",
+     "0x56",
+     "0x6D",
+     "0x6D",
+     "0x6D",
+     "0x56",
+     "0x6D"
+    ]
+   },
+   "chr_E0_EF_page_by_stage": {
+    "page": "6:$B2E1",
+    "bank": "6:$B2EC",
+    "values": [
+     "b1:$9600",
+     "b1:$9600",
+     "b1:$9600",
+     "b1:$9600",
+     "b1:$B600",
+     "b1:$BE00",
+     "b3:$9E00",
+     "b1:$9600",
+     "b1:$9600",
+     "b3:$9E00",
+     "b1:$9600"
+    ]
+   },
+   "quarters": [
+    {
+     "dx": 8,
+     "dy": 8,
+     "x_vel_px": 4,
+     "y_vel_up_px": 2
+    },
+    {
+     "dx": 24,
+     "dy": 8,
+     "x_vel_px": 4,
+     "y_vel_up_px": 0
+    },
+    {
+     "dx": 8,
+     "dy": 24,
+     "x_vel_px": 3,
+     "y_vel_up_px": 2
+    },
+    {
+     "dx": 24,
+     "dy": 24,
+     "x_vel_px": 3,
+     "y_vel_up_px": 0
+    }
+   ],
+   "hold_offset_y": -26,
+   "detect_probe_dx": {
+    "right": 8,
+    "left": -9
+   }
+  },
+  {
+   "mod_weapon": 49,
+   "mm1_id": 7,
+   "id": 7,
+   "name": "Magnet Beam",
+   "letter": "M",
+   "menu_label": "M.BEAM",
+   "source": "item in Elec Man's stage (stage 4, record 30: screen $0C, x $D0, y $78, type $42)",
+   "menu": {
+    "row": 7,
+    "note": "MM1 menu rows top-down: B E G I C F M, then P (6:$B4EF / $B51F)"
+   },
+   "energy_ram": "$71",
+   "owned_bit": "0x80",
+   "fire_handler": {
+    "addr": "05:$A893",
+    "file": "0x168A3"
+   },
+   "flight_handler": {
+    "addr": "05:$A620",
+    "file": "0x16630"
+   },
+   "collision_handler": {
+    "addr": "05:$A35A",
+    "file": "0x1636A"
+   },
+   "spawn": [
+    {
+     "record": 15,
+     "name": "Magnet Beam segment",
+     "file": "0x16A30",
+     "anim": "0x5E",
+     "start_anim_frame": "0x00",
+     "flags": "0x00",
+     "flags_meaning": "none (floats, no terrain, consumed by a hit)",
+     "y_vel_up_positive": {
+      "hex": "00.00",
+      "px_per_frame": 0.0
+     },
+     "x_vel": {
+      "hex": "00.00",
+      "px_per_frame": 0.0
+     },
+     "dy_px": 0,
+     "dx_px_toward_facing": 0,
+     "slot": "first of 5-9 with beam_seg_timer = 0"
+    }
+   ],
+   "cost": {
+    "units": 2,
+    "shots_per_cost": 1,
+    "table_units": "05:$A8DE+id",
+    "table_n": "05:$A8D7+id",
+    "counter_ram": "$A5"
+   },
+   "max_on_screen": 5,
+   "slots": [
+    5,
+    6,
+    7,
+    8,
+    9
+   ],
+   "sound": "0x13",
+   "pose": "anim_ctrl $1F while extending",
+   "chr_E0_EF_page": {
+    "bank": 2,
+    "addr": "$9100",
+    "file": "0x09110",
+    "ppu": "$0E00-$0EFF (sprite tiles $E0-$EF)",
+    "loaded": "when the weapon menu closes (6:$B2D9 / $B2F9 select the page), one tile per frame"
+   },
+   "sprite_types": {
+    "5E": {
+     "frames": {
+      "sprite_def": {
+       "anim": "0x5E",
+       "directory": "06:$8186",
+       "frame_list": {
+        "addr": "06:$A1D8",
+        "file": "0x1A1E8"
+       },
+       "rate_ticks": 0,
+       "last_frame_slot": 0
+      },
+      "sequence": [
+       {
+        "anim_id": 0,
+        "frame_id": 128,
+        "duration": 1,
+        "frame_file": "0x191E0",
+        "layout": 42,
+        "sprites": [
+         {
+          "x": -8,
+          "y": -4,
+          "chr": 232,
+          "tile": 37264,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         },
+         {
+          "x": 0,
+          "y": -4,
+          "chr": 232,
+          "tile": 37264,
+          "palette": 0,
+          "hflip": false,
+          "vflip": false
+         }
+        ]
+       }
+      ]
+     },
+     "hitbox_half": {
+      "w": 8,
+      "h": 8,
+      "table_w": "F:$FAB5+anim",
+      "table_h": "F:$FB83+anim"
+     }
+    }
+   },
+   "tiles_used": [
+    "E8"
+   ],
+   "damage": {
+    "enemy_table": null,
+    "boss_column": 7,
+    "boss_table": {
+     "addr": "F:$FDEE",
+     "file": "0x1FDFE",
+     "index": "game_mode*8 + weapon"
+    }
+   },
+   "menu_icon": {
+    "type": "5E",
+    "anim_id": 0
+   },
+   "megaman_palette_sprite0_colors_1_3": [
+    "0F",
+    "2C",
+    "11"
+   ],
+   "mm1_sprite_palette0": [
+    "0F",
+    "2C",
+    "11",
+    "0F"
+   ],
+   "palette_note": "MM1 sprite palette 0 = (0F, light, dark, 0F): pixel 1 light, 2 dark, 3 black. megaman_palette_sprite0_colors_1_3 is in MM2/MM6 order (pixel 1 black, 2 light, 3 dark).",
+   "beam": {
+    "lifetime_frames": 156,
+    "max_length_counter": 65,
+    "grow": "length +1 per frame while B is held; visible span 4*(length & $7C) px",
+    "ram": {
+     "state_len": "$05A0+slot ($05A0 = slot being extended)",
+     "timer": "$05B0+slot",
+     "x_px": "$05C0+slot",
+     "x_screen": "$05D0+slot",
+     "phase": "$05E0+slot",
+     "y_px": "$05F0+slot"
+    },
+    "platform": "05:$9634 when $60 = $C7: |player x - beam x| <= 2*(len & $7C) + 16, lands at y = beam y - 16"
+   }
+  }
+ ]
+}

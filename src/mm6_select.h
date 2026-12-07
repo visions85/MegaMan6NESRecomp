@@ -1,7 +1,7 @@
 /* Paged stage select: one page per game, Mega Man 1 to 6, each a 3x3 grid of
  * that game's bosses. Portraits are read from the player's own ROMs and fitted
  * to MM6's select screen (3 free BG palettes, 1 free sprite palette, the
- * sprite-per-line limit). Only MM6 and (with the crossover) MM2 are playable. */
+ * sprite-per-line limit). MM6 and (with the crossover) MM1-MM5 are playable. */
 #ifndef MM6_SELECT_H
 #define MM6_SELECT_H
 

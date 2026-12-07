@@ -303,6 +303,22 @@ static int build_stage(int s)
         if (oi < 0) { fprintf(stderr, "[crossover] MM5 stage %d: warp at screen %d inside a room\n", s, sc); continue; }
         exit_to(&L->obj[oi], dir, page_of[sc], page_of[dst]);
     }
+    /* [J] Wave's jet-ski rooms 8 / 10: their inner pages all show one screen of their layout ($0F)
+     * that has no objects (room 8's last, room 10's first); mm6_jetski5.c makes the rooms as long as
+     * MM5's by wrapping the camera over them and spawns the inner screens' objects itself */
+    if (s == 1)
+        for (int room = 8; room <= 10; room += 2) {
+            int fp = -1, lp = -1;
+            for (int p = 0; p < L->pages; ++p) if (L->section[p] == room) { if (fp < 0) fp = p; lp = p; }
+            if (fp < 0 || lp - fp < 4) continue;
+            int keep = (uint8_t)L->screen[room == 8 ? lp : fp];
+            for (int p = fp + 1; p < lp; ++p) {
+                int sc = (uint8_t)L->screen[p];
+                s_page_of[s][sc] = -1;
+                if (sc < 64) L->page_of[sc] = -1;
+                L->screen[p] = (int8_t)keep;
+            }
+        }
     /* checkpoints: bank $17 $9169 + 6 s + 3 cp = [screen, room, record] */
     for (int cp = 0; cp < 2; ++cp) {
         int sc = *m5(0x17, 0x9169u + 6u * (unsigned)s + 3u * (unsigned)cp);
@@ -410,6 +426,29 @@ static Rt s_rt;
 static int page_now(int s) { int p = R(0x57); return p < s_lay[s].pages ? p : -1; }
 
 static void put_bg(int i, uint8_t c) { s_rt.pal[i] = c & 0x3F; W(0x0360 + i, c & 0x3F); }
+/* An enemy AI's BG palette row (Wave's Octoper, Napalm's drill): colours 1-3 of row `row`, kept in
+ * our record (so the per-frame check keeps them), and that row's palette animation stopped (MM5
+ * stops it too while it writes the row). c = NULL puts the room's own colours (and animation) back;
+ * a new room or a restart does too. */
+void mm6x5_bg_row(int k, int row, const uint8_t c[3])
+{
+    if (!s_rt.valid || s_rt.stage != k - 24) return;
+    if (!c) { s_rt.valid = 0; return; }                   /* NULL: the room's own colours back next frame */
+    if (row < 0 || row > 3) return;
+    s_rt.prog[row] = 0;
+    for (int i = 0; i < 3; ++i) put_bg(row * 4 + 1 + i, c[i]);
+    W(0x46, 1);
+}
+/* [D] The 16 BG colours and (r1 >= 0) the BG CHR bank R1 as MM5 code writes them ($0620, $EB:
+ * Charge's drop into the train, 1B:$8606), kept in our record from then on. 1 = applied. */
+int mm6x5_bg_set(int k, const uint8_t c[16], int r1)
+{
+    if (!s_rt.valid || s_rt.stage != k - 24) return 0;
+    for (int i = 0; i < 16; ++i) put_bg(i, c[i]);
+    if (r1 >= 0) s_rt.r1 = (uint8_t)r1;
+    W(0x46, 1);
+    return 1;
+}
 static void put_spr(void)
 {
     if (R(0x0642)) return;                      /* not over a boss's colours */

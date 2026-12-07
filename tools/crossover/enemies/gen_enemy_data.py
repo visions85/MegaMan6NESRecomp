@@ -11,7 +11,8 @@ that sprite type); projectile j of boss k is kind $90+4k+j.
 MM4 (stages 16-23, crossover id = MM4 stage + 16) from ../mm4/mm4_stage0-3.json,
 mm4_stage4-7.json and mm4_bosses.json, as MM3: one kind per (stage, placed MM4 type)
 holding its descendants' anims (+ mm4_extra_anims.json, from gen_mm4_extra_anims.py),
-rooms = MM4 sections, tiles = MM4 PRG offsets.
+rooms = MM4 sections, tiles = MM4 PRG offsets. MM5 (stages 24-31) the same way from ../mm5
+(+ mm5_extra_anims.json, from gen_mm5_extra_anims.py), tiles = MM5 CHR-ROM offsets.
 
 MM3 (stages 8-15, crossover id = MM3 stage + 8) from ../mm3/mm3_stage0-3.json
 and mm3_stage4-7.json: one kind per (stage, MM3 type), every MM3 animation as a
@@ -26,6 +27,7 @@ usage: gen_enemy_data.py [out.h]   (default: ../../../src/mm6_enemies_data.h)
 """
 import json
 import os
+import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -77,8 +79,9 @@ def mm3_anims(t):
     seq = (t.get("frames") or {}).get("sequence") or []
     out = {}
     for e in seq:
-        if "mm3_anim" in e or "mm4_anim" in e or "mm5_anim" in e:
-            a, i = int(str(e.get("mm3_anim", e.get("mm4_anim", e.get("mm5_anim")))), 16), int(e.get("state", 0))
+        if "mm3_anim" in e or "mm4_anim" in e or "mm5_anim" in e or "mm1_anim" in e:
+            a = e.get("mm3_anim", e.get("mm4_anim", e.get("mm5_anim", e.get("mm1_anim"))))
+            a, i = int(str(a), 16), int(e.get("state", 0))
         else:
             a, i = int(e["anim_id"]), int(e.get("frame_index", e.get("anim_state", 0)))
         out.setdefault(a, {})
@@ -394,9 +397,12 @@ def mm5_boss_type(b):
 
 def mm5_data():
     """MM5 stages 24-31 as mm4_data: [(k, name, rooms, objs, kinds, ids)]; rooms are MM5 rooms
-    (first, last MM5 screen; MM6 page via mm6x5_layout at run time), tiles keyed by CHR-ROM offset."""
+    (first, last MM5 screen; MM6 page via mm6x5_layout at run time), tiles keyed by CHR-ROM offset.
+    A kind also holds the anims gen_mm5_extra_anims.py decoded for it (mm5_extra_anims.json:
+    shots, forms and effects the research left out)."""
     a = json.load(open(os.path.join(HERE, "..", "mm5", "mm5_stage0-3.json")))
     b = json.load(open(os.path.join(HERE, "..", "mm5", "mm5_stage4-7.json")))
+    extra = json.load(open(os.path.join(HERE, "mm5_extra_anims.json")))["anims"]
     # MM5 type ids are global (one AI table, one anim bank per type): both files describe them;
     # a type in both keeps the union of their anims
     gtypes = {}
@@ -475,6 +481,13 @@ def mm5_data():
                             al.append((an, fr)); have[an] = fr; owner[x][an] = c
                         elif have[an] != fr:
                             print(f"MM5 {st['name']}: ${x} child ${c} anim ${an:02X} differs from the parent's: parent's kept")
+                for e in extra:                   # anims the research left out (mm5_extra_anims.json)
+                    if e["stage"] == si and e["root"] == x:
+                        for an, fr in mm3_anims({"frames": {"sequence": e["sequence"]}}):
+                            if an not in have:
+                                al.append((an, fr)); have[an] = fr; owner[x][an] = e["type"]
+                            elif have[an] != fr:
+                                print(f"MM5 {st['name']}: ${x} extra anim ${an:02X} (type ${e['type']}) differs from the kind's: kind's kept")
                 anims[x] = sorted(al)
             def tiles(x, only=None):
                 return {sp["tile"] - MM5_HDR for an, fr in anims[x] if only is None or an in only for _, spr in fr for sp in spr}
@@ -549,6 +562,214 @@ def mm5_data():
                 kinds.append((x, {"name": t.get("name", ""), "anims": anims[x], "hit": hb, "contact": int(t.get("contact_damage") or 0),
                                   "buster": bus, "hp": hp, "sflags": sf}))
             out.append((k, st["name"].split()[0].lower(), room_rows, objs, kinds, ids))
+    return sorted(out)
+
+
+# ---- MM1 (crossover 32-37) ------------------------------------------------------------
+MM1_HDR = 16
+MM1_ITEMS = {"3C", "3D", "3E", "3F", "40", "41"}   # MM6's own pickups (mm6_item; $3C bonus pearl: none)
+MM1_SKIP = {"1B"}                                    # the death explosion: MM6's
+MM1_W = ("buster", "rolling_cutter", "ice_slasher", "hyper_bomb", "fire_storm", "thunder_beam", "super_arm")
+# MM6 weapon each MM1 boss is weak to, standing in for MM1's (Cut <- Super Arm ~ Knight Crusher,
+# Ice <- Thunder Beam ~ Centaur Flash, Bomb <- Fire Storm ~ Flame Blast, Fire <- Ice Slasher ~
+# Blizzard Attack, Elec <- Rolling Cutter ~ Silver Tomahawk, Guts <- Hyper Bomb ~ Yamato Spear)
+MM1_WEAK6 = [0xA, 0xC, 0x8, 0x7, 0xB, 0x5]
+
+
+def mm1_file(v):
+    """'02:$9B00' / '0:9800' (bank:addr) or '0x09B10' (file offset incl. header) -> file offset."""
+    if isinstance(v, int):
+        return v
+    if ":" in v:
+        bank, addr = v.split(":")
+        a = int(addr.lstrip("$"), 16)
+        return MM1_HDR + (0x1C000 + a - 0xC000 if a >= 0xC000 else int(bank, 16) * 0x4000 + a - 0x8000)
+    return int(v, 16)
+
+
+def mm1_data():
+    """MM1 stages 32-37 as mm5_data: [(k, name, rooms, objs, kinds, boss)]. Kinds are per stage
+    and MM1 type (children are real MM1 types: their own kinds), each with its MM1 anim (by the
+    $FF path: anim id = type, frames = the type's slots); the Robot Master is pseudo type $80 + stage
+    holding every anim of its fight by MM1 anim id. Sprite tiles are MM1's own CHR numbers, as MM1
+    loads them: per room (split where a CHR stream record changes a page) the 16 sprite pages
+    $0000-$0FFF (bulk list, the room's column record pages 8-C, the streams), each tile from the
+    page its number falls in. A tile id per (chr, drawn with palette 0/1) and stage: chr $80-$CF
+    keep id chr + $20 where they can; the rest get ids no other tile of a room it shows in uses."""
+    a = json.load(open(os.path.join(HERE, "..", "mm1", "mm1_stage0-2.json")))
+    b = json.load(open(os.path.join(HERE, "..", "mm1", "mm1_stage3-5.json")))
+    bosses = {x["stage"]: x for x in json.load(open(os.path.join(HERE, "..", "mm1", "mm1_bosses.json")))["bosses"]}
+    out = []
+    for src in (a, b):
+        types = {tk.upper(): t for tk, t in src["types"].items()}
+        children = {}
+        def edge(par, ch):
+            par, ch = par.upper(), ch.upper()
+            if par != ch and ch not in MM1_SKIP | MM1_ITEMS and ch not in children.setdefault(par, []):
+                children[par].append(ch)
+        for tk, t in types.items():
+            for c in list(t.get("projectiles") or []) + list(t.get("children") or []) + [d["type"] for d in t.get("children_detail") or []]:
+                edge(tk, c)
+            for par in str(t.get("parent") or "").split("/"):
+                if par and par != "None":
+                    edge(par, tk)
+        for st in src["stages"]:
+            si = int(st["stage"])
+            k = 32 + si
+            boss = bosses[si]
+            btype = "%02X" % (0x80 + si)
+            bscr = boss["room"]["screen"]
+            # rooms: MM1 rooms split where a CHR stream record changes a sprite page
+            init = st.get("initial_chr") or st.get("bulk_chr")
+            base = [None] * 16
+            for c in init:
+                p = int(c["ppu"].lstrip("$"), 16) >> 8
+                for i in range(int(c.get("pages", 1))):
+                    if p + i < 16:
+                        base[p + i] = mm1_file(c["file"]) + 0x100 * i
+            streams = []
+            for o in st["objects"]:
+                if o.get("kind") != "chr_stream":
+                    continue
+                if isinstance(o.get("chr"), dict):
+                    pg, f = int(o["chr"]["dest_ppu"].lstrip("$"), 16) >> 8, mm1_file(o["chr"]["file"])
+                else:
+                    m = re.search(r"\(file (0x[0-9A-Fa-f]+)\) to PPU \$([0-9A-Fa-f]{4})", o["desc"])
+                    pg, f = int(m.group(2), 16) >> 8, int(m.group(1), 16)
+                streams.append((o["screen"], pg, f))
+            rooms = []                                   # (first, last, pages[16], pal2, pal3, record)
+            for ri, r in enumerate(st["rooms"]):
+                scr = r["screens"]
+                first, last = (scr[0], scr[-1]) if "flags" in r else (scr[0], scr[1])
+                pages = list(base)
+                rec = None
+                if ri > 0 and r.get("sprite_chr_pages"):
+                    for c in r["sprite_chr_pages"]:
+                        pages[int(c["ppu"].lstrip("$"), 16) >> 8] = mm1_file(c["file"])
+                    rec = r["column_record"]
+                elif ri > 0 and r.get("column_record"):
+                    for i, c in enumerate(r["column_record"]["chr_pages_0800_0CFF"]):
+                        pages[8 + i] = mm1_file(c["file"])
+                if ri == 0:
+                    rec = r.get("column_record") if "sprite_chr_pages" in r else None
+                sp = r["sprite_palettes"]
+                p2, p3 = (sp["2"], sp["3"]) if isinstance(sp, dict) else (sp[2], sp[3])
+                if first <= bscr <= last:                # the boss room: its page map (bosses.json)
+                    bp = [mm1_file(boss["room"]["chr_pages"]["%X" % i]) for i in range(16)]
+                    if bp != pages:
+                        print(f"MM1 {st['name']}: boss room pages differ from the column record's: bosses.json kept")
+                    pages = bp
+                    p2, p3 = boss["room"]["sprite_palettes"][2], boss["room"]["sprite_palettes"][3]
+                s0 = first
+                for s in range(first, last + 1):
+                    cur = list(pages)
+                    for sc, pg, f in streams:
+                        if first <= sc <= s:
+                            cur[pg] = f
+                    if s == last or any(sc == s + 1 for sc, _, _ in streams):
+                        rooms.append((s0, s, cur, p2, p3, rec))
+                        s0 = s + 1
+            # objects: list order; CHR streams are MM1's page loads (the rooms above); $FE
+            # activators are pseudo kind $FE (secondary = the type they activate); $FF
+            # multi-spawners keep their type with secondary $FF
+            objs = []
+            for o in st["objects"]:
+                if o.get("kind") == "chr_stream":
+                    continue
+                t = o["type"].upper()
+                if t in MM1_SKIP or t == "3C":
+                    continue
+                if o["y"] == 0xFE:
+                    objs.append((o["screen"], o["x"], o["y"], "FE", int(t, 16)))
+                    continue
+                objs.append((o["screen"], o["x"], o["y"], t, 0xFF if o["y"] == 0xFF else 0))
+            def closure(start):
+                res, todo = set(start), list(start)
+                while todo:
+                    for c in children.get(todo.pop(), []):
+                        if c not in res:
+                            res.add(c); todo.append(c)
+                return res
+            kt = dict(types)
+            kt["FE"] = {"name": "activator ($FE record)", "frames": {"sequence": []}, "hitbox": [16, 16], "contact_damage": 0,
+                        "weapon_damage": {}, "spawn_flags": "0x00"}
+            # the Robot Master: every anim of the fight (body, projectiles, common effects)
+            seq = []
+            for grp in ("sprite_types", "projectile_sprite_types", "common_sprite_types"):
+                for t in (boss.get(grp) or {}).values():
+                    seq += t["frames"]["sequence"]
+            wd = {w: v["damage"] for w, v in boss["weapon_damage"].items()}
+            kt[btype] = {"name": boss["name"], "frames": {"sequence": seq}, "hitbox": [2 * boss["hitbox"][0], 2 * boss["hitbox"][1]],
+                         "contact_damage": boss["contact_damage"], "weapon_damage": wd, "hp": boss["hp"], "spawn_flags": "0x00"}
+            room_kinds = []
+            for first, last, *_ in rooms:
+                ks = closure({o[3] for o in objs if first <= o[0] <= last and o[3] not in MM1_ITEMS})
+                if first <= bscr <= last:
+                    ks.add(btype)
+                room_kinds.append({x for x in ks if x in kt})
+            ks = sorted(set().union(*room_kinds), key=lambda x: int(x, 16))
+            missing = {o[3] for o in objs if o[3] not in kt and o[3] not in MM1_ITEMS}
+            if missing:
+                print(f"MM1 {st['name']}: placed types without data: {sorted(missing)}")
+            anims = {x: mm3_anims(kt[x]) for x in ks}
+            def keys(x):
+                return {(hexnum(sp["chr"]), (sp["palette"] & 3) < 2) for _, fr in anims[x] for _, spr in fr for sp in spr}
+            need = [set().union(*[keys(x) for x in rk]) if rk else set() for rk in room_kinds]
+            conflict = {}
+            for n in need:
+                if len(n) > 96:
+                    sys.exit(f"MM1 {st['name']}: a room needs {len(n)} sprite tiles")
+                for key in n:
+                    conflict.setdefault(key, set()).update(n)
+            ids = {}
+            pref = lambda key: 0x80 <= key[0] < 0xD0 and not key[1]
+            for key in sorted(conflict, key=lambda q: (not pref(q), -len(conflict[q]), q)):
+                used = {ids[o] for o in conflict[key] if o in ids}
+                if pref(key) and key[0] + 0x20 not in used:
+                    ids[key] = key[0] + 0x20
+                    continue
+                free = [i for i in list(range(0xF0, 0x100)) + list(range(0xEF, 0x9F, -1)) if i not in used]
+                ids[key] = free[0]
+            # check the page maps against the research's resolved tiles
+            bad = 0
+            for ri, rk in enumerate(room_kinds):
+                pages, rec = rooms[ri][2], rooms[ri][5]
+                for x in rk:
+                    for _, fr in anims[x]:
+                        for _, spr in fr:
+                            for sp in spr:
+                                c = hexnum(sp["chr"])
+                                if pages[c >> 4] is None:
+                                    sys.exit(f"MM1 {st['name']}: no page for chr ${c:02X}")
+                                want = sp.get("tile")
+                                tbr = sp.get("tile_by_stage_record") or {}
+                                if f"{si}/rec{rec}" in tbr:
+                                    want = tbr[f"{si}/rec{rec}"]
+                                elif tbr and not any(q.startswith(f"{si}/") for q in tbr):
+                                    want = None
+                                if want is not None and (x == btype or "tile_by_stage_record" in sp or len(types.get(x, {}).get("stages") or []) <= 1) \
+                                        and want != pages[c >> 4] + (c & 15) * 16:
+                                    bad += 1
+            if bad:
+                print(f"MM1 {st['name']}: {bad} sprite tiles differ from the research's resolved tile (page map used)")
+            room_rows = []
+            for ri, (first, last, pages, p2, p3, _) in enumerate(rooms):
+                tl = sorted((ids[key], pages[key[0] >> 4] + (key[0] & 15) * 16 - MM1_HDR + (0x80000000 if key[1] else 0)) for key in need[ri])
+                room_rows.append((first, last, p2, p3, tl))
+            kinds = []
+            for x in ks:
+                t = kt[x]
+                wd = t.get("weapon_damage") or {}
+                dmg1 = [wd.get(w, 0) if isinstance(wd.get(w, 0), int) else 0 for w in MM1_W] + [0]
+                hb = t.get("hitbox") or [16, 16]
+                kinds.append((x, {"name": t.get("display") or t.get("name", ""), "anims": anims[x], "hit": hb,
+                                  "contact": int(t.get("contact_damage") or 0), "buster": dmg1[0], "hp": int(t.get("hp") or 20),
+                                  "sflags": hexnum(str(t.get("spawn_flags") or "0x00")), "dmg1": dmg1}))
+            bh = boss["hitbox"]
+            brow = (0x80 + si, int(boss["init"]["intro"]["pose_hold_anim_state"]), boss["dmg1"][0], MM1_WEAK6[si], max(boss["dmg1"][1:7]),
+                    boss["room"]["sprite_palettes"][2], boss["room"]["sprite_palettes"][3], hexnum(boss["init"]["intro"]["intro_anim"]),
+                    bh[0], bh[1], boss["dmg1"], int(boss["invincibility_after_hit"]))
+            out.append((k, st.get("short") or st["name"].split()[0].lower(), room_rows, objs, kinds, ids, brow))
     return sorted(out)
 
 
@@ -844,9 +1065,46 @@ def main():
     if not anim_rows:
         anim_rows.append("{0,0,0}")
 
+    # ---- MM1: stages 32-37 (cut ice bomb fire elec guts); tiles from the MM1 PRG by page map ----
+    # Robot Masters k_mm2_boss[32..37]: body = pseudo type $80 + stage, pose / intro as MM3-MM5,
+    # probe = the half-size (MM1's boss spawns standing: origin y + hh = the floor), dmg1 = MM1's
+    # row by MM1 weapon id $5F (P C I B F E G M), iframes = MM1's invulnerability after a hit
+    for k, name, rooms, objs, kinds1, ids, brow in mm1_data():
+        body, pose, buster, weak, weak_dmg, p2, p3, intro, hx, hy, dmg1, iframes = brow
+        boss_rows.append("{0x%02X,0,%d,%d,0x%X,%d,{{%s},{%s}},0x%02X,%d,%d,{0},{0},{0},{%s},%d}" % (
+            body, pose, buster, weak, weak_dmg, ",".join("0x%02X" % (c & 0x3F) for c in p2[1:4]),
+            ",".join("0x%02X" % (c & 0x3F) for c in p3[1:4]), intro, hx, hy, ",".join(str(v) for v in dmg1), iframes))
+        o0, r0, k0 = len(obj_rows), len(room_rows), len(stage_kinds)
+        for o in objs:
+            obj_rows.append("{%d,%d,%d,0x%s,%d}" % o)
+        for first, last, p2, p3, tl in rooms:
+            t0 = len(tile_rows)
+            tile_rows += ["{0x%02X,0x%08X}" % (i, off) for i, off in tl]
+            room_rows.append("{%d,%d,0,{0,0,0,0,0,0},{{%s},{%s}},%d,%d}" % (first, last, ",".join("0x%02X" % (c & 0x3F) for c in p2[1:4]),
+                                                                       ",".join("0x%02X" % (c & 0x3F) for c in p3[1:4]), t0, len(tl)))
+        for x, d in kinds1:
+            f0, a0 = len(frames), len(anim_rows)
+            for an, fr in d["anims"]:
+                anim_rows.append("{0x%02X,%d,%d}" % (an, len(frames) - f0, len(fr)))
+                for dur, spr in fr:
+                    s0 = len(sprites)
+                    for sp in spr:
+                        attr = (sp["palette"] & 3) | (0x20 if sp.get("behind") else 0) | (0x40 if sp["hflip"] else 0) | (0x80 if sp["vflip"] else 0)
+                        sprites.append("{%d,%d,0x%02X,0x%02X}" % (sp["x"], sp["y"], ids[(hexnum(sp["chr"]), (sp["palette"] & 3) < 2)], attr))
+                    frames.append("{%d,%d,%d}" % (s0, len(sprites) - s0, min(dur, 255)))
+            n = len(frames) - f0
+            if not n:
+                frames.append("{%d,0,1}" % len(sprites)); n = 1
+            stage_kinds.append("%d" % len(kind_rows))
+            kind_rows.append('{0x%s,%d,%d,%d,%d,%d,%d,"%s",1,%d,%d,%d,0x%02X,{%s}}' % (
+                x, f0, n, min(d["hit"][0], 255), min(d["hit"][1], 255), d["contact"], d["buster"], d["name"].replace('"', "'")[:40],
+                d["hp"], a0, len(anim_rows) - a0, d["sflags"], ",".join(str(v) for v in d["dmg1"])))
+        if len(kinds1) > 30:
+            sys.exit(f"MM1 {name}: more than 30 kinds")
+        stage_rows.append('{"%s",%d,%d,%d,%d,%d,%d,0,{{0,0,0}}}' % (name, o0, len(obj_rows) - o0, r0, len(rooms), k0, len(kinds1)))
     lines = [
         "/* Generated by tools/crossover/enemies/gen_enemy_data.py from mm2_stage0-3.json and",
-        " * mm2_stage4-7.json, ../mm3, ../mm4 and ../mm5. File offsets into the player's Mega Man 2 / 3 / 4 / 5",
+        " * mm2_stage4-7.json, ../mm3, ../mm4, ../mm5 and ../mm1. File offsets into the player's Mega Man 1 / 2 / 3 / 4 / 5",
         " * (USA) ROMs (no header),",
         " * positions, sizes, timings and NES colour numbers only. */",
         "#pragma once", "#include <stdint.h>", "",
@@ -859,11 +1117,18 @@ def main():
         " * anims = its MM3 animations (k_mm2_anim[anim..anim+nanims-1]) as runs of its frames */",
         "/* game 4: MM4 kind of one stage, as game 3 (anims by MM4 anim id, tiles from the MM4 PRG);",
         " * sflags = MM4 spawn flags (bit 3: may be 48 px off screen)",
-        " * game 5: MM5 kind, as game 4 (anims by MM5 anim id, tiles from the MM5 CHR-ROM) */",
+        " * game 5: MM5 kind, as game 4 (anims by MM5 anim id, tiles from the MM5 CHR-ROM)",
+        " * game 1: MM1 kind of one stage (one per MM1 type, children too; anim id = the type, frames = its",
+        " * anim slots; the Robot Master $80 + stage: every anim of the fight by MM1 anim id), hp = 20 (MM1's",
+        " * spawn hp; bosses 28), sflags = MM1 spawn flags (06:$A380: bit4 gravity, bit2 shootable, bit1 contact,",
+        " * bit0 tile collision, bit5 hidden, bit6 facing right), dmg1 = MM1 damage per MM1 weapon id $5F",
+        " * (P C I B F E G M; plain subtraction from hp) */",
         "typedef struct { uint8_t type; uint16_t frame; uint8_t frames, hit_w, hit_h, contact, buster; const char *name;",
-        "                 uint8_t game, hp; uint16_t anim; uint8_t nanims, sflags; } Mm2Kind;",
+        "                 uint8_t game, hp; uint16_t anim; uint8_t nanims, sflags; uint8_t dmg1[8]; } Mm2Kind;",
         "typedef struct { uint8_t id, first, n; } Mm2Anim;     /* MM3 anim id, first frame (kind-relative), frames */",
-        "typedef struct { uint8_t tile; uint32_t off; } Mm2Tile;   /* sprite tile id <- MM3 / MM4 file offset (no header) */",
+        "/* sprite tile id <- MM3 / MM4 / MM5 file offset (no header); MM1: PRG offset, bit 31 = a tile MM1 draws",
+        " * with sprite palette 0 / 1 (MM6's own rows, colour order 0F 0F light dark: its pixels 1 2 3 become 2 3 1) */",
+        "typedef struct { uint8_t tile; uint32_t off; } Mm2Tile;",
         "/* MM4: screen = MM4 screen (MM6 page via mm6x4_layout), secondary = sub-type of $C1 (items) and $80 (parts);",
         " * MM5: screen = MM5 screen (mm6x5_layout), secondary = sub-type of $B6 (items, Beat plates) */",
         "typedef struct { uint8_t screen, x, y, type, secondary; } Mm2Obj;",
@@ -891,8 +1156,12 @@ def main():
         "/* crossover stage order: MM2 heat, air, wood, bubble, quick, flash, metal, crash,",
         " * MM3 needle, magnet, gemini, hard, top, snake, spark, shadow,",
         " * MM4 bright, toad, drill, pharaoh, ring, dust, dive, skull (rooms = MM4 sections, by MM4 screen),",
-        " * MM5 gravity, wave, stone, gyro, star, charge, napalm, crystal (rooms = MM5 rooms, by MM5 screen) */",
-        "static const Mm2Stage k_mm2_stage[32] = {", ",\n".join(stage_rows), "};", "",
+        " * MM5 gravity, wave, stone, gyro, star, charge, napalm, crystal (rooms = MM5 rooms, by MM5 screen),",
+        " * MM1 cut, ice, bomb, fire, elec, guts (rooms = MM1 rooms split at CHR streams, by MM1 screen;",
+        " * pal = sprite rows 2-3 colours 1-3 in MM1's order, for reference: mm6_crossover1.c sets them;",
+        " * objects: type $FE = an activate record (secondary = the type it activates), secondary $FF =",
+        " * a multi-spawner record) */",
+        "static const Mm2Stage k_mm2_stage[%d] = {" % len(stage_rows), ",\n".join(stage_rows), "};", "",
         "/* Robot Master of stage k: body kind ($80+k), projectile kinds $90+4k.., entrance",
         " * pose anim id, MM2 buster damage (Difficult), MM6 weapon id it is weak to and that",
         " * weapon's damage (MM2's best), sprite palettes 2-3 of the boss room.",
@@ -905,10 +1174,14 @@ def main():
         " * balloon dive ring drill dust pharaoh flash skull; flash $FF = freezable)",
         " * MM5 (k 24-31): body = MM5 routine type, pose / intro as MM4; probe_x/y = the drop's landing",
         " * (the feet are probe_y below the origin), dmg5 = MM5 damage per MM5 weapon id (P water gyro",
-        " * crystal napalm arrow stone gravity charge star coil jet beat) */",
+        " * crystal napalm arrow stone gravity charge star coil jet beat)",
+        " * MM1 (k 32-37): body = pseudo type $80 + stage (one kind: body, projectiles, effects by MM1 anim",
+        " * id), pose / intro as MM3; probe_x/y = MM1's half-size (it spawns standing: feet probe_y below the",
+        " * origin); dmg1 = MM1 damage per MM1 weapon id $5F (P C I B F E G M; 0 still counts as a hit),",
+        " * iframes = MM1's invulnerability after a hit (F:$C994: 30 or 63 frames); pal in MM1's order */",
         "typedef struct { uint8_t body, nproj, pose, buster, weak, weak_dmg; uint8_t pal[2][3];",
-        "                 uint8_t intro, probe_x, probe_y, dmg3[9], dmg4[14], dmg5[13]; } Mm2Boss;",
-        "static const Mm2Boss k_mm2_boss[32] = {", ",\n".join(boss_rows), "};",
+        "                 uint8_t intro, probe_x, probe_y, dmg3[9], dmg4[14], dmg5[13], dmg1[8], iframes; } Mm2Boss;",
+        "static const Mm2Boss k_mm2_boss[%d] = {" % len(boss_rows), ",\n".join(boss_rows), "};",
         "enum {", ",\n".join(boss_enum), "};", ""]
     open(OUT, "w").write("\n".join(lines))
     print(f"{OUT}: {len(kinds)} kinds, {len(frames)} frames, {len(sprites)} sprites, {len(obj_rows)} objects, {len(room_rows)} rooms")

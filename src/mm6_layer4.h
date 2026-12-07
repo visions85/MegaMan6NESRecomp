@@ -36,7 +36,12 @@
  * fourth hook (3E:C1EF, mm6.x4.layer-v, right after $03's $2006 writes) writes
  * $2006 / $2005 / $2005 / $2006 with cyc_mod_io_write (a CPU store's own bus
  * cycle) in the hblank: any nametable, pixel row and x from the split's line on.
- * Debug: MM6_LAYER_TRACE=1 (per-line v around the splits), MM6_LAYER_OFF=1. */
+ * [S] The NMI runs the sound driver for such a chain with IRQs let in (the sound hook clears the
+ * I flag): before that, a long NMI tail held the first IRQ past its line and the frame lost the
+ * whole chain (column uploads, sound effects, a player hit).
+ * [T] `topx` / `top_x`: the top part's x set by the NMI ($069D), no split needed for it.
+ * Debug: MM6_LAYER_TRACE=1 (per-line v around the splits, "MISS" for a frame drawn without the
+ * applied splits; =2 dumps that frame's lines), MM6_LAYER_OFF=1. */
 #ifndef MM6_LAYER4_H
 #define MM6_LAYER4_H
 #include <stdint.h>
@@ -86,6 +91,10 @@ typedef struct {
      * from the split's first line on (no "+2 px", no coarse-x-0 line). The NMI runs the sound driver. */
     uint8_t nsplit;      /* 0..MM6X4_SPLITS */
     Mm6x4Split split[MM6X4_SPLITS];
+    /* [T] the top part's x: with topx = 1 the lines above the first IRQ scroll to x = top_x instead
+     * of the camera's. MM6's NMI applies it ($069D = top_x - $F7: no IRQ needed, as MM5's NMI sets
+     * its top band's x); splits with cam = 1 still get the camera's x. */
+    uint8_t topx, top_x;
 } Mm6x4Layer;
 
 /* Ask for the layer this frame (crossover stage k = 16-23, [F5] or 24-31 for MM5: `screen` is then an

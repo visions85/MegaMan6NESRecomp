@@ -163,7 +163,7 @@ static int equip(int next,int cancel) {
 static const char *weapon_name(int v) {
     static const char *const mm6[10]={"M.BUSTER","Y.SPEAR","W.STORM","B.ATTACK","F.BLAST","PLANT.B","KNIGHT.C","SILVER.T","C.FLASH","BEAT"};
     if(v>=0 && v<=9)return mm6[v];
-    int k=v>=0xA0?33+v-0xA0:v>=0x28 && v<=0x3D?v-0x27:v>=0x5C?v-0x45:0;
+    int k=mm6_weapons_value_k(v);
     return k?mm6_weapons_name(k):NULL;
 }
 static int dispatch(uint16_t address) {
@@ -271,7 +271,7 @@ static bool option(void *ctx,const char *name,const char *value) {
     }
     if(!strcmp(name,"--mm6-controls-log")){if(s_log)fclose(s_log);s_log=fopen(value,"w");return s_log!=NULL;}
     if(!strcmp(name,"--mm2-rom")){mm6_select_add_rom(value,2);return mm6_crossover_set_mm2_rom(value);}
-    if(!strcmp(name,"--mm1-rom"))return mm6_select_add_rom(value,1)!=0;
+    if(!strcmp(name,"--mm1-rom")){mm6_select_add_rom(value,1);return mm6_crossover_set_mm1_rom(value);}
     if(!strcmp(name,"--mm3-rom")){mm6_select_add_rom(value,3);return mm6_crossover_set_mm3_rom(value);}
     if(!strcmp(name,"--mm4-rom")){mm6_select_add_rom(value,4);return mm6_crossover_set_mm4_rom(value);}
     if(!strcmp(name,"--mm5-rom")){mm6_select_add_rom(value,5);return mm6_crossover_set_mm5_rom(value);}
@@ -446,7 +446,7 @@ const CycHostExtras *cyc_host_extras(void) {
         {"--no-flicker",true,"on|off: complete native sprite presentation"},
         {"--slowdown-reduction",true,"on|off: extra native CPU time to reduce slowdown"},
         {"--mm2-rom",true,"FILE: Mega Man 2 (USA) for the crossover banks"},
-        {"--mm1-rom",true,"FILE: Mega Man (USA), boss portraits for the stage select"},
+        {"--mm1-rom",true,"FILE: Mega Man (USA) for the crossover banks and the stage select"},
         {"--mm3-rom",true,"FILE: Mega Man 3 (USA) for the crossover banks"},
         {"--mm4-rom",true,"FILE: Mega Man 4 (USA) (Rev 1 or Rev 0) for the crossover banks"},
         {"--mm5-rom",true,"FILE: Mega Man 5 (USA) for the crossover banks and the stage select"},
@@ -454,7 +454,7 @@ const CycHostExtras *cyc_host_extras(void) {
         {"--progress-file",true,"FILE: crossover progress save (headless runs save only with this)"},
         {"--mm2-dump",true,"FILE: QA, write the patched PRG (holds ROM data; keep local)"},
         {"--mm2-checkpoint",true,"FRAME:PAGE: QA, respawn page after the next death"},
-        {"--mm2-stage",true,"heat|air|wood|bubble|quick|flash|metal|crash: test an MM2 stage in the Blizzard Man slot"},
+        {"--mm2-stage",true,"NAME: test a crossover stage in the Blizzard Man slot (MM2 heat..crash, MM3 needle..shadow, MM4 bright..skull, MM5 gravity..crystal, MM1 cut ice bomb fire elec guts)"},
         {"--world-audit",true,"FILE: native horizontal terrain conformance for QA"},
         {"--wide",true,"on|off: development authored horizontal terrain"},
         {"--aspect",true,"fit|stock|16-9|21-9|32-9: development terrain aspect"},

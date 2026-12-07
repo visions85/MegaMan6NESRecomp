@@ -718,7 +718,11 @@ MM5 runs MM4's engine at other addresses, so section 9 applies, with these diffe
   mm5_stage0-3.json`, `mm5_stage4-7.json`, global type ids, anims unioned); every descendant's anims
   (`parent` / `parents`) merged into the placed root kind by MM5 anim id (= MM5 sub-type). Anim ids are
   per anim bank, so a child's id can clash with the parent's: the generator keeps the parent's and says
-  so (Stone $63/$8C/$01 anim $42, $BD/$5E $92; Charge and Napalm $33/$01 $42). Lookup:
+  so (Stone $63/$8C/$01 anim $42, $BD/$5E $92; Charge and Napalm $33/$01 $42). Anims the research
+  leaves out come from `mm5_extra_anims.json` (made by `gen_mm5_extra_anims.py MM5_ROM`: positions,
+  timings, tile offsets only; add a row to its EXTRA list for another one) and are merged into the
+  root kind the same way: Wave $44 <- $B5 (the Octoper's shot, type $4E), Crystal $13 <- $29 (the
+  bomber's flight after the drop) and $2A (its drop effect, type $01). Lookup:
   `mm6_ai5_<stage>(type)` then `mm6_boss5_<stage>(type)` over all 16 files, then the framework (B6
   plates), first non-NULL wins. Kinds without an AI are not spawned; `MM6_MM5_IDLE=1` shows them
   standing in their first anim (QA: positions, tiles, palettes).
@@ -739,8 +743,21 @@ MM5 runs MM4's engine at other addresses, so section 9 applies, with these diffe
   (117: 59), Napalm room 8 (119: 59 B6), Napalm room 12 (101: 24 33). The generator prints the list.
 - Palettes: sprite rows 2-3 come from MM5's room palette records (`mm6_crossover5.c`); row 1 is MM6's.
 - Damage (`en_take_hits`, game 5; MM5 1C:809D): buster table nonzero = 1, full charge 3, 0 = tink; MM5
-  weapons `mm6_weapons_mm5_damage(type, shot)` (W) & $7F; bit 7 with Water Wave (1) / Star Crash (9) =
-  deleted outright; other weapons their own damage. After a hit, 8 frames of stun in which hits do
+  weapons `mm6_weapons_mm5_damage(type, shot)` (W) & $7F; other weapons their own damage. Bit 7 with
+  Water Wave (1) / Star Crash (9) (MM5 1C:80B5) = deleted outright before anything else (shield class,
+  stun, hp $7F included): fate 2 (no explosion, no drop), checked by `en_take_hits` on `kd->type` only.
+  A child spawned as its parent's kind (or a boss projectile) has its own MM5 type: its AI checks it
+  itself with `src/mm6_enemies5_shots.h` (shared by every MM5 AI file): `wiped5(o, type)` (Water/Star
+  hit with the type's bit 7 -> fate 2, before shield / stun / hp) and `class5(o, type, contact)` for
+  states whose shape has bit 6 clear: `wpn_hit` writes no inbox for the shield classes, so while
+  Water/Star is selected such an object takes class 1 with hp 0 (9067 then lets the wave go on, as
+  MM5's does); else MM5's other rule (1C:809D): the selected weapon's entry (the buster's for non-MM5
+  weapons) & $7F zero = the shot passes (class D), nonzero = tink (class 6). Shootable children (shape
+  bit 6 set) use the file's `hits5`, which checks `wash5(type)` first. Placed MM5 types with bit-7
+  entries: only $26 (falling crystal); children / projectiles, all done: $2C $51 $55 (Stone file),
+  $55 (Gyro, Napalm, Charge files), $58 $61 (Gravity), $37 $9B (Wave), $3C $3F $9D (Star), $2D
+  (Crystal), bosses' $6A $6C $6F $80 $82 $84 $85 $87 $8A $8B and Star Man's shield $8E (shape bit 6
+  set: tinks, class 1 only while Water Wave is selected). After a hit, 8 frames of stun in which hits do
   nothing (`EN5_STUN`, O_FLAGS bits 2-3). hp $7F = immune. Enemies have their real MM5 hp (set by the
   framework). Gravity Hold kills (`mm6_weapons_mm5_gravity_kill(slot)`): `en_take_hits` returns 2 and
   gives the object phase `EN5_FALL_UP` ($FF, reserved): it then falls up off the screen without its AI.
@@ -799,17 +816,24 @@ in `mm6_tick5_<stage>()` (called every frame while the stage is in play). Platfo
   (`mm6_enemies5_gravity.c` should write them as invisible objects calling `en5_set_flipped`), Gravity
   Man's own flip too. Objects: `en_fall5(o, foot, head, xs, n)` = `en_fall4` when `!o->up`, else
   gravity toward the ceiling (cap 7) and landing on it; set `o->up` to the side the object is on.
-  Limits: MM6's O_FLAGS bit 7 flips each tile only (no y-offset mirror), so sprites taller than one tile
-  row look wrong upside down until vflipped framesets are built (`build_stage`: dy' = -8 - dy, attr ^
-  $80, sharing the stage's 256 sprite ids). The PLAYER's inverted physics, camera (y < 8 always scrolls
-  up when flipped) and pit death above the screen are not done: they need hooks in MM6's player code
-  (bank 1B equivalents in MM6: gravity in its E7B7-like mover, landing on ceilings, the screen-edge
-  transitions) and belong to the set-piece worker.
+  Sprites: MM6's O_FLAGS bit 7 mirrors the whole frame vertically (3F:E391: y = y - 8 - dy, as MM5's
+  $F8 - dy), so flipped objects of any height draw right with their normal framesets. The PLAYER's
+  inverted physics are `src/mm6_gravity5.c` (B1): MM6's player mover mirrored while `en5_flipped()`,
+  ceiling landing, sprite flip, scroll up below y $0B, leaving the top = pit death (12 hooks
+  `mm6.grav5.*` in game.toml). Not mirrored: standing on class-5 objects or Rush while flipped,
+  ladders (disabled while flipped), the jet forms; MM6 still scrolls down at y >= $E3.
 - **Split bands (Wave's jet-ski parallax, Gyro's lift A, Star's water bob, Charge's train parallax,
   Napalm's BG-layer enemy band):** `mm6_layer4.h` now takes k 24-31 (`[F5]`): `mm6x4_layer(k, &l)` with
   `l.screen` an MM5 screen (0-95) drawn from MM5's stage bank; `mm6x4_layer_probe(k, fn)` for the
   collision rule; `mm6x5_frame` runs `mm6x4_layer_frame(k)`. Ask every frame from the owner's AI as in
   section 10.
+  `l.topx` / `l.top_x` set the top band's x through the NMI ($069D, as MM5's NMI does) instead of an
+  early split. Mod-written chains no longer lose frames: `on_sound` (3E:C0A9) lets the split IRQs
+  interrupt the NMI's sound-driver tail while a mod chain is shown (they touch only PPU and MMC3 IRQ
+  registers); `MM6_LAYER_TRACE=1` prints "MISS frame N" for a frame that did not show its splits.
+- **BG palette rows from an AI:** `mm6x5_bg_row(k, row, c[3])` (`mm6_crossover5.h`) sets colours 1-3
+  of a BG row in the stage's palette record and stops that row's palette animation; `c = NULL` puts
+  the room's own colours back. Used by Wave's Octoper and Napalm's drill.
 - **Wave:** spouts ($27) are an ordinary object (rise when the player is within 32 x 24, not
   shootable). The jet-ski run is compressed by 36 screens (the layout repeats one screen); a jet-ski
   set piece needs the player state (MM5 state 4: x += 3 / f, camera 3 px / f) and the parallax band;

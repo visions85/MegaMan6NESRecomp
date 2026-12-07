@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""MM2, MM3 and MM4 weapon sprite data for the MM6 recomp (src/mm6_weapons_data.h).
+"""MM2, MM3, MM4, MM5 and MM1 weapon sprite data for the MM6 recomp (src/mm6_weapons_data.h).
 
 Weapons 1-8 are MM2's (mm2_weapons.json), 9-19 MM3's (../mm3/mm3_weapons.json):
 9 Needle, 10 Magnet, 11 Gemini, 12 Hard, 13 Top, 14 Snake, 15 Spark, 16 Shadow
@@ -69,11 +69,34 @@ tile ids:
     pellet (weapon 0's sub $18) is added: B fires it while Beat is out.
   Napalm Bomb: the explosion is MM5's own (sub $42, 7 tiles; 14 in all).
 
+MM1 weapons 43-49 (../mm1/mm1_weapons.json; MM1 is CHR-RAM: tile offsets index
+the player's MM1 PRG, no header): 43 Rolling Cutter, 44 Super Arm, 45 Ice
+Slasher, 46 Hyper Bomb, 47 Fire Storm, 48 Thunder Beam, 49 Magnet Beam (MM1 $5F
+ids 1 6 2 3 4 5 7). Their kinds go to a fourth sprite bank pair
+(WPN_KINDS1_FIRST on). They use tile sets as MM5's do (WpnSet.raw: see the
+header). MM1's sprite palette order differs (0F light dark 0F against MM6's 0F
+0F light dark): tiles drawn with palettes 0-1 are remapped when poked (pixel
+1/2/3 -> 2/3/1); palettes 2-3 are the MM1 room's, loaded in MM1's order by
+mm6_crossover1.c, so those tiles stay raw. Fitting MM1 into $71-$7F (15 tiles):
+  Thunder Beam (16): the vertical beams' near-empty tile $EB (5 px) shows $EE
+    (8 px differ).
+  Super Arm (17: block 16 + quarter): set 0 = the block of the Cut stage page
+    (b1:$9600: its tiles $E8 $EA $EC-$EF are copies of $E0 $E2 $E4-$E7, so 10
+    distinct tiles) + the quarter $FF; set 1 = Guts Man's stage
+    block (MM1's page 6:$B2E1/$B2EC[5] = b1:$BE00, MM1 draws it with the room's
+    palette 3 there) whose bottom-right tile $EF shows $E9 mirrored (20 of 64 px
+    differ); set 2 = that stage's quarter (palette 3). Block and quarters
+    never show together.
+  Thunder Beam also breaks Guts blocks into Super Arm's quarters (MM1
+    guts_block_pickup): those two kinds (6D, 56) are its sets 1 and 2.
+
 usage: gen_weapon_data.py [mm2_weapons.json] [out.h]
 """
 import json, os, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+# MM1 weapons 43-49 (MM1_FRAMEWORK.md section 0): menu names; MM1 $5F ids 1 6 2 3 4 5 7
+MM1_NAMES = ["R.CUTTER", "S.ARM", "I.SLASHR", "H.BOMB", "F.STORM", "T.BEAM", "M.BEAM"]
 SRC = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "mm2_weapons.json")
 OUT = sys.argv[2] if len(sys.argv) > 2 else os.path.join(HERE, "../../../src/mm6_weapons_data.h")
 
@@ -138,6 +161,23 @@ WEAPONS5 = [
     (0x5, "S.ARROW",  ["20"], {"icon": ("20", 0)}),
     (0xC, "BEAT",     ["9B", "9C"], {"icon": ("9C", 0), "merge": {"9C": {9: 0}}, "extra_kinds": [(0, "18")]}),
 ]
+# MM1 weapons 43-49: sprite kinds (JSON sprite type; tile set; page: ROM offset of
+# the tiles $E0-$EF the frames use instead of the JSON's; layout: the type whose
+# frames are drawn; pal: sprite palette; merge: chr -> (chr shown, hflip $40); from:
+# the weapon whose JSON has the type)
+WEAPONS1 = {
+    43: {"kinds": [{"type": "5B"}]},
+    44: {"kinds": [{"type": "6C", "merge": {0xE8: (0xE0, 0), 0xEA: (0xE2, 0), 0xEC: (0xE4, 0), 0xED: (0xE5, 0),
+                                            0xEE: (0xE6, 0), 0xEF: (0xE7, 0)}}, {"type": "6D"},
+                   {"type": "32", "set": 1, "layout": "6C", "page": 0x7E00, "pal": 3, "merge": {0xEF: (0xE9, 0x40)}},
+                   {"type": "56", "set": 2}]},
+    45: {"kinds": [{"type": "5C"}]},
+    46: {"kinds": [{"type": "5D"}, {"type": "5F"}]},
+    47: {"kinds": [{"type": "60"}, {"type": "61"}]},
+    48: {"kinds": [{"type": t, "merge": {0xEB: (0xEE, 0)}} for t in ("62", "63", "64", "65", "66", "67", "68", "69", "6A", "6B")] +
+                  [{"type": "6D", "from": 44, "set": 1}, {"type": "56", "from": 44, "set": 2}]},
+    49: {"kinds": [{"type": "5E"}]},
+}
 # MM5 menu cursor of each MM5 weapon id (01:$85E1 inverted): Mega Man's colours at 01:$854B + 4 * cursor
 MM5_CURSOR = {0x1: 1, 0x2: 2, 0x3: 3, 0x4: 4, 0x5: 5, 0x6: 8, 0x7: 9, 0x8: 10, 0x9: 11, 0xC: 6}
 MM5_PAL = 0x254B                    # 01:$854B in the headerless PRG
@@ -269,15 +309,70 @@ def main():
             nsets = max(i for i in range(8) if set_off[i]) + 1 if any(set_off) else 0
             first_set = len(sets)
             for i in range(nsets):
-                sets.append("{%d,%d}" % (len(tset), len(set_off[i])))
+                sets.append("{%d,%d,0}" % (len(tset), len(set_off[i])))
                 tset.extend(set_off[i])
             tile_off = set_off[0]
         offs = ",".join("0x%05X" % o for o in tile_off) or "0"
         infos.append('{"%s",%d,%d,%d,{%s},{0x%02X,0x%02X,0x%02X},%d,%d,%d,0x%05X,%d,%d}' % (
             name, first_kind, ntypes, len(tile_off), offs, pal[0], pal[1], pal[2], first_icon, len(icons) - first_icon, game,
             pal_off, first_set, nsets))
+    # MM1 weapons 43-49 (../mm1/mm1_weapons.json; the fourth sprite bank pair)
+    kinds1_first = len(kinds)
+    j1 = json.load(open(os.path.join(HERE, "..", "mm1", "mm1_weapons.json")))
+    weapons1 = {int(w["mod_weapon"]): w for w in j1["weapons"] if w["mod_weapon"] is not None}
+    for k, name in zip(range(43, 50), MM1_NAMES):
+        w = weapons1[k]
+        spec = WEAPONS1[k]
+        set_of = [{} for _ in range(4)]      # per tile set: ROM offset -> MM6 tile
+        set_off = [[] for _ in range(4)]
+        set_raw = [0] * 4
+        first_kind = len(kinds)
+        for kd in spec["kinds"]:
+            t, st, page, merge1 = kd["type"], kd.get("set", 0), kd.get("page"), kd.get("merge", {})
+            src_t = weapons1[kd.get("from", k)]["sprite_types"][kd.get("layout", t)]["frames"]
+            seq = src_t["sequence"]
+            first_frame = len(frames)
+            for f in seq:
+                first = len(spr)
+                for s in f["sprites"]:
+                    c, flip = s["chr"], 0
+                    if c in merge1:
+                        c, flip = merge1[c]
+                    off = page + (c - 0xE0) * 16 if page is not None else s["tile"] - 16 + (c - s["chr"]) * 16
+                    pal = kd.get("pal", s["palette"] & 3)
+                    if pal >= 2:
+                        set_raw[st] = 1
+                    d, o = set_of[st], set_off[st]
+                    if off not in d:
+                        if len(d) == NTILES:
+                            sys.exit("%s set %d: more than %d tiles" % (w["name"], st, NTILES))
+                        d[off] = FIRST_TILE + len(d)
+                        o.append(off)
+                    attr = pal | (0x40 if s["hflip"] else 0) ^ flip | (0x80 if s["vflip"] else 0)
+                    spr.append("{%d,%d,0x%02X,0x%02X}" % (s["x"], s["y"], d[off], attr))
+                frames.append("{%d,%d,%d,%d}" % (first, len(spr) - first, max(1, f["duration"]), 1 if f.get("end") else 0))
+            kinds.append("{0x%s,%d,%d}" % (t[:2], first_frame, len(seq)))
+        # icon: one of the weapon's frames, centred on the cell (cropped to 16 x 16)
+        first_icon = len(icons)
+        it, ia = w["menu_icon"]["type"], w["menu_icon"]["anim_id"]
+        sp = w["sprite_types"][it]["frames"]["sequence"][ia]["sprites"]
+        cx = (min(s["x"] for s in sp) + max(s["x"] for s in sp) + 8) // 2
+        cy = (min(s["y"] for s in sp) + max(s["y"] for s in sp) + 8) // 2
+        for s in sp:
+            attr = (s["palette"] & 3) | (0x40 if s["hflip"] else 0) | (0x80 if s["vflip"] else 0)
+            icons.append("{%d,%d,0x%05X,0x%02X}" % (s["x"] - cx, s["y"] - cy, s["tile"] - 16, attr))
+        nsets = max(i for i in range(4) if set_off[i]) + 1
+        first_set = len(sets)
+        for i in range(nsets):
+            sets.append("{%d,%d,%d}" % (len(tset), len(set_off[i]), set_raw[i]))
+            tset.extend(set_off[i])
+        pal = [int(c, 16) for c in w["megaman_palette_sprite0_colors_1_3"]]
+        offs = ",".join("0x%05X" % o for o in set_off[0])
+        infos.append('{"%s",%d,%d,%d,{%s},{0x%02X,0x%02X,0x%02X},%d,%d,1,0x00000,%d,%d}' % (
+            name, first_kind, len(spec["kinds"]), len(set_off[0]), offs, pal[0], pal[1], pal[2], first_icon,
+            len(icons) - first_icon, first_set, nsets))
     out = [
-        "/* Generated by tools/crossover/weapons/gen_weapon_data.py from mm2_weapons.json, mm3_weapons.json, mm4_weapons.json and mm5_weapons.json. Do not edit. */",
+        "/* Generated by tools/crossover/weapons/gen_weapon_data.py from mm2_weapons.json, mm3_weapons.json, mm4_weapons.json, mm5_weapons.json and mm1_weapons.json. Do not edit. */",
         "#ifndef MM6_WEAPONS_DATA_H", "#define MM6_WEAPONS_DATA_H", "#include <stdint.h>",
         "/* sprite: offset from the object origin (MM2's, drawn facing left), MM6 tile id",
         " * ($71-$7F), OAM attribute (palette, $40 hflip, $80 vflip) */",
@@ -292,9 +387,9 @@ def main():
         "    uint8_t ntiles; uint32_t tile[%d]; /* ROM offsets of tiles $71.. (MM2 PRG / MM3 PRG+CHR / MM4 PRG) */" % NTILES,
         "    uint8_t pal[3];                    /* Mega Man's sprite palette 0 colours 1-3 */",
         "    uint8_t icon, nicon;               /* k_wpn_icon range */",
-        "    uint8_t game;                      /* 2 MM2, 3 MM3, 4 MM4, 5 MM5 */",
+        "    uint8_t game;                      /* 1 MM1, 2 MM2, 3 MM3, 4 MM4, 5 MM5 */",
         "    uint32_t pal_off;                  /* MM5: ROM offset of the 3 colours (pal[] unused) */",
-        "    uint8_t set, nsets;                /* MM5: k_wpn_set range (tile sets; set 0 = tile[]) */",
+        "    uint8_t set, nsets;                /* MM5 / MM1: k_wpn_set range (tile sets; set 0 = tile[]) */",
         "} WpnInfo;",
         "static const WpnSpr k_wpn_spr[] = {%s};" % ",".join(spr),
         "static const WpnFrame k_wpn_frame[] = {%s};" % ",".join(frames),
@@ -302,8 +397,11 @@ def main():
         "#define WPN_KINDS %d" % len(kinds),
         "#define WPN_KINDS4_FIRST %d    /* MM4 kinds: the second sprite bank pair */" % kinds4_first,
         "#define WPN_KINDS5_FIRST %d    /* MM5 kinds: the third sprite bank pair */" % kinds5_first,
-        "/* MM5 tile sets: first entry in k_wpn_tset (ROM offsets of tiles $71..), count */",
-        "typedef struct { uint16_t first; uint8_t n; } WpnSet;",
+        "#define WPN_KINDS1_FIRST %d    /* MM1 kinds: the fourth sprite bank pair */" % kinds1_first,
+        "/* MM5 / MM1 tile sets: first entry in k_wpn_tset (ROM offsets of tiles $71..), count;",
+        " * raw: MM1 tiles drawn with a room palette (2-3, MM1's colour order) are poked as they",
+        " * are, the others (palettes 0-1, Mega Man's) with MM1's pixel values 1/2/3 -> 2/3/1 */",
+        "typedef struct { uint16_t first; uint8_t n, raw; } WpnSet;",
         "static const WpnSet k_wpn_set[] = {%s};" % ",".join(sets),
         "static const uint32_t k_wpn_tset[] = {%s};" % ",".join("0x%05X" % o for o in tset),
         "static const WpnIconSpr k_wpn_icon[] = {%s};" % ",".join(icons),
@@ -311,7 +409,8 @@ def main():
         " * MM3 weapons 9-19: Needle, Magnet, Gemini, Hard, Top, Snake, Spark, Shadow, Rush Coil, Jet, Marine;",
         " * MM2 items 20-22: Item-1, Item-2, Item-3;",
         " * MM4 weapons 23-32: Flash, Rain, Drill, Pharaoh, Ring, Dust, Dive, Skull, Wire, Balloon;",
-        " * MM5 weapons 33-42: Gravity, Water, Stone, Gyro, Star, Charge, Napalm, Crystal, Super Arrow, Beat */",
+        " * MM5 weapons 33-42: Gravity, Water, Stone, Gyro, Star, Charge, Napalm, Crystal, Super Arrow, Beat;",
+        " * MM1 weapons 43-49: Cutter, Super Arm, Ice, Bomb, Fire, Thunder, Magnet */",
         "#define WPN_COUNT %d" % len(infos),
         "/* Rush Marine's ridden sets: ROM offsets of MM6 sprite tiles WPN_RIDE_FIRST.. */",
         "#define WPN_RIDE_FIRST 0x%02X" % RIDE_FIRST,

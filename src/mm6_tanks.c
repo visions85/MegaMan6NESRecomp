@@ -98,7 +98,7 @@ static const uint8_t k_m_mm6[][2] = {
 };
 int mm6_tanks_placed(int stage, int index, uint8_t type, uint8_t sub)
 {
-    if (stage >= 24 && type == 0xB6 && sub == 0x73) return K_M;      /* MM5's M-tank */
+    if (stage >= 24 && stage < 32 && type == 0xB6 && sub == 0x73) return K_M;   /* MM5's M-tank */
     for (unsigned i = 0; i < sizeof k_w_spot / sizeof k_w_spot[0]; ++i)
         if (k_w_spot[i][0] == stage && k_w_spot[i][1] == index) return K_W;
     for (unsigned i = 0; i < sizeof k_m_spot / sizeof k_m_spot[0]; ++i)
