@@ -59,7 +59,15 @@ build/MegaMan6Recomp "<MM6 ROM>" --mm-rom-dir "/mnt/games/MiSTer/games/NES/1 US 
 - macOS test build on the user's MacBook (ssh `macbook`): sync with
   `rsync -a --delete --exclude=/build --exclude=/build-mac --exclude=/shots --exclude=/build.log --exclude=/configure.log --exclude='.git' --exclude='*.o' ./ macbook:mm-build/MegaMan6NESRecomp/`
   then `ninja -C build-mac` there (Homebrew: `eval "$(/opt/homebrew/bin/brew shellenv zsh)"`). **Never drop
-  `--exclude=/build-mac`.** `tools/crossover/package_macos.sh` (run on the Mac) makes the .app.
+  `--exclude=/build-mac`.** `tools/crossover/package_macos.sh [--dmg]` (run on the Mac) makes a self-contained
+  `~/Applications/Mega Man 6 Crossover.app` (+ `build-mac/Mega Man 6 Crossover.dmg`): the Homebrew dylibs
+  (SDL2-compat + its dlopen'd SDL3, freetype, harfbuzz and deps) are copied into `Contents/Frameworks` and
+  relinked to `@rpath`, ad-hoc signed. Nothing is written into the bundle: `src/mm6_macos.c` overrides
+  `SDL_GetBasePath` with `MM6_BASE_DIR`, which the launcher sets to `~/Library/Application Support/Mega Man 6
+  Crossover` (config, mods/state.toml, saves, diagnostics via `NESRECOMP_DIAGNOSTICS_DIR`, last-run.log;
+  assets/ and mods/packages/ relinked into the bundle each launch). ROM folder: `MM6_ROM_DIR`, the remembered
+  `rom-dir`, `ROMs/` there, `~/mm-roms`, else a one-time folder prompt. Limits: arm64 only, and the minimum
+  macOS is whatever Homebrew's bottles were built for (27.2 on this Mac); not notarized (right-click > Open).
 
 ## Rules the user set
 - Commit only when asked; push only when asked (to the visions85 forks via the `fork` remote).
@@ -91,7 +99,6 @@ build/MegaMan6Recomp "<MM6 ROM>" --mm-rom-dir "/mnt/games/MiSTer/games/NES/1 US 
 - `shots/` is stray QA output: never commit it.
 
 ## What remains
-1. **Commit** the work above once verified (ask the user first).
 2. **Elec Man's floor: done 2026-12-09 (e189045).** The floor's ladder cells (MM1 override record 18, type 1)
    are switch group `SW_ELEC_FLOOR` (8) in `src/mm6_crossover.c`: ladder for the climb-in, solid once
    `elec_room` (`src/mm6_crossover1.c`) has drawn the last door entry, back to ladder off the boss page.
@@ -100,7 +107,7 @@ build/MegaMan6Recomp "<MM6 ROM>" --mm-rom-dir "/mnt/games/MiSTer/games/NES/1 US 
    so Elec Man drops in after the floor closes. Also fixed: MM6 set the restart page to the open ladder shaft
    (boss page - 1), where the respawn beam fell forever (softlock after dying to Elec Man); it is now
    checkpoint 2 (page 20). Test: `tools/crossover/qa/routes/elec-floor.route` (args in its header).
-4. **Small MM1 gaps: done 2026-12-09 (uncommitted, after e189045).** Ice Slasher's freeze now also writes MM1's
+4. **Small MM1 gaps: done 2026-12-09 (076db60).** Ice Slasher's freeze now also writes MM1's
    shot hit (parity frames, `wpn_hit`), so the hit sound $1B / pending-damage step run (`src/mm6_wpn1_ice.c`).
    Super Arm missed Elec Man's room blocks because MM6's wider body stops 12 px from them: `in_front`
    (`src/mm6_wpn1_arm.c`) also probes at x +-12; lift and throw checked. Gabyoall is not a gap: the MM1 oracle shows
@@ -113,4 +120,5 @@ build/MegaMan6Recomp "<MM6 ROM>" --mm-rom-dir "/mnt/games/MiSTer/games/NES/1 US 
    M-tank is on a screen the converter drops; the charged MM6 buster does 3x MM1's buster damage on MM1 enemies
    (a deliberate crossover choice, keep unless the user says otherwise).
 6. **Not started, possible next goals** (ask the user): Wily / fortress stages for the other games; pushing the
-   branches; a proper macOS app with bundled libraries; growing `tools/crossover/qa/` (routes per crossover stage).
+   branches; (macOS app: done 2026-12-09, see above; older-macOS / Intel builds would need the libraries built
+   from source with a deployment target); growing `tools/crossover/qa/` (routes per crossover stage).
