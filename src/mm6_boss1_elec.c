@@ -20,9 +20,10 @@
  * $20 / $10 / $01): they move 1.50 px/f along the facing; at each anim end (react_pickup 05:$99C8)
  * x +-= 05:$9AF4[a - $4C] (+$50 sub facing right), y += 05:$9AFC[..], anim = 05:$9B04[..]: the
  * zigzag; off the screen (either way) $44 -= 1 and gone. Contact 7:FEBB[4] = 10, the body 4.
- * Not done: MM1's quirk of the pieces scattering when touched with the Rolling Cutter selected. */
+ * The Rolling Cutter quirk: scatter(). */
 #include "mm6_boss1_shots.h"
-#include "cyc_core.h"
+#include "mm6_crossover1.h"
+#include "mm6_weapons.h"
 
 static const uint8_t k_anims[] = {0x23, 0x48, 0x49, 0x4B, 0x59};
 #define NANIMS ((int)sizeof k_anims)
@@ -31,50 +32,8 @@ enum { A_IDLE = 0x23, A_GUARD = 0x48, A_FIRE = 0x49, A_LEAP = 0x4B, A_FLINCH = 0
 
 static int new_b(void) { return (R(0x42) & NES_B) != 0; }
 
-/* ---- the floor over the ladder (MM1 boss_door_open_3 F:$D02B, door set 3) --------------
- * MM1 closes it as the fight starts (controller phase 2): sound $24, then one entry of the
- * stage's door list every 6 frames (stage $8F80 + F:$D087[4]: a count, then per entry a packed
- * position (bits 7-5 the 32-px column, bits 4-0 the 8-px row) and a strip (stage $8F40 + 4 x id:
- * four 16x16 groups TL BL TR BR, group g = tiles 4g..4g+3; attribute byte $8F70 + id)); the floor
- * cells are solid from the start (override record 18). Here a helper object (phase $C0, timer =
- * frames since the start) draws the entries from the body's first frame and keeps them drawn. */
-#define ELEC_STAGE 4
-static void door_entry(int i, int page)
-{
-    unsigned off = en1_rd(7, 0xD087u + ELEC_STAGE), at = 0x8F80u + off + 1u + 2u * (unsigned)i;
-    int pos = en1_rd(ELEC_STAGE, at), id = en1_rd(ELEC_STAGE, at + 1);
-    int attr = en1_rd(ELEC_STAGE, 0x8F70u + (unsigned)id);
-    int x0 = page * 256 + (pos >> 5) * 32, y0 = (pos & 0x1F) * 8;
-    size_t len = 0;
-    const uint8_t *ci = cyc_ppu_ciram(&len);
-    for (int q = 0; q < 4; ++q) {
-        int qx = q >> 1, qy = q & 1, g = en1_rd(ELEC_STAGE, 0x8F40u + 4u * (unsigned)id + (unsigned)q) * 4;
-        uint8_t t[4] = {(uint8_t)g, (uint8_t)(g + 2), (uint8_t)(g + 1), (uint8_t)(g + 3)};
-        int x = x0 + qx * 16, y = y0 + qy * 16, dp = page - R(0x57);
-        if (ci && len >= 0x800 && dp >= 0 && dp <= 1) {      /* already drawn: nothing to do */
-            size_t a = (size_t)((R(0xFA) + dp) & 1) * 0x400u + (size_t)(y >> 3) * 32u + (size_t)((x & 255) >> 3);
-            if (ci[a] == t[0] && ci[a + 1] == t[1] && ci[a + 32] == t[2] && ci[a + 33] == t[3]) continue;
-        }
-        en_put_cell(x, y, t, (attr >> (qx * 2 + qy * 4)) & 3);
-    }
-}
-static void door(Obj *o)
-{
-    o->cls = 0; o->hidden = 1;
-    W(O_INBOX + o->slot, 0);
-    if (!b1_body_alive()) { o->fate = 2; return; }
-    int n = en1_rd(ELEC_STAGE, 0x8F80u + en1_rd(7, 0xD087u + ELEC_STAGE)), t = o->timer, page = px(o->x) >> 8;
-    if (t == 0) mm6_music_mm1_sfx(0x24);
-    for (int i = 0; i < n && i * 6 <= t; ++i) door_entry(i, page);
-    if (t < 255) o->timer = t + 1;
-}
-static void door_start(const Obj *o)
-{
-    for (int s = FIRST_SLOT; s <= LAST_SLOT; ++s)
-        if (s != 8 && b1_is_boss_kind(s) && R(O_PHASE + s) == P1_HELPER) return;
-    int s = en_spawn(o->stage, o->kd->type, px(o->x) & ~0xFF, 0, 0);
-    if (s >= 0) { W(O_PHASE + s, P1_HELPER); W(O_TIMER + s, 0); }
-}
+/* The floor over the ladder (MM1 boss_door_open_3, closed before the boss drops in) is drawn
+ * by the room runtime, mm6_crossover1.c elec_room, on MM1's timer from the room entry. */
 
 /* ---- the beam pieces (react_pickup 05:$99C8) ------------------------------------ */
 static void react(Obj *o, int reason)
@@ -95,6 +54,42 @@ static void react(Obj *o, int reason)
     }
     b1_dec44();                                               /* pickup_vanish_counter */
     o->fate = 2;
+}
+
+/* The Rolling Cutter quirk (player_contact_service 05:$A1E5 contact_hit): the player's touch box
+ * (x +-7, y +-11) meets a piece (anims $4C-$53, contact flag) with no iframes while weapon 1 (the
+ * Rolling Cutter, crossover weapon 43) is selected: scatter_pickups F:$C7C5 gives the first live
+ * piece of each anim, in anim order, the next velocity row of F:$C824 (y sub) / $C829 (y px, + =
+ * up) / $C82E (x: hi nibble sub, lo px), turns it round and clears its one-shot flag (no more
+ * zigzag: it flies straight until off the screen); the touch still deals the contact's 10.
+ * Tested on the piece's position after its move: MM6 checks the touch (and starts the iframes)
+ * before the AIs, so this frame's places are next frame's touch, as MM1's contact service runs
+ * after its entity pass. */
+#define SCATTERED 0x80   /* the body's vx bit 15 (b1_save clears it): one scatter a frame, as
+                          * MM1's touch starts the iframes at once and ours a frame later */
+static void scatter(Obj *o)
+{
+    if (o->aux < A_BEAM0 || o->aux > A_BEAM0 + 7 || !(o->phase & F1_CONTACT) || R(0xA2)
+        || mm6_weapons_selected() != 43 || (R(O_VX + 8) & SCATTERED))
+        return;
+    int x, y; en_player_pos(&x, &y);
+    int ex = px(o->x), ey = px(o->y), hw = b1_hw(o->aux), hh = b1_hh(o->aux);
+    if (ey - hh >= y + 11 || ey + hh < y - 11 || ex - hw >= x + 7 || ex + hw < x - 7) return;
+    for (int a = A_BEAM0, row = 0; a <= A_BEAM0 + 7; ++a) {
+        int s = b1_find(a, FIRST_SLOT);
+        if (s < 0) continue;
+        int yv = (int16_t)(en1_rd(7, 0xC824u + (unsigned)row) | en1_rd(7, 0xC829u + (unsigned)row) << 8);
+        int xv = en1_rd(7, 0xC82Eu + (unsigned)row);
+        ++row;
+        xv = (xv & 0x0F) << 8 | (xv & 0xF0);
+        if (s == o->slot) {
+            o->right = !o->right; o->phase &= ~F1_ONESHOT; o->vx = xv; o->vy = -yv;
+        } else {
+            W(O_FLAGS + s, R(O_FLAGS + s) ^ 0x40); W(O_PHASE + s, R(O_PHASE + s) & ~F1_ONESHOT);
+            en_set_speed(s, xv, -yv);
+        }
+    }
+    W(O_VX + 8, R(O_VX + 8) | SCATTERED);
 }
 
 /* thunder_beam_shots 7:EC0B: records 7-11, x speed 1.50; 1 = a slot was missing */
@@ -127,7 +122,7 @@ static void body(Obj *o)
     if (en_boss_hits(o) == 2) return;
     B1 b;
     b1_load(o, &b, k_anims);
-    if (!b.seq) { b.seq = 5; b.anim = A_IDLE; b.ctl = 0; b.dir = 0; b.pat = 0; o->timer = 0; o->aux = 0; o->vy = 0; door_start(o); }
+    if (!b.seq) { b.seq = 5; b.anim = A_IDLE; b.ctl = 0; b.dir = 0; b.pat = 0; o->timer = 0; o->aux = 0; o->vy = 0; }
     int it = R(0x0640);
     if (it >= 0x1F) {                                         /* elecman_hit_react */
         if (b.anim != A_FLINCH) {                             /* boss_anim_hop */
@@ -195,8 +190,7 @@ static void body(Obj *o)
 static void ai(Obj *o)
 {
     if (o->slot == 8 && !(o->phase & P1_MARK)) body(o);
-    else if (o->phase == P1_HELPER) door(o);
-    else b1_proj(o, react);
+    else if (b1_proj(o, react)) scatter(o);
 }
 
 AiFn mm6_boss1_elec(uint8_t type)

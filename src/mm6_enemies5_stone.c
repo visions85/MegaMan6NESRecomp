@@ -62,7 +62,7 @@ static void hat_frag(Obj *o)
     static const int8_t k_x0[1] = {0}, k_row[1] = {0};
     o->cls = 0x10 | 3;                    /* shape $C6: contact 3, shootable */
     o->hitbox = (uint8_t)en_hitbox(12, 10);
-    if (en_take_hits(o)) return;
+    if (hits_self(o, 0xC4)) return;                    /* $C4's own tables, not the hard hat's */
     en_anim(o, A_FRAG, o->timer, 1);
     o->timer = (o->timer + 1) & 0xFF;
     if (o->timer & 1 && --o->aux <= 0) { o->fate = 5; SOUND(0x35); return; }   /* life out: A54D */
@@ -86,6 +86,7 @@ static void hat_burst(Obj *o)
         en_set_speed(s, d == 0 ? -1 : d == 1 ? 1 : 0, 0x40);
         W(O_PHASE + s, d < 2 ? HH_FRAG | 0x40 : HH_FRAG);    /* $40: moves sideways */
         W(O_AUX + s, 120);
+        W(O_HP + s, 1);                   /* $C4: hp 1 */
     }
     o->fate = 5;                          /* A54D: type $01 sub $42 (no drop), sound $2B */
     SOUND(0x35);
@@ -558,7 +559,7 @@ static void thrower(Obj *o)
     if (o->phase == RT_ROCK) {
         o->cls = 0x10 | 6;
         o->hitbox = (uint8_t)en_hitbox(18, 16);
-        if (en_take_hits(o)) return;
+        if (hits_self(o, 0xBE)) return;   /* $BE's own tables, not the thrower's */
         en_anim(o, 0x91, 0, 1);
         int v = o->vx;
         int l = en_fall4(o, 6, -6, k_x5, 2);

@@ -15,11 +15,17 @@
  * timer) counts down; at 0, with the player within $58 px (MM1 compares the low byte of
  * |dx|), it opens for $20 frames. Open (slot 1): at clock $10 three $2D shots from y - 4
  * (sound $15 each), velocity rows $54 / $50 / $4C along its facing; at clock 0 it closes
- * for $ABEF[rng mod 3] ($1F / $3E / $9C) frames. While closed every shot clanks (no
- * damage: MM6's shield class, the shot bounces off as MM1's does); open, MM1's damage. Spawn: flags $06 (no gravity, no tile probes), row $08
- * (still), ctrl $1F (the framework set them). */
+ * for $ABEF[rng mod 3] ($1F / $3E / $9C) frames. While closed every shot clanks
+ * (guarded_hit_clank 05:$AFA3: no damage, sound $1D; the shot is used up as on any hit,
+ * a piercing MM1 weapon passes on: class 1 + en1_clank); open, MM1's damage. Spawn: flags
+ * $06 (no gravity, no tile probes), row $08 (still), ctrl $1F (the framework set them). */
 static void ai_met(Obj *o)
 {
+    if (en1_frozen(o)) {                                      /* frozen_check: motion_tick alone */
+        en_take_hits(o);
+        if (!o->fate) en1_motion(o, 0, 0, 0);
+        return;
+    }
     int open = o->phase != 0, next;
     if (open) {
         next = 1;
@@ -48,7 +54,6 @@ static void ai_met(Obj *o)
     o->phase = next;
     en_hold(o, next);
     o->cls = (uint8_t)(0x10 | (o->cls & 0x0F));               /* open: shootable, contact damage */
-    if (!next) en_shield(o);                                  /* closed: shots bounce (MM1's reflect) */
     if (!next) en1_clank(o);                                  /* guarded_hit_clank: closed */
     else en_take_hits(o);
     if (!o->fate) en1_motion(o, 0, 0, 0);                     /* flags $06: a floater (still) */
@@ -91,7 +96,7 @@ static void ai_pickelman(Obj *o)
         }
     }
     o->cls = (uint8_t)(0x10 | (o->kd->contact & 0x0F));
-    if (!(f & 0xF0)) { en_shield(o); en1_clank(o); }         /* guarded_hit_clank: the guard */
+    if (!(f & 0xF0)) en1_clank(o);                            /* guarded_hit_clank: the guard */
     else if (en_take_hits(o) == 2) return;
     if (en1_motion(o, EN1_F_TILE | EN1_F_GRAVITY, 0, 0) & EN1_LANDED) o->vx = o->vy = 0;
     if (o->fate) return;

@@ -412,6 +412,11 @@ int mm6x_group_on(int k, int group)
         if (s_sw[k][i].group == group && sw_on(s_sw[k][i].id)) return 1;
     return 0;
 }
+void mm6_crossover_unswitch_group(int k, int group)
+{
+    for (int i = 0; k >= 0 && k < MM6X_STAGES && i < s_nsw[k]; ++i)
+        if (s_sw[k][i].group == group && sw_on(s_sw[k][i].id)) mm6_crossover_unswitch(k, i);
+}
 void mm6_crossover_switch_group(int k, int group)
 {
     for (int i = 0; k >= 0 && k < MM6X_STAGES && i < s_nsw[k]; ++i)
@@ -631,6 +636,14 @@ static int mm1_switch_kind(int s, int page, int x16, int y16)
     int ov = mm6x1_override(s, page, x16, y16, NULL);
     return ov == 0 ? 6 : ov == 2 && mm1_cell_type(s, page, x16, y16) == T_WALL ? 7 : 0;
 }
+/* Elec Man's boss-room floor (MM1 override record 18, solid type 1, over the ladder the player climbs in
+ * by): its ladder cells are group SW_ELEC_FLOOR, a ladder until mm6_crossover1.c closes the
+ * floor, then (alternate, the same picture) a wall, as MM1's record 18 is solid in the fight */
+static int mm1_elec_floor(int s, int page, int x16, int y16, int type)
+{
+    int rec = -1;
+    return s == 4 && (type == T_LADDER || type == T_LTOP) && mm6x1_override(s, page, x16, y16, &rec) == 1 && rec == 18;
+}
 static int fail(int stage, int why)
 {
     if (getenv("MM6X_DEBUG")) fprintf(stderr, "[crossover] %s: conversion check %d failed\n", k_names[stage], why);
@@ -752,12 +765,13 @@ static int convert_stage(int stage, Stage *out)
                         int c = mm2_cell_class(stage, page, x16, y16);
                         if (c >= 2) type = c == 2 ? T_CONV_R : T_CONV_L;
                     }
-                    int sk = mm1 ? mm1_switch_kind(s1, page, x16, y16) : mm5 ? 0 : mm4 ? mm4_switch_kind(s4, page, x16, y16) : mm3 ? mm3_switch_kind(s3, page, x16, y16) : mm2_switch_kind(stage, page, x16, y16);
+                    int sk = mm1 && mm1_elec_floor(s1, page, x16, y16, type) ? SW_ELEC_FLOOR : mm1 ? mm1_switch_kind(s1, page, x16, y16) : mm5 ? 0 : mm4 ? mm4_switch_kind(s4, page, x16, y16) : mm3 ? mm3_switch_kind(s3, page, x16, y16) : mm2_switch_kind(stage, page, x16, y16);
                     if (sk && blank >= 0 && out->nsw < MAX_SW) {
                         /* its own id, from the top: alternate = blank and air (a Crash Bomber
                          * wall: drawn solid, alternate = the same picture with its own type;
                          * an MM4 hidden block: air, alternate = the same picture in palette 1, solid) */
                         int id = out->sw_low - 1, crash = sk >= SW_CRASH, flood = (mm4 && sk >= 4 && sk < 8 && sk != 5) || (mm1 && sk == 6);   /* [E3] 5: Ring's bridges */
+                        int lad = mm1 && sk == SW_ELEC_FLOOR;      /* a ladder, alternate the same picture solid */
                         /* MM4: cells with the same picture share an id (one $0340 bit) within a
                          * group (stage 2's hidden blocks switch per group anyway) and, for Dust's
                          * breakable blocks, within a 32 px band of a page (a shot breaks the band:
@@ -780,9 +794,9 @@ static int convert_stage(int stage, Stage *out)
                         }
                         if (id <= out->n16 || id < 0x28) return fail(stage, 9);
                         out->sw_low = id;
-                        for (int t = 0; t < 4; ++t) { out->tsa[0x100 * t + id] = tiles[t]; out->alt[t][id] = crash || flood ? tiles[t] : (uint8_t)blank; }
+                        for (int t = 0; t < 4; ++t) { out->tsa[0x100 * t + id] = tiles[t]; out->alt[t][id] = crash || flood || lad ? tiles[t] : (uint8_t)blank; }
                         out->tsa[0x400 + id] = (uint8_t)(pal | (flood ? T_AIR : sk == 2 || crash ? T_WALL : type) << 4);
-                        uint8_t alt_type = crash ? (uint8_t)type : flood ? T_WALL : T_AIR;
+                        uint8_t alt_type = crash ? (uint8_t)type : flood || lad ? T_WALL : T_AIR;
                         out->alt[4][id] = (uint8_t)((flood && !mm1 ? 1 : pal) | alt_type << 4);   /* MM1's appearing blocks are sprites: same picture */
                         out->is_sw[id] = 1;
                         SwCell *c = &s_sw[stage][out->nsw++];

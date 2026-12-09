@@ -25,10 +25,12 @@
  * the rock's facing, 7:F826-F836); the ceiling rock (flags bit 3) just goes at its anim end
  * ($44 -= 1: caught).
  * The quake (MM1 NMI 7:D4A8, shake_timer $20): a helper object (phase $C0, timer = shake_timer,
- * aux = the stun) shakes the screen (MM6's $069C y-scroll add on MM1's odd frames whose shake
- * phase moves y; MM1 also moves x, which MM6 has no register for) and, on every quake frame,
- * stuns a grounded player (MM1 player state 2: 48 frames without control, drifting 0.125 px/f
- * along his facing; MM1's small 0.E0 hop is not done). */
+ * aux = the stun) shakes the screen: MM1 adds 7:D583[k] to its x scroll and 7:D588[k] to its y
+ * (k = (timer >> 1) & 3 on odd frames, else 4 = none; no carry into the nametable bit). MM6's NMI
+ * scrolls by $F7 + $069D and $F9 + $069C, also without a carry, and MM6 itself leaves both at 0
+ * here (its pause saves them), so the offsets go there (y: see shake()). On every quake frame it
+ * stuns a grounded player (MM1 player state 2: 48 frames without control, a 0.E0 hop at its
+ * start, drifting 0.125 px/f along his facing). */
 #include "mm6_boss1_shots.h"
 
 static const uint8_t k_anims[] = {0x25, 0x2D, 0x2E, 0x30};
@@ -36,6 +38,15 @@ static const uint8_t k_anims[] = {0x25, 0x2D, 0x2E, 0x30};
 enum { A_IDLE = 0x25, A_LAND = 0x2D, A_HOLD = 0x2E, A_LEAP = 0x30, A_ROCK = 0x32 };
 enum { REC_ROCK = 2, REC_CEILING = 3 };
 #define SHAKE_Y 0x069C
+#define SHAKE_X 0x069D
+/* MM1's y offset $E8 (y scroll 232) wraps into the nametable below, which is MM1's own picture
+ * (vertical mirroring) but MM6's free $2800 (horizontal mirroring: a black screen); both y phases
+ * scroll up 8 as step D did, the x phases are MM1's bytes */
+static void shake(int k)
+{
+    W(SHAKE_X, en1_rd(7, 0xD583u + (unsigned)k));
+    W(SHAKE_Y, en1_rd(7, 0xD588u + (unsigned)k) ? 8 : 0);
+}
 
 /* ---- the quake ------------------------------------------------------------------ */
 static int quake_slot(void)
@@ -68,22 +79,24 @@ static void quake(Obj *o)
     int sh = o->timer, stun = o->aux;
     if (!b1_body_alive() || !player_alive()) {
         if (stun) stun_input(1);
-        W(SHAKE_Y, 0); o->fate = 2;
+        shake(4); o->fate = 2;
         return;
     }
     if (sh) {                                                 /* NMI: DEC shake_timer */
         o->timer = sh - 1;
         int k = (sh & 1) ? (sh >> 1) & 3 : 4;
-        int dy = (int8_t)en1_rd(7, 0xD588u + (unsigned)k);   /* the shake's y offset */
-        W(SHAKE_Y, dy ? 8 : 0);
-        if (!stun && R(0xAD)) stun = 48;                      /* a grounded player: state 2 */
-    } else W(SHAKE_Y, 0);
+        shake(k);
+        if (!stun && R(0xAD)) {                               /* a grounded player: state 2 */
+            stun = 48;
+            W(0x05C8, 0xFF); W(0x05B1, 0x20); W(0x94, 7); W(0xAD, 0);   /* yvel 0.E0 up */
+        }
+    } else shake(4);
     if (stun) {
         stun_input(--stun == 0);
         en_push_player(o->stage, (R(O_FLAGS) & 0x40) ? 0x20 : -0x20);
     }
     o->aux = stun;
-    if (!o->timer && !stun) { W(SHAKE_Y, 0); o->fate = 2; }
+    if (!o->timer && !stun) { shake(4); o->fate = 2; }
 }
 
 /* ---- the rock ------------------------------------------------------------------- */
@@ -141,7 +154,7 @@ static int air_tick(Obj *o, B1 *b)
 
 static void body(Obj *o)
 {
-    if (en_boss_hits(o) == 2) { int s = quake_slot(); if (s >= 0) W(SHAKE_Y, 0); return; }
+    if (en_boss_hits(o) == 2) { int s = quake_slot(); if (s >= 0) shake(4); return; }
     B1 b;
     b1_load(o, &b, k_anims);
     if (!b.seq) { b.seq = 5; b.anim = A_IDLE; b.ctl = 0; b.dir = 0; b.spd = 0; o->timer = 0; o->aux = 0; o->vy = 0; }

@@ -97,7 +97,6 @@ static void ai_sniper_joe(Obj *o)
     int af = o->phase, band = af & 0xF0;
     o->cls = (uint8_t)(0x10 | en1x_contact(o));
     if (band == 0x30) {
-        en_shield(o);
         if (en1_clank(o)) o->timer = 0x20;                    /* deflect_clank */
         joe_lunge(o, &af);
         if (o->fate) return;

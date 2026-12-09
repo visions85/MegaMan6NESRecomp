@@ -410,7 +410,7 @@ static void react_shot1(Obj *o)
     o->cls = 0x10 | 2;
     o->hitbox = (uint8_t)en_hitbox(10, 8);                /* shape $C7 */
     if (!(o->phase & 0x40)) { o->phase |= 0x40; o->hp = 1; }
-    if (en_take_hits(o)) return;
+    if (hits_self(o, 0x65)) return;                       /* $65's own tables ($64's differ) */
     en_anim(o, 0x9E, o->timer, 1);
     o->timer = (o->timer + 1) & 0xFF;
     en_move_free(o);

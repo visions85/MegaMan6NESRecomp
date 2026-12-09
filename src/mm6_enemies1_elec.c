@@ -29,7 +29,7 @@ int mm6e2_anim_next(int type, int f)
 int mm6e2_anim_draw(Obj *o, int f)
 {
     en_hold(o, (f >> 4) & 0x0F);
-    return o->hidden ? f : mm6e2_anim_next(o->kd->type, f);
+    return o->hidden || en1_frozen(o) ? f : mm6e2_anim_next(o->kd->type, f);   /* frozen: MM1's renderer holds it */
 }
 /* MM1 player_dx_and_face (fixed): faces the player (right when he is right of it or level),
  * returns |dx| & $FF as MM1 does */

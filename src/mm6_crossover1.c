@@ -363,8 +363,12 @@ typedef struct {
     /* v2 (gimmicks): appearing-block record lives (frames left, 0 = off); Ice's
      * class-5 zone: inside last frame, the player's position / y speed then */
     uint8_t blk[NBLK], zone, zx[3], zy[2], zvy[2];
+    /* v3 (Elec Man's room, elec_room): frames since the room was entered (0 = not in it, 255 =
+     * the walk-in is long over), the player's y / y sub as left last frame (the walk-in climb) */
+    uint8_t walk, wy, wysub;
 } Rt;
 #define RT_V1 28                          /* length of the v1 record (stage .. spr) */
+#define RT_V2 ((int)offsetof(Rt, walk))   /* length of the v2 record (.. zvy) */
 _Static_assert(offsetof(Rt, blk) == RT_V1, "Rt v1 prefix");
 static Rt s_rt;
 
@@ -510,6 +514,104 @@ static void guts_paint(int s)
     }
 }
 
+/* ---- Elec Man's room: the walk-in and the floor over the ladder ---------------
+ * MM1 (05:$97xx scroll_right, the boss room entry): palette_timer $48 = 72 frames, then
+ * seq_step 2 counts seq_frames $70 = 112 frames down and boss_door_open_3 (F:$D02B, door set
+ * 3) closes the floor: sound $24, then one entry of the stage's door list every 6 frames
+ * (stage $8F80 + F:$D087[4]: a count, then per entry a packed position (bits 7-5 the 32-px
+ * column, bits 4-0 the 8-px row) and a strip (stage $8F40 + 4 x id: four 16x16 groups TL BL
+ * TR BR, group g = tiles 4g..4g+3; attribute byte $8F70 + id)); the boss drops in after it.
+ * Until the fight starts MM1 runs the walk-in with demo_input Up (05:$9380[4] = $10) and
+ * demo_flag set, which turns every override record off (F:$CD8A), so the player climbs
+ * through the floor's record 18 at 0.C0 px/f and gets off on top ((y & $F0) - $0C, bank 5
+ * ladder_climb). Measured in MM1 (recomp, climbing in from screen 22): the player stands on
+ * the floor ~55 frames after the entry, the floor closes 184-208 frames after it.
+ * Here: walk = frames since the room was entered (the camera settled on the boss page);
+ * MM6 holds the player still for its boss intro from that moment, so while he is held on
+ * the ladder below the floor this moves him up as MM1's walk-in does; the door entries are
+ * drawn from walk 184 on (and kept drawn: MM6 redraws the room from the stage data). The
+ * floor's ladder cells are switch group SW_ELEC_FLOOR (mm6_crossover.c): a ladder for the
+ * climb-in, switched to solid once the last entry is drawn (MM1's record 18 is solid in the
+ * fight), back to a ladder whenever the player is off the boss page (a restart climbs in
+ * again). MM1 freezes the world while the floor closes and drops the boss in after it:
+ * mm6_enemies.c holds MM6's boss intro object until mm6x1_elec_floor_closed(). */
+#define ELEC 4
+enum { WALK_DOOR = 0x48 + 0x70, DOOR_STEP = 6, CLIMB = 0xC0, NES_DOWN = 0x04 };
+static int boss_page(int s) { return s_rooms[s].first[s_rooms[s].boss]; }
+static void door3_entry(int s, int i, int page)
+{
+    unsigned at = 0x8F80u + fixed(0xD087u + (unsigned)s) + 1u + 2u * (unsigned)i;
+    int pos = m1((unsigned)s, at), id = m1((unsigned)s, at + 1u), attr = m1((unsigned)s, 0x8F70u + (unsigned)id);
+    int dp = page - R(0x57);
+    size_t len = 0;
+    const uint8_t *ci = cyc_ppu_ciram(&len);
+    if (!ci || len < 0x800 || dp < 0 || dp > 1) return;
+    size_t nt = (size_t)((R(0xFA) + dp) & 1) * 0x400u;
+    for (int q = 0; q < 4; ++q) {                              /* TL BL TR BR */
+        int qx = q >> 1, qy = q & 1, g = m1((unsigned)s, 0x8F40u + 4u * (unsigned)id + (unsigned)q) * 4;
+        uint8_t t[4] = {(uint8_t)g, (uint8_t)(g + 2), (uint8_t)(g + 1), (uint8_t)(g + 3)};
+        int x = (pos >> 5) * 32 + qx * 16, y = (pos & 0x1F) * 8 + qy * 16;
+        if (y >= 240) continue;
+        size_t off = nt + (size_t)(y >> 3) * 32u + (size_t)(x >> 3);
+        if (ci[off] != t[0] || ci[off + 1] != t[1] || ci[off + 32] != t[2] || ci[off + 33] != t[3]) {
+            cyc_mod_ciram_upload(off, t, 2);
+            cyc_mod_ciram_upload(off + 32, t + 2, 2);
+        }
+        size_t ao = nt + 0x3C0u + (size_t)(y >> 5) * 8u + (size_t)(x >> 5);
+        int sh = ((y & 16) ? 4 : 0) | ((x & 16) ? 2 : 0);
+        uint8_t a = (uint8_t)((ci[ao] & ~(3 << sh)) | ((attr >> (qx * 2 + qy * 4)) & 3) << sh);
+        if (a != ci[ao]) cyc_mod_ciram_upload(ao, &a, 1);
+    }
+}
+/* the topmost ladder cell of the player's column at or above y (MM1's terrain), in px */
+static int climb_top(int s, int page, int x, int y)
+{
+    int r = y >> 4;
+    if (mm6x1_cell(s, page, x >> 4, r, NULL, NULL) != 2) return -1;
+    while (r > 0 && mm6x1_cell(s, page, x >> 4, r - 1, NULL, NULL) == 2) --r;
+    return r * 16;
+}
+static void elec_room(int s, int page)
+{
+    int bp = boss_page(s);
+    if (page != bp || R(0x046F) != bp || R(0xF9) != 0 || R(0x03A0) != 0x04) {
+        if (page != bp) { s_rt.walk = 0; mm6_crossover_unswitch_group(32 + s, SW_ELEC_FLOOR); }
+        return;
+    }
+    if (s_rt.walk < 255) ++s_rt.walk;
+    int w = s_rt.walk, y = R(0x04CB), ysub = R(0x04E2);
+    /* the walk-in climb: only while MM6 holds him (his y as left last frame) on the ladder */
+    if (w < 255 && w > 1 && R(0x94) == 4 && y == s_rt.wy && ysub == s_rt.wysub) {
+        int top = climb_top(s, page, R(0x0486), y), v = (y << 8 | ysub) - CLIMB;
+        if (top >= 0) {
+            if (((v >> 8) - 4) < top) { v = ((((v >> 8) & 0xF0) - 0x0C) << 8); W(0x94, 0); W(0xAD, 1); }
+            W(0x04CB, v >> 8); W(0x04E2, v & 0xFF);
+        }
+    }
+    s_rt.wy = (uint8_t)R(0x04CB); s_rt.wysub = (uint8_t)R(0x04E2);
+    if (w < WALK_DOOR) return;
+    if (w == WALK_DOOR) mm6_music_mm1_sfx(0x24);
+    int n = m1((unsigned)s, 0x8F80u + fixed(0xD087u + (unsigned)s));
+    for (int i = 0; i < n && WALK_DOOR + DOOR_STEP * i <= w; ++i) door3_entry(s, i, page);
+    /* closed: a player still on the ladder under it (none in play: MM6 holds him on the floor
+     * through the intro) is put on top before the cells turn solid, never inside them */
+    if (w < WALK_DOOR + DOOR_STEP * (n - 1)) return;
+    y = R(0x04CB);
+    int top = climb_top(s, page, R(0x0486), y + 0x0C);
+    if (top >= 0 && R(0x94) == 4 && y > top - 0x0C) {
+        W(0x04CB, top - 0x0C); W(0x04E2, 0); W(0x94, 0); W(0xAD, 1);
+        s_rt.wy = (uint8_t)(top - 0x0C); s_rt.wysub = 0;
+    }
+    mm6_crossover_switch_group(32 + s, SW_ELEC_FLOOR);
+}
+/* 1 once Elec Man's floor is closed (the boss may drop in), 0 before; -1 not in his room */
+int mm6x1_elec_floor_closed(void)
+{
+    int s = cur_stage();
+    if (s != ELEC || R(0x57) != boss_page(s)) return -1;
+    return s_rt.walk >= WALK_DOOR + DOOR_STEP * (m1(ELEC, 0x8F80u + fixed(0xD087u + ELEC)) - 1);
+}
+
 static void put_bg(int i, uint8_t c) { s_rt.pal[i] = c & 0x3F; W(0x0360 + i, c & 0x3F); }
 static int pal_shown(void)
 {
@@ -541,9 +643,11 @@ void mm6x1_frame(int k)
     if (!s_rt.valid || s_rt.stage != s || !pal_shown()) {
         /* a palette reload in play (the weapon menu) keeps the gimmicks; a (re)start clears them */
         Rt keep = s_rt;
-        if (!s_rt.valid || s_rt.stage != s) blocks_off(s), keep = s_rt;
+        int restart = !s_rt.valid || s_rt.stage != s;
+        if (restart) blocks_off(s), keep = s_rt;
         memset(&s_rt, 0, sizeof s_rt);
         memcpy(s_rt.blk, keep.blk, sizeof s_rt.blk);
+        if (!restart) { s_rt.walk = keep.walk; s_rt.wy = keep.wy; s_rt.wysub = keep.wysub; }
         s_rt.stage = (uint8_t)s; s_rt.valid = 1; s_rt.room = (uint8_t)room; s_rt.boss_pal = (uint8_t)boss; s_rt.cycle = 2;
         for (int i = 0; i < 16; ++i) put_bg(i, boss ? s_boss_pal[s][i] : s_pal[s][i]);
         room_sprites(s, screen);
@@ -561,6 +665,7 @@ void mm6x1_frame(int k)
         }
     if (s == 1) ice_zone(s, page);
     if (s == 3) mm6x1_pillars_frozen();
+    if (s == ELEC) elec_room(s, page);
     if (trace_on() && !(R(0xF3) & 15))
         fprintf(stderr, "[mm1g] page %d player %d,%d\n", page, R(0x046F) << 8 | R(0x0486), R(0x04CB));
     guts_paint(s);
@@ -584,6 +689,10 @@ void mm6x1_frame(int k)
             int now = R(0x0684) == L->cp_start[1] && L->cp_start[1] > 0 ? 2 : R(0x0684) == L->cp_start[0] && L->cp_start[0] > 0 ? 1 : 0;
             if (now < cp + 1) { W(0x0684, L->cp_start[cp]); W(0x0685, 0); W(0x0686, 0); }
         }
+    /* Elec Man: MM6 makes the page before the boss room ($0684 = boss page - 1) the restart, but
+     * that is the open ladder shaft, where the teleport beam falls forever; MM1 restarts at
+     * checkpoint 2 (a floor) */
+    if (s == ELEC && L->cp_start[1] > 0 && R(0x0684) == boss_page(s) - 1) { W(0x0684, L->cp_start[1]); W(0x0685, 0); W(0x0686, 0); }
 }
 
 /* ---- savestate ------------------------------------------------------------ */
@@ -594,7 +703,7 @@ static int ss_get(uint8_t *out, int cap)
     memcpy(out, &s_rt, sizeof s_rt);
     return (int)sizeof s_rt;
 }
-static int ss_valid(const uint8_t *in, int len) { return !len || (in && (len == (int)sizeof s_rt || len == RT_V1)); }
+static int ss_valid(const uint8_t *in, int len) { return !len || (in && (len == (int)sizeof s_rt || len == RT_V1 || len == RT_V2)); }
 static int ss_set(const uint8_t *in, int len)
 {
     if (!ss_valid(in, len)) return 0;

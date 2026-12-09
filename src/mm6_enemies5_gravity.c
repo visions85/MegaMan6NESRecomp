@@ -247,7 +247,7 @@ static void blob(Obj *o)
     o->cls = 0x10 | 3;
     o->hitbox = (uint8_t)hb_shape(0x07);
     if (!(o->phase & 0x20)) { o->phase |= 0x20; o->hp = 1; }   /* its own hp */
-    if (en_take_hits(o)) return;
+    if (hits_self(o, 0x29)) return;                        /* and its own tables ($28's differ) */
     if (o->phase & 0x40) {
         if (o->timer >= 3 * anim_tick(o, 0x54)) { o->fate = 2; return; }
         en_anim_hold(o, 0x54, 1 + o->timer++ / anim_tick(o, 0x54));

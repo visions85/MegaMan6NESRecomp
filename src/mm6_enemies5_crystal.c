@@ -78,7 +78,7 @@ static void rider(Obj *o)
     static const int8_t k_x[2] = {-5, 5};
     if (first(o)) o->hp = 3;
     shape(o, 0xC1, 3);
-    if (en_take_hits(o) == 2) return;
+    if (hits_self(o, 0x11) >= 2) return;                 /* $11's own tables, not the carrier's */
     if ((o->phase & 0xBF) == RC_HOP) {
         en_anim(o, 0x47, R(0xF3), 1);
         if (en_fall4(o, 6, -6, k_x, 2) == 1) o->vy = -0x5A8;
@@ -148,7 +148,7 @@ static void bomber(Obj *o)
     if ((o->phase & 0xBF) == BO_BOMB) {
         if (first(o)) o->hp = 1;
         shape(o, 0xC1, 6);
-        if (en_take_hits(o) == 2) return;
+        if (hits_self(o, 0x14) >= 2) return;             /* $14's own tables */
         en_anim(o, 0x2B, 0, 1);
         if (en_fall4(o, 6, -6, k_x, 2) == 1) { o->fate = 5; SOUND(0x35); }
         return;
@@ -340,7 +340,7 @@ static void triple(Obj *o)
     if ((o->phase & 0xBF) == TW_PELLET) {
         if (first(o)) o->hp = 1;
         shape(o, 0xC7, 3);
-        if (en_take_hits(o) == 2) return;
+        if (hits_self(o, 0x32) >= 2) return;             /* $32's own tables, not the walker's */
         en_anim(o, o->timer, 0, 1);                       /* the sub (2-4) kept in timer */
         o->right = 0;
         en_move_free(o);

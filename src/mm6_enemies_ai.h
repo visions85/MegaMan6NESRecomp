@@ -239,9 +239,11 @@
  *   hp, a 0 entry is still a hit (shot used up, no damage); the buster dmg1[0] per power
  *   unit; MM6 / MM2-MM5 weapons in buster-shot units. MM1 has no generic clank: closed
  *   poses that clank call en1_clank(o) instead of en_take_hits (05:$AFA3: the shot is used
- *   up, sound $1D). Death: fate 7 (MM6's small burst, then MM1's drop roll 05:$BEE9: no
- *   bonus pearls / score, the energy items and the 1-UP as MM6 items). Ice Slasher's
- *   freeze is W's (mm6_weapons_mm1_freeze: the AI is not called while frozen).
+ *   up, sound $1D; the class stays 1: MM1 has no shield, the shot is spent as on any hit
+ *   and a piercing MM1 weapon passes on). Death: fate 7 (MM6's small burst, then MM1's drop
+ *   roll 05:$BEE9: no bonus pearls / score, the energy items and the 1-UP as MM6 items).
+ *   Ice Slasher's freeze is W's (mm6_weapons_mm1_freeze); as in MM1 the AI still runs while
+ *   frozen (en1_frozen: no motion, no anim step; frozen_check AIs only take hits).
  * - Random numbers: MM1's RNG (NMI: ((t ^ rng) + frame) >> 1, 0-127) steps once a frame in
  *   an MM1 stage: en1_rng(), en1_random(n) = MM1's random_mod (rng mod n, F:$C5A0).
  * - Sounds: MM1's own (mm6_music.h mm6_music_mm1_sfx(id), MM1 ids $11-$32).
@@ -498,6 +500,11 @@ void en1_gravity(Obj *o);                     /* MM1: yvel -= $40 / 256, termina
 int en1_class(int stage, int x, int y);       /* MM1 collision class at a world px */
 int en1_motion(Obj *o, int flags, int hw, int hh);   /* motion_tick: EN1_* bits */
 int en1_clank(Obj *o);                        /* guarded_hit_clank: 1 when a shot was used up */
+/* 1 while the Ice Slasher holds it (MM1 ent_timer != 0). MM1 keeps running a frozen enemy's
+ * AI (the framework calls it): en1_motion then neither moves it nor reports contacts, and its
+ * anim must not advance (MM1's renderer). An AI that starts with MM1's frozen_check (05:$B2FB)
+ * does only its damage step and motion: if (en1_frozen(o)) { en_take_hits(o); ...; return; } */
+int en1_frozen(const Obj *o);
 int en1_activated(const Obj *o);
 void en1_set_activated(Obj *o, int on);
 /* ---- MM5 set-piece API (see MM6_OBJECT_NOTES.md section 11) ----------------

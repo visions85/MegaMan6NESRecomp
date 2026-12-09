@@ -14,6 +14,7 @@ int mm6e2_face(Obj *o);
 int mm6e2_player_y(void);
 int mm6e2_morph(Obj *o, int type);
 int mm6e2_ghost(Obj *o, int marked);
+int en1x_burst(const Obj *o, int x, int y, int af);   /* mm6_enemies1_common.c: the explosion $1B */
 
 /* ---- $07 Pepe (05:$AD77 ai_sine_flyer) ------------------------------------------------ */
 /* Flags $06 (shootable, contact 4), row $C0 (2.0 down, 1.125 along its facing). It flies
@@ -166,9 +167,8 @@ static void ai_razy(Obj *o)
 /* $1E: faces the player and walks toward him (1.125, gravity, tile collision; flags $17:
  * shootable, contact 3). The body rides 16 px above (freeze shared both ways). When the
  * player is to its right it turns into $29 (flags $17: facing left) and lets the body go.
- * Every $3F frames a $1A bullet (row $24: 4.0 along its facing) from y - 12, sound $15
- * (Ice Man's stage has no $1A kind: the $2D bullet, same tile, other palette). Killed: the
- * body is let go too. */
+ * Every $3F frames a $1A bullet (row $24: 4.0 along its facing) from y - 12, sound $15.
+ * Killed: the body is let go too. */
 static void ai_razy_legs(Obj *o)
 {
     if (mm6e2_ghost(o, o->phase & RZ_GHOST)) return;
@@ -202,7 +202,6 @@ static void ai_razy_legs(Obj *o)
         o->timer = 0;
         mm6_music_mm1_sfx(0x15);
         int k = en_spawn(o->stage, 0x1A, px(o->x), px(o->y) - 12, o->right);
-        if (k < 0) k = en_spawn(o->stage, 0x2D, px(o->x), px(o->y) - 12, o->right);
         if (k >= 0) { int yv, xv; en1_row_raw(0x24, &yv, &xv); en_set_speed(k, xv, -yv); }
     }
     en_loop_all(o);
@@ -283,13 +282,20 @@ static void ai_razy_shot(Obj *o)
     if (!o->fate) { mm6e2_anim_draw(o, 0); o->phase = 1; }
 }
 /* $29 (05:$B8A8 ai_icicle_former): flags $17 (shootable: buster 4, contact 3), walks on
- * along its facing; after its ctrl ($1F) it bursts (the explosion, sound $12: no drop). */
+ * along its facing; after its ctrl ($1F) it bursts (breaker_explode 05:$B88A: it becomes
+ * the explosion $1B, which hurts; sound $12; no score, no drop). */
 static void ai_razy_fall(Obj *o)
 {
     if (o->phase & 0x80) { o->hp = o->phase & 0x1F; o->phase = 0; }   /* hp kept from the legs */
     o->cls = (uint8_t)(0x10 | (o->kd->contact & 0x0F));
     o->timer = (o->timer - 1) & 0xFF;
-    if (!o->timer) { o->fate = 5; o->cls = 0; W(O_INBOX + o->slot, 0); mm6_music_mm1_sfx(0x12); return; }
+    if (!o->timer) {
+        W(O_INBOX + o->slot, 0);
+        mm6_music_mm1_sfx(0x12);
+        en1x_burst(o, px(o->x), px(o->y), 1);
+        o->fate = 2; o->hidden = 1; o->cls = 0;
+        return;
+    }
     if (en_take_hits(o) == 2) return;
     en1_motion(o, EN1_F_TILE | EN1_F_GRAVITY, 0, 0);
     if (!o->fate) en_loop_all(o);

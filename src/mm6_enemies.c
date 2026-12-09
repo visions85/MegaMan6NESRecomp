@@ -991,8 +991,12 @@ int en1_class(int stage, int x, int y)
     return c < 0 ? 0 : c;
 }
 static int cls1(const Obj *o, int x, int y) { return en1_class(o->stage, x, y); }
+int en1_frozen(const Obj *o) { return mm6_weapons_mm1_frozen(o->slot) != 0; }
 int en1_motion(Obj *o, int flags, int hw, int hh)
 {
+    /* frozen by the Ice Slasher (MM1 ent_timer != 0): no x move, no vertical step; the
+     * horizontal despawn stays (the framework's en_offscreen) */
+    if (en1_frozen(o)) return 0;
     if (hw <= 0) hw = o->kd->hit_w / 2;
     if (hh <= 0) hh = o->kd->hit_h / 2;
     int r = 0;
@@ -1682,6 +1686,21 @@ static void fall_up5(Obj *o)
     if (px(o->y) < 8 || px(o->y) > 0xF0) o->fate = 2;
 }
 
+/* MM1's Ice Slasher freeze (ent_timer, W's mm6_weapons_mm1_frozen) does not stop MM1's AIs:
+ * motion_tick neither moves a frozen object (en1_motion) nor does the renderer advance its
+ * anim (F:$D2F8 skipped while ent_timer != 0), but its damage step and the AI run on; only
+ * the AIs that start with frozen_check (05:$B2FB: the Met, Screw Bombers, Mambu, Blasters)
+ * then do motion_tick alone (en1_frozen). So a frozen MM1 enemy's AI is called (not the
+ * Robot Master, not the stage gimmicks of mm6_gimmick1.c, which keep W's stop). */
+static int frozen1_runs(int s)
+{
+    int stage = stage_now(), local = s_local_of_type[R(O_TYPE + s)];
+    if (stage < 32 || local < 0 || local >= s_st[stage].nkinds || local == s_st[stage].boss || R(O_BANK + s) != 0x39 ||
+        !mm6_weapons_mm1_frozen(s)) return 0;
+    const Mm2Kind *kd = kind_of(stage, local);
+    return kd->game == 1 && kd->type < 0x80 && !mm6_ai1_gimmick(kd->type) && ai1_for(kd->type) != NULL;
+}
+
 /* 3F:E482, X = $8F = the object about to resume. */
 static int on_object(uint16_t addr)
 {
@@ -1689,8 +1708,19 @@ static int on_object(uint16_t addr)
     if (cyc_mod_isolated()) return 0;
     int s = R(0x8F);
     if (s < FIRST_SLOT || s > LAST_SLOT) return 0;
-    if (s == 8 && R(O_TYPE + s) == 0x93) { boss_intro(); return 0; }
-    if (mm6_weapons_freezes(s)) return 1;                     /* Time Stopper */
+    if (s == 8 && R(O_TYPE + s) == 0x93) {
+        boss_intro();
+        /* MM1 Elec Man: the floor over the ladder closes first (MM1 drops him in after it). The
+         * object waits until the floor is closed, and the player gets no input meanwhile (MM1
+         * runs the walk-in on demo input; slot 8 runs before the player reads the pad). */
+        if (stage_now() == 36 && mm6x1_elec_floor_closed() == 0) {
+            W(0x40, 0); W(0x42, 0); W(0x99, 0);
+            return 1;
+        }
+        return 0;
+    }
+    int frozen1 = frozen1_runs(s);
+    if (!frozen1 && mm6_weapons_freezes(s)) return 1;         /* Time Stopper */
     int local = s_local_of_type[R(O_TYPE + s)];
     if (local < 0 || R(O_BANK + s) != 0x39) return 0;        /* not ours, or a boss handed to 31:9A24 */
     int stage = stage_now();
@@ -1705,6 +1735,15 @@ static int on_object(uint16_t addr)
      * places the player (slot 0 is still where he died): an object starts once he is
      * on the camera's pages, so its first frame sees where he is (hidden till then) */
     if (fresh && stage >= 16 && !en_player_placed()) { W(O_FLAGS + s, R(O_FLAGS + s) | 1); return 1; }
+    /* MM1: no object runs while the player teleports in (READY and the beam: MM6's slot 0 is
+     * the teleport, type 3): MM1 spawns the page's objects once he has landed (main loop
+     * $8D = 1) and skips the whole world update while he is in teleport state 1 (05:$915E
+     * main_world_update; its $06A1 / ent_timer hold). A new object stays hidden till then;
+     * the stage gimmicks (mm6_gimmick1.c: lifts, blocks, pillars) are left as they are. */
+    if (stage >= 32 && R(O_TYPE) == 0x03 && !mm6_ai1_gimmick(kind_of(stage, local)->type) && local != s_st[stage].boss) {
+        if (fresh) W(O_FLAGS + s, R(O_FLAGS + s) | 1);
+        return 1;
+    }
     if (fresh) init_obj(s, stage, local);
     if (stage >= 24 && stage < 32 && (R(O_FLAGS + s) & EN5_STUN) && (R(0xF3) & 1))   /* MM5's 8-frame hit stun (~6 here) */
         W(O_FLAGS + s, R(O_FLAGS + s) - 0x04);
@@ -1720,6 +1759,9 @@ static int on_object(uint16_t addr)
         fprintf(stderr, "[enemies] slot %02X $%02X %s at %d,%d%s\n", s, o.kd->type, fresh ? "spawned" : "", px(o.x), px(o.y),
                 o.fate == 1 || o.fate == 7 ? " killed" : o.fate == 2 ? " removed" : "");
     store(&o);
+    /* frozen MM1 object: MM1's renderer holds its anim; MM6 counts O_ANIM_TIMER down once a
+     * frame after the AI (a looping frameset, en_loop_all), so put that frame back */
+    if (frozen1 && !o.fate && R(O_TYPE + s) && R(O_ANIM_TIMER + s) < 0xFF) W(O_ANIM_TIMER + s, R(O_ANIM_TIMER + s) + 1);
     return 1;
 }
 

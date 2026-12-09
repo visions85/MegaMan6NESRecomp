@@ -1,0 +1,28 @@
+# Elec Man's floor: climb into the boss room holding Down, die in the fight, restart.
+# Run with: --mm2-stage elec --mm2-checkpoint 2440:20 --frames 5400
+# Expect: the floor closes ~3960 ($0340 bits set) with the player standing on it, Elec Man
+# drops in after it, Down never grabs the ladder, the restart is on page 20 (a floor).
+300 START
+305 -
+600 START
+605 -
+900 A
+905 -
+1200 START
+1205 -
+1500 UP
+1505 -
+1530 LEFT
+1535 -
+1600 START
+1605 -
+2450 POKE 03E5 80
+2800 HOLD 03E5 1B
+2900 HOLD 00A2 20
+2960 RIGHT
+2966 -
+2980 UP+A
+3010 UP
+3700 UNHOLD 00A2
+3790 DOWN
+4200 UNHOLD 03E5

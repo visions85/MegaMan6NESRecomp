@@ -146,7 +146,7 @@ static void walker52(Obj *o)
     o->cls = 0x10 | 3;
     o->hitbox = (uint8_t)en_hitbox(12, 18);
     if (o->timer == 0 && !(o->phase & 4)) { o->hp = 1; o->phase |= 4; }
-    if (en_take_hits(o)) return;
+    if (hits_self(o, 0x52)) return;                       /* $52's own tables, not the dispenser's */
     en_anim(o, 0x88, o->aux++, 1);
     o->aux &= 0xFF;
     int v = o->vx, landed;

@@ -156,7 +156,7 @@ static void gun_shot(Obj *o)
 {
     if (first(o)) o->hp = 1;
     shape(o, 0xC1, 4);
-    if (en_take_hits(o) == 2) return;
+    if (hits_self(o, 0x1C) >= 2) return;                 /* $1C's own tables, not the gunner's */
     en_anim(o, 0x46, o->timer, 1);
     o->timer = (o->timer + 1) & 0xFF;
     o->vy = 0;

@@ -54,5 +54,8 @@ int mm6x1_guts_block_box(int rec, int box[4]);
 int mm6x1_guts_block_lift(int rec);
 /* Fire's flame pillars ($0F, mm6_gimmick1.c) frozen by W's Ice Slasher: solid ground (run each frame) */
 void mm6x1_pillars_frozen(void);
+/* Elec Man's room: 1 once the floor over the ladder is closed (the boss drops in after it),
+ * 0 before, -1 not in his room (mm6_enemies.c holds MM6's boss intro until then) */
+int mm6x1_elec_floor_closed(void);
 void mm6x1_register(void);
 #endif

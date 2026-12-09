@@ -20,8 +20,9 @@
  *   at 4.00 px/f to the player's y, 20 frames still, faces the player, 4.00 px/f across.
  *   Shape $91: contact 6, not shootable: tables 0, shots pass; Water Wave / Star Crash
  *   ($80) delete it (wiped5 / class5);
- *   no terrain, deleted off screen. MM5 draws the blade behind the BG (flags bit 4) except
- *   while moving down: MM6's objects have no priority bit here, so it is always in front.
+ *   no terrain, deleted off screen. Priority: 06:A595 spawns both blades behind the BG ($0528
+ *   bit 4 = MM6's O_FLAGS bit 5, kept by the framework); the thrown one clears it when it
+ *   turns down (06:A5F6) and stays in front; the one from above stays behind all its life.
  * - Dust puff (1C:8A63 = RTS): anim $17 until its end frames, no contact.
  * Body shape $C8 throughout: contact 5, shootable, [20, 20]. */
 #include "mm6_enemies_ai.h"
@@ -77,6 +78,7 @@ static void blade(Obj *o)
         int x = px(o->x);
         if (o->right ? x < pxp : x >= pxp) break;
         o->vy = px(o->y) >= pyp ? -sp : sp;               /* up (dir 8) / down (dir 4) */
+        if (o->vy > 0) W(O_FLAGS + o->slot, R(O_FLAGS + o->slot) & ~0x20);   /* 06:A5F6: down -> in front */
         o->phase = BLADE_TURN; o->timer = 20;
     }   /* fall through */
     case BLADE_TURN:
@@ -104,7 +106,7 @@ static void blade(Obj *o)
 static void throw_blade(Obj *o, int role)                 /* 06:A595 */
 {
     int s = en_spawn(o->stage, o->kd->type, px(o->x) + (o->right ? 28 : -28), px(o->y) - 6, o->right);
-    if (s >= 0) W(O_PHASE + s, role);
+    if (s >= 0) { W(O_PHASE + s, role); W(O_FLAGS + s, R(O_FLAGS + s) | 0x20); }   /* 06:A5B6: behind the BG */
 }
 
 /* ---- the body ----------------------------------------------------------------- */

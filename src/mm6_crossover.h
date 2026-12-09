@@ -134,6 +134,9 @@ void mm6_crossover_switch_group(int k, int group);
  * $09 / $8C, ids shared by (picture, x16, y16) across pages): clear the cell's $0340
  * bit (solid and drawn again) and redraw it where its page is in a nametable now. */
 void mm6_crossover_unswitch(int k, int cell);
+void mm6_crossover_unswitch_group(int k, int group);
+/* MM1 Elec Man's boss-room floor cells: a ladder, switched = solid (mm6_crossover1.c) */
+#define SW_ELEC_FLOOR 8
 /* [E3] The cell of the group (0 = any) at world px (x, y) of stage k, switched or
  * not, or -1; *on (may be NULL) = 1 while it is switched. */
 int mm6_crossover_cell_at(int k, int x, int y, int group, int *on);

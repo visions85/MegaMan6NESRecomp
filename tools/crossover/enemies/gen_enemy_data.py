@@ -569,6 +569,11 @@ def mm5_data():
 MM1_HDR = 16
 MM1_ITEMS = {"3C", "3D", "3E", "3F", "40", "41"}   # MM6's own pickups (mm6_item; $3C bonus pearl: none)
 MM1_SKIP = {"1B"}                                    # the death explosion: MM6's
+# children the research lists nowhere: Crazy Razy's legs $1E drop the $1A grenade (05:$B756);
+# MM1's damaging explosion $1B where an AI makes one (not the death: MM6's): the Bombombomb's
+# apex burst (ai_splitter 05:$AFB5), its falling fragments $26 and Razy's bursting legs $29
+# (breaker_explode 05:$B88A)
+MM1_EXTRA_CHILDREN = {"1E": ["1A"], "0D": ["1B"], "26": ["1B"], "29": ["1B"]}
 MM1_W = ("buster", "rolling_cutter", "ice_slasher", "hyper_bomb", "fire_storm", "thunder_beam", "super_arm")
 # MM6 weapon each MM1 boss is weak to, standing in for MM1's (Cut <- Super Arm ~ Knight Crusher,
 # Ice <- Thunder Beam ~ Centaur Flash, Bomb <- Fire Storm ~ Flame Blast, Fire <- Ice Slasher ~
@@ -613,6 +618,10 @@ def mm1_data():
             for par in str(t.get("parent") or "").split("/"):
                 if par and par != "None":
                     edge(par, tk)
+        for par, chs in MM1_EXTRA_CHILDREN.items():
+            for ch in chs:
+                if par in types and ch in types and ch not in children.setdefault(par, []):
+                    children[par].append(ch)
         for st in src["stages"]:
             si = int(st["stage"])
             k = 32 + si

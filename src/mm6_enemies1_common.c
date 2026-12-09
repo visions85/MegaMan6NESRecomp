@@ -7,7 +7,8 @@
  * Shared types here: $00 Bunby Heli (and its y $FF multi-spawner, Guts), $02 Kamadoma /
  * $09 Big Eye (the jumper), $03 Gabyoall, $04 / $21 Adhering Suzy, $05 / $16 Screw
  * Bombers, $08 Killer Bomb (+ $28 shrapnel), $0A Mambu, $0B / $17 Blasters (the turret
- * routine; Cut's $22 and Bomb's $23 use it through mm6_ai1_common), the plain movers.
+ * routine; Cut's $22 and Bomb's $23 use it through mm6_ai1_common), the plain movers, and
+ * $1B, the damaging explosion some AIs leave (en1x_burst).
  *
  * MM1's anim_frame (high nibble = anim slot, low = tick) is kept in an Obj field by each
  * AI and advanced as MM1's renderer does (advance_anim_counters F:$D2F8, after the AI,
@@ -23,6 +24,7 @@
  * (en1_motion) or off the camera's screen (the framework). */
 #include "mm6_enemies_ai.h"
 #include "mm6_music.h"
+#include "mm6_weapons.h"
 #include <stdlib.h>
 
 /* ---- MM1 engine pieces (also used by mm6_enemies1_cut.c / _bomb.c) ---------------- */
@@ -37,11 +39,21 @@ int en1x_anim_next(const Obj *o, int af)
     if ((af & 0x0F) < rate) return af + 1;
     return (af & 0xF0) >= last ? 0 : (af & 0xF0) + 0x10;
 }
-/* the renderer: draws slot af >> 4, then advances the counters (not while invisible) */
+/* the renderer: draws slot af >> 4, then advances the counters (not while invisible, nor
+ * while frozen: F:$D25A skips the advance when ent_timer != 0) */
 int en1x_draw(Obj *o, int af)
 {
     en_hold(o, (af >> 4) & 0x0F);
-    return o->hidden ? af & 0xFF : en1x_anim_next(o, af);
+    return o->hidden || en1_frozen(o) ? af & 0xFF : en1x_anim_next(o, af);
+}
+/* frozen_check (05:$B2FB): while frozen only motion_tick (the damage step; no move) runs,
+ * the anim held. 1 = the caller returns. */
+static int frozen_check(Obj *o)
+{
+    if (!en1_frozen(o)) return 0;
+    en_take_hits(o);
+    if (!o->fate) en1_motion(o, 0, 0, 0);
+    return 1;
 }
 /* player_dx_and_face (F:$F63B): faces the player (right when he is at or right of it),
  * returns |dx| (MM1 keeps the low byte) */
@@ -55,15 +67,14 @@ int en1x_face(Obj *o)
 /* motion_tick's screen check (05:$BE49 / the framework's en_offscreen): 1 when it went */
 static int gone1(const Obj *o) { int sx = px(o->x) - CAM_X; return o->fate == 2 || sx < 0 || sx > 255; }
 
-/* MM1 explosion $1B with flags $02 (it hurts: contact F:$FE89[$1B]), as the Bombombomb's
- * burst (05:$AFB5) and its fragments' (breaker_explode 05:$B88A) leave it. MM1's $1B and
- * $28 share one frame list (06:$A2F6), so the $28 kind draws it: aux 1 marks the role.
- * It lives until its anim wraps to slot 0 (ai_explosion 05:$B6C7). -1 = no kind / slot. */
+/* MM1's explosion $1B with flags $02 (it hurts: contact F:$FE89[$1B]), as the Bombombomb's
+ * apex burst (05:$AFB5, anim_frame 1) and breaker_explode (05:$B88A: the fragments $26 and
+ * Razy's bursting legs $29 turn into it) leave it: its own kind (ai_explosion below; the
+ * death explosion is MM6's). af = its first anim_frame. -1 = no kind / slot. */
 int en1x_burst(const Obj *o, int x, int y, int af)
 {
-    int s = en_spawn(o->stage, 0x28, x, y, o->right);
+    int s = en_spawn(o->stage, 0x1B, x, y, o->right);
     if (s < 0) return -1;
-    W(O_AUX + s, 1);
     W(O_PHASE + s, af);
     return s;
 }
@@ -183,7 +194,8 @@ static void ai_jumper(Obj *o)
 
 /* ---- $03 Gabyoall (ai_tracking_flyer 05:$AC5E) -------------------------------------
  * Any weapon hit (the buster does 0 damage) stops it for $7E frames (MM1 ent_timer: no
- * motion, no anim; here phase). Speed $ACC6/$ACC8: fast when its y - 8 is the player's y
+ * motion, no anim; here phase); the Ice Slasher's freeze too (it writes the same ent_timer,
+ * which the hit then sets to $7E). Speed $ACC6/$ACC8: fast when its y - 8 is the player's y
  * (on his floor), else slow. A wall turns it; else the probe 16 px ahead at y + 6 (two
  * points at +-7, classes 1 / 4: probe_tile_horizontal) must find ground or it turns.
  * Gravity + tile collision (flags $17). aux = MM1 anim_frame. */
@@ -196,6 +208,10 @@ static void ai_gabyoall(Obj *o)
 {
     uint8_t v = R(O_INBOX + o->slot);
     if (v && v != 0x20 && v != 0x30 && v != 0x40) o->phase = 0x7E;
+    if (mm6_weapons_mm1_frozen(o->slot) > 0x7E) {             /* the Ice Slasher's $FF is its ent_timer too: */
+        mm6_weapons_mm1_freeze(o->slot, 0);                    /* the hit then sets it to $7E (MM1's stun) */
+        o->phase = 0x7E;
+    }
     int x, y; en_player_pos(&x, &y); (void)x;
     int i = ((px(o->y) - 8) & 0xFF) == (y & 0xFF);
     o->vx = en1_rd(5, 0xACC8u + (unsigned)i) << 8 | en1_rd(5, 0xACC6u + (unsigned)i);
@@ -255,6 +271,7 @@ static void ai_suzy(Obj *o)
 static void ai_screw(Obj *o)
 {
     int floor = o->kd->type == 0x05, d = floor ? 8 : -8, idx = floor ? 8 : 9, off = floor ? 4 : -4;
+    if (frozen_check(o)) return;
     int af = o->phase;
     if (af == 0 || af == 1) {
         if (o->timer) { af = 0; goto settle; }
@@ -397,11 +414,12 @@ static void ai_killer_bomb(Obj *o)
 static void ai_mambu(Obj *o)
 {
     int idx = R(O_INDEX + o->slot);
+    if (frozen_check(o)) return;
     if (!(o->phase & HUSK)) {
         o->timer = (o->timer + 1) & 0xFF;
         int af = o->phase & 0x7F;
         o->cls = (uint8_t)(0x10 | en1x_contact(o));
-        if (!(af & 0xF0)) { en_shield(o); en1_clank(o); }             /* guarded_hit_clank */
+        if (!(af & 0xF0)) en1_clank(o);                               /* guarded_hit_clank */
         else en_take_hits(o);
         if (!o->fate) en1_motion(o, 0, 0, 0);
         int h = husk_check(o, idx);
@@ -436,19 +454,26 @@ static void ai_mambu(Obj *o)
 
 /* ---- $28 Killer Bomb shrapnel (ai_brief_flash 05:$B898) -----------------------------
  * A ring piece: moves on its ring speeds (a floater), anim from slot 1, gone after $0E
- * frames (anim_ctrl = timer). aux 1: MM1's explosion $1B with flags $02 instead (see
- * en1x_burst): contact $FE89[$1B], gone when its anim wraps to slot 0. */
+ * frames (anim_ctrl = timer). */
 static void ai_shrapnel(Obj *o)
 {
     W(O_INBOX + o->slot, 0);
-    if (o->aux == 1) {
-        int c = en1_rd(7, 0xFE89u + 0x1B);
-        o->cls = (uint8_t)(0xD0 | (c > 15 ? 15 : c));
-        if (!(o->phase & 0xFF)) { o->fate = 2; return; }
-    } else {
-        o->timer = (o->timer + 1) & 0xFF;
-        if (o->timer == 0x0E) { o->fate = 2; return; }
-    }
+    o->timer = (o->timer + 1) & 0xFF;
+    if (o->timer == 0x0E) { o->fate = 2; return; }
+    en1_motion(o, 0, 0, 0);
+    if (o->fate) return;
+    o->phase = en1x_draw(o, o->phase);
+}
+
+/* ---- $1B explosion (ai_explosion 05:$B6C7) -------------------------------------------
+ * Gone when its anim has wrapped to slot 0 (anim_frame 0), else motion only (a floater, no
+ * speed). It hurts (flags $02: contact F:$FE89[$1B]); shots pass. phase = anim_frame. */
+static void ai_explosion(Obj *o)
+{
+    W(O_INBOX + o->slot, 0);
+    if (!(o->phase & 0xFF)) { o->fate = 2; return; }
+    int c = en1_rd(7, 0xFE89u + 0x1B);
+    o->cls = (uint8_t)(0xD0 | (c > 15 ? 15 : c));
     en1_motion(o, 0, 0, 0);
     if (o->fate) return;
     o->phase = en1x_draw(o, o->phase);
@@ -462,8 +487,9 @@ static void ai_shrapnel(Obj *o)
 static void ai_blaster(Obj *o)
 {
     int af = o->phase;
+    if (frozen_check(o)) return;
     o->cls = (uint8_t)(0x10 | en1x_contact(o));
-    if (!(af & 0xF0)) { en_shield(o); en1_clank(o); }
+    if (!(af & 0xF0)) en1_clank(o);                                   /* guarded_hit_clank */
     else en_take_hits(o);
     if (o->fate) return;
     en1_motion(o, 0, 0, 0);
@@ -501,6 +527,7 @@ AiFn mm6_ai1_common(uint8_t mm1)
     case 0x0A: return ai_mambu;
     case 0x0B: case 0x17: return ai_blaster;
     case 0x28: return ai_shrapnel;
+    case 0x1B: return ai_explosion;
     case 0x1A: case 0x2D: return ai_motion_only;   /* $2B spark: _elec.c, $2E pickaxe: _guts.c */
     default: return NULL;
     }
