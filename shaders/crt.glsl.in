@@ -1,0 +1,137 @@
+/* CRT look for the crossover (original shader, written for this project).
+ *
+ * One pass at the window's size: each source line is drawn as a beam whose
+ * width grows with its brightness (bright lines bloom into the gap, dark ones
+ * stay thin), a phosphor mask is laid over the output pixels, and the curved
+ * variants bend the picture like a tube face with a dimmed edge and rounded
+ * corners. Light is mixed in linear space.
+ *
+ * Variants are made by CMake (shaders/CMakeLists in the game's top
+ * CMakeLists.txt) from this template: each sets the #defines below and is
+ * staged as assets/shaders/<name>.glsl. Works on GLSL 1.20 (macOS's OpenGL
+ * 2.1) and 1.30+.
+ *
+ *   SCAN_THIN / SCAN_WIDE   beam width (in source lines) of a dark / bright line
+ *   SHARPNESS               horizontal: 1 = soft (bilinear), higher = crisper
+ *   MASK_TYPE               0 none, 1 aperture grille (RGB stripes), 2 slot mask
+ *   MASK_DARK               brightness of the other two phosphors in a cell
+ *   CURVED                  0 flat, 1 a curved tube face using:
+ *     CURVATURE             bend (~0.1 a consumer tube)
+ *     CORNER                corner radius (fraction of the picture)
+ *     VIGNETTE              edge darkening
+ *   GLOW                    soft halo of the neighbouring lines (0 = off; USE_GLOW 0/1)
+ * The preprocessor compares integers only: the switches are 0/1, the amounts floats.
+ *   BRIGHTNESS              output gain to make up for the mask and gaps
+ */
+@DEFINES@
+
+#if __VERSION__ >= 130
+#define COMPAT_VARYING out
+#define COMPAT_ATTRIBUTE in
+#define COMPAT_TEXTURE texture
+#else
+#define COMPAT_VARYING varying
+#define COMPAT_ATTRIBUTE attribute
+#define COMPAT_TEXTURE texture2D
+#endif
+
+#ifdef VERTEX
+COMPAT_ATTRIBUTE vec4 VertexCoord;
+COMPAT_ATTRIBUTE vec4 TexCoord;
+COMPAT_VARYING vec2 vTex;
+uniform mat4 MVPMatrix;
+void main()
+{
+    gl_Position = MVPMatrix * VertexCoord;
+    vTex = TexCoord.xy;
+}
+#endif
+
+#ifdef FRAGMENT
+#if __VERSION__ >= 130
+#undef COMPAT_VARYING
+#define COMPAT_VARYING in
+out vec4 FragColor;
+#else
+#define FragColor gl_FragColor
+#endif
+COMPAT_VARYING vec2 vTex;
+uniform sampler2D Texture;
+uniform vec2 TextureSize;
+uniform vec2 InputSize;
+uniform vec2 OutputSize;
+
+vec3 fetch(vec2 texel)                       /* one source pixel, linear light */
+{
+    vec3 c = COMPAT_TEXTURE(Texture, (texel + 0.5) / TextureSize).rgb;
+    return c * c;                            /* ~gamma 2.0: cheap and close enough */
+}
+
+/* one source line at row y: two texels blended with a sharpened ramp */
+vec3 line(float y, float x0, float fx)
+{
+    vec3 a = fetch(vec2(x0, y)), b = fetch(vec2(x0 + 1.0, y));
+    return mix(a, b, fx);
+}
+
+/* the beam's weight at distance d (in lines) from its centre */
+vec3 beam(float d, vec3 c)
+{
+    float lum = max(max(c.r, c.g), c.b);
+    float w = mix(SCAN_THIN, SCAN_WIDE, sqrt(lum));
+    float t = d / w;
+    return vec3(exp(-2.0 * t * t));
+}
+
+vec3 mask(vec2 frag)
+{
+#if MASK_TYPE == 0
+    return vec3(1.0);
+#else
+    float x = frag.x;
+#if MASK_TYPE == 2
+    /* slot mask: every other 3-pixel cell shifted down half a slot, a dark row between slots */
+    float cell = floor(x / 3.0);
+    float y = frag.y + mod(cell, 2.0) * 2.0;
+    if (mod(y, 4.0) < 1.0) return vec3(MASK_DARK);
+#endif
+    float k = mod(floor(x), 3.0);
+    vec3 m = vec3(MASK_DARK);
+    if (k < 0.5) m.r = 1.0;
+    else if (k < 1.5) m.g = 1.0;
+    else m.b = 1.0;
+    return m;
+#endif
+}
+
+void main()
+{
+    vec2 p = vTex;                                 /* 0..1 across the picture */
+#if CURVED
+    vec2 cc = p - 0.5;
+    p = 0.5 + cc * (1.0 + dot(cc, cc) * CURVATURE) / (1.0 + 0.25 * CURVATURE);
+    if (p.x < 0.0 || p.x > 1.0 || p.y < 0.0 || p.y > 1.0) { FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
+#endif
+    vec2 pos = p * InputSize;                      /* in source pixels */
+    float x = pos.x - 0.5, y = pos.y - 0.5;
+    float x0 = floor(x), fx = x - x0;
+    fx = clamp((fx - 0.5) * SHARPNESS + 0.5, 0.0, 1.0);
+    float y0 = floor(y), fy = y - y0;
+
+    vec3 c0 = line(y0, x0, fx), c1 = line(y0 + 1.0, x0, fx);
+    vec3 col = c0 * beam(fy, c0) + c1 * beam(1.0 - fy, c1);
+#if USE_GLOW
+    vec3 cm = line(y0 - 1.0, x0, fx), cp = line(y0 + 2.0, x0, fx);
+    col += GLOW * 0.25 * (cm + c0 + c1 + cp);
+#endif
+    col *= mask(gl_FragCoord.xy) * BRIGHTNESS;
+
+#if CURVED
+    vec2 e = abs(p - 0.5) * 2.0;                    /* 0 centre .. 1 edge */
+    col *= 1.0 - VIGNETTE * pow(max(e.x, e.y), 3.0);
+    vec2 r = max(e - (1.0 - CORNER), 0.0) / CORNER;   /* rounded corners */
+    col *= clamp((1.0 - length(r)) * OutputSize.y * CORNER * 0.5, 0.0, 1.0);
+#endif
+    FragColor = vec4(sqrt(clamp(col, 0.0, 1.0)), 1.0);
+}
+#endif

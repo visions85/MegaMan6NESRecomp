@@ -23,6 +23,46 @@ if(NOT profile_result EQUAL 0)
 endif()
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/tools/rom_profile.py" "${NESRECOMP_ROM}")
 include("${NESRECOMP_ROOT}/runner/cyc/project.cmake")
+# Bundled CRT shaders: variants of shaders/crt.glsl.in, staged as assets/shaders/<name>.glsl
+# (the launcher's Shader list). -DNESRECOMP_SHADER_PRESET_DIR=... still replaces them.
+if(NOT NESRECOMP_SHADER_PRESET_DIR)
+    set(mm6_shader_dir "${CMAKE_CURRENT_BINARY_DIR}/shader-presets")
+    file(READ "${CMAKE_SOURCE_DIR}/shaders/crt.glsl.in" mm6_crt_template)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/shaders/crt.glsl.in")
+    #        name             thin  wide  sharp mask dark  curved curve corner vign  glow  bright
+    foreach(v "CRT_Classic      0.30  0.55  3.0   1    0.55  0      0.0   0.03   0.0   0.0   1.75"
+              "CRT_Curved       0.30  0.55  3.0   1    0.55  1      0.12  0.04   0.25  0.08  1.75"
+              "CRT_Consumer_TV  0.40  0.65  1.5   2    0.60  1      0.16  0.06   0.35  0.15  1.70"
+              "CRT_PVM          0.22  0.45  5.0   1    0.70  0      0.0   0.03   0.0   0.05  1.90"
+              "Scanlines        0.35  0.60  8.0   0    1.0   0      0.0   0.03   0.0   0.0   1.35")
+        string(REGEX REPLACE " +" ";" v "${v}")
+        list(GET v 0 name)
+        list(GET v 1 thin)
+        list(GET v 2 wide)
+        list(GET v 3 sharp)
+        list(GET v 4 mask)
+        list(GET v 5 dark)
+        list(GET v 6 curved)
+        list(GET v 7 curve)
+        list(GET v 8 corner)
+        list(GET v 9 vign)
+        list(GET v 10 glow)
+        list(GET v 11 bright)
+        if(glow STREQUAL "0.0")
+            set(use_glow 0)
+        else()
+            set(use_glow 1)
+        endif()
+        string(CONCAT defines
+            "#define SCAN_THIN ${thin}\n#define SCAN_WIDE ${wide}\n#define SHARPNESS ${sharp}\n"
+            "#define MASK_TYPE ${mask}\n#define MASK_DARK ${dark}\n#define CURVED ${curved}\n"
+            "#define CURVATURE ${curve}\n#define CORNER ${corner}\n#define VIGNETTE ${vign}\n"
+            "#define USE_GLOW ${use_glow}\n#define GLOW ${glow}\n#define BRIGHTNESS ${bright}")
+        string(REPLACE "@DEFINES@" "${defines}" text "${mm6_crt_template}")
+        file(CONFIGURE OUTPUT "${mm6_shader_dir}/${name}.glsl" CONTENT "${text}" @ONLY)
+    endforeach()
+    set(NESRECOMP_SHADER_PRESET_DIR "${mm6_shader_dir}")
+endif()
 nesrecomp_add_cycle_game(MegaMan6Recomp ROM "${NESRECOMP_ROM}"
     GAME_CONFIG "${CMAKE_SOURCE_DIR}/game.toml" SEED_FILE "${CMAKE_SOURCE_DIR}/cyc_seeds_usa.txt" GAME_ID "mega-man-6-usa"
     PLAYERS 2 GAME_BUTTONS 5 REGION NTSC BOXART "${CMAKE_SOURCE_DIR}/boxart.tga" WIDESCREEN

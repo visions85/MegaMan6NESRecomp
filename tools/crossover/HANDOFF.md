@@ -68,6 +68,12 @@ build/MegaMan6Recomp "<MM6 ROM>" --mm-rom-dir "/mnt/games/MiSTer/games/NES/1 US 
   assets/ and mods/packages/ relinked into the bundle each launch). ROM folder: `MM6_ROM_DIR`, the remembered
   `rom-dir`, `ROMs/` there, `~/mm-roms`, else a one-time folder prompt. Limits: arm64 only, and the minimum
   macOS is whatever Homebrew's bottles were built for (27.2 on this Mac); not notarized (right-click > Open).
+- CRT shaders (2026-12-09): `shaders/crt.glsl.in` (original, one pass) -> CMakeLists makes 5 variants (CRT Classic /
+  Curved / Consumer TV / PVM, Scanlines) in `<build>/shader-presets`, staged as `assets/shaders` (launcher Shader list).
+  The engine's shader path (`nesrecomp/runner/cyc/cyc_shader.c`) gained a GL 2.1 / GLSL 1.20 path (macOS's
+  legacy context: no VAO / sampler objects) and sets libretro's `MVPMatrix`. Test a shader without a display:
+  `xvfb-run -a build/MegaMan6Recomp ROM --config X.ini --window-input route --exit-after N --present-out out.png
+  --present-every N-1` with `NESRECOMP_NO_LAUNCHER=1` and `Shader = assets/shaders/<name>.glsl` under `[Display]`.
 
 ## Rules the user set
 - Commit only when asked; push only when asked (to the visions85 forks via the `fork` remote).
