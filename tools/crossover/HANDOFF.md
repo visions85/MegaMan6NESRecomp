@@ -38,6 +38,9 @@ gimmicks, music, boss intro, boss fight and weapon. The weakness chart (`src/mm6
   `/home/david/code/mega-mega-man/{mm1-plasticsmoke,mm1-lsmmega,mm2,mm4,mm5-lsmmega,mm6-rl}`.
 - Engine: `nesrecomp/` (branch `mod/crossover-engine`; the mod uses `cyc_mod_*` APIs: expanded PRG + bank aliases,
   PRG read overrides, `cyc_mod_io_write`, function hooks up to 256).
+- Launcher/menu UI: `recomp-ui/` (branch `mod/crossover-assist-bindings`). Both submodules track the visions85 forks
+  (`fork` remote; `origin` is upstream: mstan/nesrecomp, RetroPortingToolKit/recomp-ui). An engine or UI change is
+  committed and pushed in the submodule first, then the submodule pointer in this repo.
 
 ## Build, run, test
 ```
@@ -74,6 +77,21 @@ build/MegaMan6Recomp "<MM6 ROM>" --mm-rom-dir "/mnt/games/MiSTer/games/NES/1 US 
   legacy context: no VAO / sampler objects) and sets libretro's `MVPMatrix`. Test a shader without a display:
   `xvfb-run -a build/MegaMan6Recomp ROM --config X.ini --window-input route --exit-after N --present-out out.png
   --present-every N-1` with `NESRECOMP_NO_LAUNCHER=1` and `Shader = assets/shaders/<name>.glsl` under `[Display]`.
+- macOS engine/UI fixes (2026-12-09, in the forks):
+  - Browse buttons hung with a beach ball: tinyfd's osascript dialog opened behind the game. `recomp-ui`
+    `src/common/launcher_files.c` now uses NSOpenPanel / NSSavePanel / NSAlert via the ObjC runtime (dlsym).
+  - The L3+R3 in-game menu was a blank half-size box on Retina: `nesrecomp/runner/cyc/cyc_ui_imgui.cpp` sets the
+    render scale to `DisplayFramebufferScale` around `ImGui_ImplSDLRenderer2_RenderDrawData`.
+  - Upstream PRs (opened 2026-12-09, each a branch off upstream master on the fork; watch for review):
+    mstan/nesrecomp#186 (HiDPI menu, branch `macos-hidpi-ingame-menu`), mstan/nesrecomp#187 (GL 2.1 shaders,
+    `macos-gl21-shader-path`), RetroPortingToolKit/recomp-ui#271 (pickers, `macos-native-file-pickers`).
+    If they merge, the forks' crossover branches can later rebase onto upstream without conflicts there.
+- Testing the Mac app from here: run the bundled binary over ssh with `NESRECOMP_NO_LAUNCHER=1 MM6_BASE_DIR=<Support>
+  NESRECOMP_DIAGNOSTICS_DIR=<tmp>` (without the last one the engine writes `Contents/MacOS/diagnostics`, which breaks
+  the signature) and `--present-out` / `--present-every`. A window opens on the user's screen. Open the menu with
+  `--virtual-pad` (`900 leftstick+rightstick` / `930 -`) and the user's config (it binds the menu to L3+R3; it is
+  fullscreen, which also gives the pad focus); the menu pauses the game, so `--exit-after` never ends: kill the
+  process. The user's display renders 6400x3600 (captures ~69 MB): shrink with `sips -Z 1400` before copying.
 
 ## Rules the user set
 - Commit only when asked; push only when asked (to the visions85 forks via the `fork` remote).
