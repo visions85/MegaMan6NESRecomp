@@ -1,4 +1,4 @@
-# Mega Man 6 Crossover: handoff for the next agent (2026-12-09)
+# Mega Man 6 Crossover: handoff for the next agent (2026-12-09, updated)
 
 ## What the project is
 A recomp-only C mod of Mega Man 6 (`/home/david/code/mega-mega-man/MegaMan6NESRecomp`, branch
@@ -106,43 +106,41 @@ build/MegaMan6Recomp "<MM6 ROM>" --mm-rom-dir "/mnt/games/MiSTer/games/NES/1 US 
   is pending. If a subagent was denied permission, tell the user; don't do it for the subagent.
 
 ## State of the tree
-- Committed: `d4cf439` "Mega Man 1 Robot Masters, weakness chart, MM5 set pieces" (local only, not pushed).
-- **Uncommitted, verified by the last session** (combined build: stock MM6 168/168 identical, all 38 stages start,
-  all six MM1 bosses end with the right weapon, Cut Man beaten with Super Arm blocks):
-  the MM1 polish pass. Crazy Razy's grenade `$1A` and MM1's damaging explosion `$1B` as real kinds; MM1 closed
-  shields use the shot up (`en1_clank`); the teleport-in freeze; MM1's per-type freeze rules; Elec Man's floor closing
-  as MM1 does it, with the climb-in; Guts Man's horizontal shake and stun hop; Elec Man's beam scatter quirk; and
-  `tools/crossover/mm1/MM1_DAMAGE_CHECK.md` (every MM1 enemy and boss takes MM1's damage from every MM1 weapon).
-  Files: `src/mm6_boss1_{elec,guts}.c`, `mm6_crossover1.{c,h}`, `mm6_enemies.c`, `mm6_enemies_ai.h`,
-  `mm6_enemies_data.h`, `mm6_enemies1_{bomb,common,elec,guts,ice}.c`, `gen_enemy_data.py`.
-- **Uncommitted, checked 2026-12-09** (made by another session): MM5 child damage tables (`hits5` / `hits_self`
-  moved from `mm6_enemies5_charge.c` into `src/mm6_enemies5_shots.h`, used across `src/mm6_enemies5_*.c`), Gyro Man's
-  blades behind the BG (`mm6_boss5_gyro.c`, `$03B7` bit 5), `tools/crossover/package_macos.sh`. Code reviewed (no ROM
-  tables), stock 168/168, all 8 MM5 stages identical to `d4cf439` over 8000 frames of a run-right route (which hits
-  none of the changed children: their new damage is not route-tested). The packaging script has not been run.
+- Everything is committed and pushed: branch `crossover/mm2-mm4` is in sync with `fork/crossover/mm2-mm4`
+  (submodules: `nesrecomp` `mod/crossover-engine`, `recomp-ui` `mod/crossover-assist-bindings`, both on the forks).
+  Since `d4cf439`: `e189045` (Elec Man's floor, MM1 polish pass, MM5 child damage tables, Gyro blades behind the BG,
+  QA suite), `076db60` (Ice Slasher hit, Super Arm at MM6 contact, `MM6_WPN_EQUIP`), `4e0aadf` (macOS app bundle and
+  DMG), `d216997` / `e19b0ad` (macOS pickers, HiDPI menu), `12bf16f` (CRT shaders), then HANDOFF updates.
+- Reference binary for `stock_regress.sh`: the newest commit you have verified (stock 168/168 was last checked
+  against `d4cf439`).
 - `shots/` is stray QA output: never commit it.
 
+## Done (2026-12-09)
+- **Elec Man's floor (e189045).** The floor's ladder cells (MM1 override record 18, type 1) are switch group
+  `SW_ELEC_FLOOR` (8) in `src/mm6_crossover.c`: ladder for the climb-in, solid once `elec_room`
+  (`src/mm6_crossover1.c`) has drawn the last door entry, back to ladder off the boss page. MM6's boss intro object
+  `$93` waits in `on_object` (`src/mm6_enemies.c`) until `mm6x1_elec_floor_closed()`, with the pad cleared meanwhile
+  (MM1's world freeze), so Elec Man drops in after the floor closes. The restart page after dying to Elec Man is
+  checkpoint 2 (page 20), not the open ladder shaft (that softlocked). Test: `tools/crossover/qa/routes/elec-floor.route`.
+- **Small MM1 gaps (076db60).** Ice Slasher's freeze also writes MM1's shot hit (`src/mm6_wpn1_ice.c`); Super Arm's
+  `in_front` (`src/mm6_wpn1_arm.c`) also probes at x +-12 for MM6's wider body. Gabyoall passing a standing
+  same-floor shot is MM1's own behaviour (checked against the MM1 oracle). Checked working: Sniper Joe's shield clank,
+  Crazy Razy from the left.
+- **MM1 polish pass, MM5 child damage tables, Gyro Man's blades behind the BG** (e189045): see the commit message.
+- **macOS app** (4e0aadf and later): see "Build, run, test".
+
 ## What remains
-2. **Elec Man's floor: done 2026-12-09 (e189045).** The floor's ladder cells (MM1 override record 18, type 1)
-   are switch group `SW_ELEC_FLOOR` (8) in `src/mm6_crossover.c`: ladder for the climb-in, solid once
-   `elec_room` (`src/mm6_crossover1.c`) has drawn the last door entry, back to ladder off the boss page.
-   `mm6x1_door3_input` and the put-back hack are gone. MM6's boss intro object `$93` waits in `on_object`
-   (`src/mm6_enemies.c`) until `mm6x1_elec_floor_closed()`, with the pad cleared meanwhile (MM1's world freeze),
-   so Elec Man drops in after the floor closes. Also fixed: MM6 set the restart page to the open ladder shaft
-   (boss page - 1), where the respawn beam fell forever (softlock after dying to Elec Man); it is now
-   checkpoint 2 (page 20). Test: `tools/crossover/qa/routes/elec-floor.route` (args in its header).
-4. **Small MM1 gaps: done 2026-12-09 (076db60).** Ice Slasher's freeze now also writes MM1's
-   shot hit (parity frames, `wpn_hit`), so the hit sound $1B / pending-damage step run (`src/mm6_wpn1_ice.c`).
-   Super Arm missed Elec Man's room blocks because MM6's wider body stops 12 px from them: `in_front`
-   (`src/mm6_wpn1_arm.c`) also probes at x +-12; lift and throw checked. Gabyoall is not a gap: the MM1 oracle shows
-   a standing same-floor buster shot passing through it there too (shot y 180, Gabyoall y 188). Checked working:
-   Sniper Joe's shield clank (Bomb page 19, from his step), Crazy Razy with the player on his left (legs walk in,
-   turn to $29 and release the body, heads shot down with drops). Left as a deliberate limit: Guts Man's
-   downward shake is shown as upward (MM6's mirroring blanks the screen otherwise). New QA env `MM6_WPN_EQUIP=k`
-   keeps weapon k equipped (routes cannot press L / R; pair it with `MM6_WPN_BEATEN`).
-5. **Older known gaps:** boss contact damage during stun (MM5 has none); limits of the inverted gravity (no standing on objects, Rush or ladders while flipped); MM5 Stone Man's
-   M-tank is on a screen the converter drops; the charged MM6 buster does 3x MM1's buster damage on MM1 enemies
-   (a deliberate crossover choice, keep unless the user says otherwise).
-6. **Not started, possible next goals** (ask the user): Wily / fortress stages for the other games; pushing the
-   branches; (macOS app: done 2026-12-09, see above; older-macOS / Intel builds would need the libraries built
-   from source with a deployment target); growing `tools/crossover/qa/` (routes per crossover stage).
+1. **Known gaps, not fixed:**
+   - Boss contact damage during stun (MM5 bosses have none while stunned).
+   - Inverted gravity: no standing on objects, Rush or ladders while flipped.
+   - MM5 Stone Man's M-tank is on a screen the converter drops.
+2. **Deliberate limits (keep unless the user says otherwise):** the charged MM6 buster does 3x MM1's buster damage
+   on MM1 enemies; Guts Man's downward shake is shown as upward (MM6's mirroring blanks the screen otherwise).
+3. **Untested:** the MM5 child damage tables (`src/mm6_enemies5_shots.h`): the run-right route used to check them
+   hits none of the changed children. A route that shoots each MM5 child would close this.
+4. **Upstream PRs, open with no review yet (checked 2026-12-09):** mstan/nesrecomp#186 (HiDPI menu),
+   mstan/nesrecomp#187 (GL 2.1 shaders), RetroPortingToolKit/recomp-ui#271 (native pickers). If they merge, rebase
+   the forks' crossover branches onto upstream.
+5. **Not started, possible next goals (ask the user):** Wily / fortress stages for MM1-MM5; growing
+   `tools/crossover/qa/` (a route per crossover stage); older-macOS / Intel builds (libraries built from source with
+   a deployment target).
