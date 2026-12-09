@@ -821,6 +821,14 @@ void wpn_draw_frame(int k, int kind, int anim, int x, int y, int right)
 static int on_frame(uint16_t addr)
 {
     (void)addr;
+    /* QA: MM6_WPN_EQUIP=k (1-49) keeps weapon k equipped while the player is in play (routes
+     * cannot press L / R; owned weapons only: pair it with MM6_WPN_BEATEN) */
+    const char *eq = s_on ? getenv("MM6_WPN_EQUIP") : NULL;
+    if (eq) {
+        int qk = atoi(eq);
+        if (qk >= 1 && qk <= WPN_COUNT && sel() != qk && R(0x03A0) == 0x04 && en_get(qk) != 0x80)
+            mm6_weapons_equip(is_shared(qk) ? 0xA0 + qk - 33 : val_of(qk), 1);   /* VIRT5 (below) */
+    }
     int k = sel();
     if (k && src_of(k) && R(0x07F8) == R(0x07F9)) poke_tiles(k);
     if (s_on && k != s_tbl_k) boss_tables(1);

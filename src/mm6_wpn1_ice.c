@@ -11,7 +11,11 @@
  *   frozen; they get one hit per pass (shot byte $E1) when the hit can hurt
  *   them: an MM1 boss (its dmg1 row: Fire Man 4, others 0) or a boss whose
  *   weakness-chart MM1 pick is the Ice Slasher (mm6_weak.c). MM1's table is 0
- *   for every enemy, so other enemies take no damage.
+ *   for every enemy, so other enemies take no damage; but each hit is still MM1's
+ *   shot hit (F:$C8B2 enemy_hit_check: damage pending, sound $1B; the enemy's AI
+ *   applies the 0): an MM1 enemy gets the Ice Slasher in its inbox (en_take_hits:
+ *   sound $1B, no damage; a closed pose clanks), every other frame per slot as
+ *   MM1 checks half the slots a frame. Not the flame pillars (a gimmick, no AI hit).
  * Hit box 16 x 16 (MM1 half 8 x 8). W_MISC 0-1: the bosses hit this pass. */
 #include "mm6_weapons_ai.h"
 #include "mm6_crossover.h"
@@ -62,8 +66,10 @@ static void shot(Shot *o)
         if (!boss(t, &hurts)) {
             /* a flame pillar ($0F): MM1's flame AI keeps running frozen (the frozen pose,
              * its platform record, the resume): its own timer (mm6_gimmick1.c), not W's freeze */
-            if (mm6_enemies_mm1_type(t) == 0x0F) W(O_AUX + t, 0xFF);
-            else mm6_weapons_mm1_freeze(t, 0xFF);
+            int t1 = mm6_enemies_mm1_type(t);
+            if (t1 == 0x0F) { W(O_AUX + t, 0xFF); continue; }
+            mm6_weapons_mm1_freeze(t, 0xFF);
+            if (t1 >= 0 && !((R(0xF3) ^ t) & 1) && wpn_hittable(t)) wpn_hit(t, 0xE1);
             continue;
         }
         if (!hurts || (m >> (t - 8) & 1) || !wpn_hittable(t)) continue;

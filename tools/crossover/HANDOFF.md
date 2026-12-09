@@ -49,7 +49,7 @@ build/MegaMan6Recomp "<MM6 ROM>" --mm-rom-dir "/mnt/games/MiSTer/games/NES/1 US 
 - Headless QA: `--headless --frames N --input route.txt --screenshot out.png --shot-every K`,
   `--mem-frame F --mem-out mem.txt`, `--save-state F:file` / `--load-state file`, `--mm2-checkpoint 2440:PAGE`
   (+ route line `2450 POKE 03E5 80`) jumps to a page; `FRAME HOLD 03E5 1B` keeps HP full (start it after the POKE, or the jump never happens; `UNHOLD` ends it). Env:
-  `MM6_ENEMY_TRACE=1`, `MM6_WPN_BEATEN=<hex 64-bit mask>` (all: `FFFFFFFFFFFF`), `MM6_WPN_MAGNET=1`,
+  `MM6_ENEMY_TRACE=1`, `MM6_WPN_BEATEN=<hex 64-bit mask>` (all: `FFFFFFFFFFFF`), `MM6_WPN_MAGNET=1`, `MM6_WPN_EQUIP=<1-49>` (keep that weapon equipped),
   `--weapon-cycle on` (L/R cycle weapons).
 - **Regression rule:** the stock MM6 stages must stay pixel-identical. Durable suite (2026-12-09):
   `tools/crossover/qa/stock_regress.sh NEW_BIN REF_BIN OUT_DIR` runs `tools/crossover/qa/routes/mm6-<stage>.route`
@@ -92,7 +92,7 @@ build/MegaMan6Recomp "<MM6 ROM>" --mm-rom-dir "/mnt/games/MiSTer/games/NES/1 US 
 
 ## What remains
 1. **Commit** the work above once verified (ask the user first).
-2. **Elec Man's floor: done 2026-12-09 (uncommitted).** The floor's ladder cells (MM1 override record 18, type 1)
+2. **Elec Man's floor: done 2026-12-09 (e189045).** The floor's ladder cells (MM1 override record 18, type 1)
    are switch group `SW_ELEC_FLOOR` (8) in `src/mm6_crossover.c`: ladder for the climb-in, solid once
    `elec_room` (`src/mm6_crossover1.c`) has drawn the last door entry, back to ladder off the boss page.
    `mm6x1_door3_input` and the put-back hack are gone. MM6's boss intro object `$93` waits in `on_object`
@@ -100,10 +100,15 @@ build/MegaMan6Recomp "<MM6 ROM>" --mm-rom-dir "/mnt/games/MiSTer/games/NES/1 US 
    so Elec Man drops in after the floor closes. Also fixed: MM6 set the restart page to the open ladder shaft
    (boss page - 1), where the respawn beam fell forever (softlock after dying to Elec Man); it is now
    checkpoint 2 (page 20). Test: `tools/crossover/qa/routes/elec-floor.route` (args in its header).
-4. **Small MM1 gaps:** Ice Slasher's freeze writes no hit to the enemy's inbox, so MM1's hit sound / pending-damage step
-   is missing (`src/mm6_wpn1_ice.c`); MM6's shots pass over the low Gabyoall (MM1's larger shot overlap isn't
-   modelled); Guts Man's downward shake is shown as upward (MM6's mirroring blanks the screen otherwise); untested:
-   Super Arm on Elec Man's blocks, Sniper Joe's shield clank, Crazy Razy's parts with the player to his left.
+4. **Small MM1 gaps: done 2026-12-09 (uncommitted, after e189045).** Ice Slasher's freeze now also writes MM1's
+   shot hit (parity frames, `wpn_hit`), so the hit sound $1B / pending-damage step run (`src/mm6_wpn1_ice.c`).
+   Super Arm missed Elec Man's room blocks because MM6's wider body stops 12 px from them: `in_front`
+   (`src/mm6_wpn1_arm.c`) also probes at x +-12; lift and throw checked. Gabyoall is not a gap: the MM1 oracle shows
+   a standing same-floor buster shot passing through it there too (shot y 180, Gabyoall y 188). Checked working:
+   Sniper Joe's shield clank (Bomb page 19, from his step), Crazy Razy with the player on his left (legs walk in,
+   turn to $29 and release the body, heads shot down with drops). Left as a deliberate limit: Guts Man's
+   downward shake is shown as upward (MM6's mirroring blanks the screen otherwise). New QA env `MM6_WPN_EQUIP=k`
+   keeps weapon k equipped (routes cannot press L / R; pair it with `MM6_WPN_BEATEN`).
 5. **Older known gaps:** boss contact damage during stun (MM5 has none); limits of the inverted gravity (no standing on objects, Rush or ladders while flipped); MM5 Stone Man's
    M-tank is on a screen the converter drops; the charged MM6 buster does 3x MM1's buster damage on MM1 enemies
    (a deliberate crossover choice, keep unless the user says otherwise).

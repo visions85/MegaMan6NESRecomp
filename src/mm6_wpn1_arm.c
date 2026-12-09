@@ -79,12 +79,15 @@ int wpn1_quarters(int k, int kind, int bx, int by, int right, uint8_t shot)
 /* ---- the weapon ------------------------------------------------------------ */
 static int block_kind(void) { return wpn1_guts_stage() ? 2 : 0; }
 static int quarter_kind(void) { return wpn1_guts_stage() ? 3 : 1; }
-/* guts_block_detect: the block in front of Mega Man */
+/* guts_block_detect: the block in front of Mega Man (MM1's probe x +8 / -9). MM6's body
+ * stops 11-12 px from a wall (against Elec Man's room blocks, ending at x 95: x 107), where
+ * MM1's narrower one stands with the probe inside the block: also probe at MM6's contact
+ * (x +-12), so the block he stands against is found as in MM1. */
 static int in_front(int *bx, int *by)
 {
-    int x, y;
+    int x, y, r = wpn_player_right();
     wpn_player_pos(&x, &y);
-    return wpn1_guts_block(x + (wpn_player_right() ? 8 : -9), y, bx, by);
+    return wpn1_guts_block(x + (r ? 8 : -9), y, bx, by) || wpn1_guts_block(x + (r ? 12 : -12), y, bx, by);
 }
 
 static int fire(int k)
