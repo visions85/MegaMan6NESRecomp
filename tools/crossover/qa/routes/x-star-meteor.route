@@ -1,0 +1,21 @@
+# args: --mm2-stage star --mm2-checkpoint 2440:1 --frames 3000
+# MM5 child damage: a Star Man meteor ($39, hp 0) takes a buster hit in flight (inbox of slot $14 at 2800); hp held, standing.
+# Expect (MM6_ENEMY_TRACE=1): hit5 Meteor spawner (invisible) ($38) as $39 shot $11 hp 0 -> 0 killed
+300 START
+305 -
+600 START
+605 -
+900 A
+905 -
+1200 START
+1205 -
+1500 UP
+1505 -
+1530 LEFT
+1535 -
+1600 START
+1605 -
+2450 POKE 03E5 80
+2800 HOLD 03E5 1B
+2800 HOLD 00A9 09
+2800 POKE 0580 11

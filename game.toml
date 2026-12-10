@@ -918,6 +918,30 @@ length = 8
 crc32 = 0x68366B21
 
 [[mod_function_hook]]
+id = "mm6.ski5.up-left"
+addr = 0xD5CD
+length = 8
+crc32 = 0x4809B6DE
+
+[[mod_function_hook]]
+id = "mm6.ski5.up-left-end"
+addr = 0xD5D3
+length = 8
+crc32 = 0x68366B21
+
+[[mod_function_hook]]
+id = "mm6.ski5.up-right"
+addr = 0xD60E
+length = 8
+crc32 = 0x4809B6DE
+
+[[mod_function_hook]]
+id = "mm6.ski5.up-right-end"
+addr = 0xD614
+length = 8
+crc32 = 0x68366B21
+
+[[mod_function_hook]]
 id = "mm6.grav5.draw"
 addr = 0xE263
 length = 8

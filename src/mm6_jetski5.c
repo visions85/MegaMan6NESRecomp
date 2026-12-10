@@ -68,11 +68,15 @@ typedef struct {
     uint8_t run, wraps, b78, b79;      /* run: the MM5 room of the wrap pages (8 / 10), 0 = none */
     uint8_t pipe_i, pipe_dir, held, ski_y;
     uint16_t vedge;                    /* virtual right edge spawned up to (MM5 screen * 256 + x) */
-    uint8_t ysub, pad;                 /* ysub: $05B1 at this frame's tick (mm6.ski5.jump) */
+    uint8_t ysub, lift;                /* ysub: $05B1 at this frame's tick (mm6.ski5.jump); lift: the ridden
+                                          bubble's x while an up scroll it started runs (bubble_up) */
 } Ski;
 static Ski s;
 static uint8_t s_fake, s_realx;        /* transient: inside one call of 38:8C09 */
 static int s_p0 = -1;                  /* transient: OAM index before slot 0's sprites */
+static uint8_t s_fake94;               /* transient: inside one up-scroll test (the original $94 + 1) */
+int mm6_wave_bubble_ridden(void);
+int mm6_wave_bubble_lift(int x, int y);
 
 static const uint8_t *m5(void) { return en_mm5(); }
 static uint8_t rb(unsigned bank, unsigned addr) { return m5()[bank * 0x2000u + (addr & 0x1FFFu)]; }
@@ -272,6 +276,32 @@ static int on_cam_end(uint16_t a)
     if (s_fake) { W(O_X, s_realx); W(0x9F, s_realx); s_fake = 0; }
     return 0;
 }
+/* ---- the bubble ride up (3E:D5CD / D60E, mm6.ski5.up-left / -right; D5D3 / D614 -end) ---------
+ * MM5 scrolls up when the player is above y 8 on a platform (fixed $CD57), MM6 only while he climbs
+ * ($94 == 4, y < $0B): standing on a rising bubble of either kind (mm6_enemies5_wave.c; MM5's $37) above
+ * y 8, $94 reads 4 for that test only. MM6's scroll then deletes every object; the tick puts a bubble
+ * of the same kind (a kind B keeps its pop countdown) back under him at the old one's x once it is
+ * over (he is at the new page's bottom, y >= $C0). */
+static void unfake94(void) { if (s_fake94) { W(0x94, s_fake94 - 1); s_fake94 = 0; } }
+static int on_up(uint16_t a)
+{
+    (void)a;
+    unfake94();
+    if (!here() || s.mode != M_OFF || R(0x94) == 4 || R(O_YPAGE) || R(O_Y) >= 8) return 0;
+    int sl = mm6_wave_bubble_ridden();
+    if (sl < 0) return 0;
+    s_fake94 = (uint8_t)(R(0x94) + 1); W(0x94, 4);
+    s.lift = R(O_X + sl);
+    return 0;
+}
+static int on_up_end(uint16_t a) { (void)a; unfake94(); return 0; }
+static void bubble_up(void)
+{
+    if (R(0x58) || R(O_YPAGE) || R(O_Y) < 0xC0) return;    /* the scroll still runs */
+    mm6_wave_bubble_lift(R(O_XPAGE) << 8 | s.lift, R(O_Y));
+    s.lift = 0;
+}
+
 /* MM6's jump (38:80EF, $05C8:$05B1 = $FA.CC just set) -> MM5's 5.00; MM6's yvel fraction is always $xC,
  * so its re-entry at 80EA (fraction = $CC) is undone with the fraction of this frame's tick */
 static int on_jump(uint16_t a)
@@ -411,6 +441,7 @@ void mm6_ski5_tick(void)
     if (!here()) return;
     if (!en_player_placed() || R(O_TYPE) == 0 || (R(O_HP) & 0x80)) { if (s.mode || s.tiles) reset(); return; }
     int ppage = R(O_XPAGE), sec = section_of(ppage);
+    if (s.lift) bubble_up();
     if (s.mode == M_PIPE) { pipe(); return; }
     if (s.mode == M_OFF) { s.run = 0; s.wraps = 0; return; }
     ++s.anim;
@@ -489,7 +520,7 @@ static int ss_set(const uint8_t *in, int len)
 {
     if (!ss_valid(in, len)) return 0;
     if (len) memcpy(&s, in, sizeof s); else memset(&s, 0, sizeof s);
-    s_fake = 0; s_p0 = -1;
+    s_fake = 0; s_p0 = -1; s_fake94 = 0;
     return 1;
 }
 
@@ -500,6 +531,8 @@ __attribute__((constructor)) static void ski5_register(void)
         {"mm6.ski5.jump", 0x80EF, on_jump},     {"mm6.ski5.player", 0xE482, on_player},
         {"mm6.ski5.draw", 0xE1E1, on_draw},     {"mm6.ski5.obj", 0xE263, on_obj},
         {"mm6.ski5.obj-end", 0xE266, on_obj_end},
+        {"mm6.ski5.up-left", 0xD5CD, on_up},    {"mm6.ski5.up-left-end", 0xD5D3, on_up_end},
+        {"mm6.ski5.up-right", 0xD60E, on_up},   {"mm6.ski5.up-right-end", 0xD614, on_up_end},
     };
     for (unsigned i = 0; i < sizeof k / sizeof k[0]; ++i)
         if (!nes_mod_register_function_entry_plugin(k[i].id, k[i].addr, k[i].cb) ||

@@ -1,0 +1,21 @@
+# args: --mm2-stage crystal --mm2-checkpoint 2440:15 --frames 3000
+# MM5 child damage: a Crystal Man bomber's bomb ($14, hp 1) takes a buster hit while falling (inbox of slot $11 at 2866); hp held, standing.
+# Expect (MM6_ENEMY_TRACE=1): hit5 Bomber (Crystal) ($13) as $14 shot $11 hp 1 -> 0 killed
+300 START
+305 -
+600 START
+605 -
+900 A
+905 -
+1200 START
+1205 -
+1500 UP
+1505 -
+1530 LEFT
+1535 -
+1600 START
+1605 -
+2450 POKE 03E5 80
+2800 HOLD 03E5 1B
+2800 HOLD 00A9 09
+2866 POKE 057D 11

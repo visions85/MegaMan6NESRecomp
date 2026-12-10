@@ -191,6 +191,9 @@ static void spout(Obj *o)
  * spawner: phase W_INIT, timer = countdown, aux = index. platform: phase role | $10 rising,
  * timer = clock / pop countdown, aux = $80 once stood on. */
 enum { BP_SPAWNER = 0, BP_A = 0x81, BP_B = 0x82, BP_POPA = 0x83, BP_POPB = 0x84, BP_RISE = 0x10 };
+/* en_stage_ram(): WV_RIDE the slot + 1 of the rising bubble the player last stood on; WV_LPH / WV_LAUX
+ * that bubble's phase and aux when an up scroll started on it (for its stand-in) */
+enum { WV_RIDE = 8, WV_LPH = 9, WV_LAUX = 10 };
 static void bubble_pop(Obj *o)
 {
     int id = o->phase == BP_POPA ? 0x84 : 0x5D;
@@ -234,9 +237,11 @@ static void bubble(Obj *o)
         en_anim(o, 0x66, o->timer, 1);
         if (o->aux) { if (--o->aux == 0x80) { o->phase = BP_POPB; o->timer = 0; o->cls = 0; return; } }
         else if (stood || on) o->aux = 0x80 | 30;
+        if (stood || on) en_stage_ram()[WV_RIDE] = (uint8_t)(o->slot + 1);
         o->timer = (o->timer + 1) & 0xFF;
     } else {
-        if (stood || on) en_anim_hold(o, 0x5C, 0); else en_anim(o, 0x64, o->timer, 1);
+        if (stood || on) { en_anim_hold(o, 0x5C, 0); en_stage_ram()[WV_RIDE] = (uint8_t)(o->slot + 1); }
+        else en_anim(o, 0x64, o->timer, 1);
         o->timer = (o->timer + 1) & 0xFF;
     }
     if (px(o->y) < 8) { o->phase = b ? BP_POPB : BP_POPA; o->timer = 0; o->cls = 0; }
@@ -259,6 +264,37 @@ static void bubbles(Obj *o)
     if (s < 0) return;
     W(O_PHASE + s, k_b[i] ? BP_B : BP_A);
     if (!k_b[i] && g5_screen(o) != 8) W(O_AUX + s, 4);    /* kind A starts grown off screen 8 */
+}
+
+/* MM5's ride up (fixed $CD57): with the player above y 8 on a platform ($37 set) the screen
+ * scrolls up, and the scroll keeps the ridden platform and moves it along ($CE97 skips the
+ * object clear, $CEE0 -> $D04F). MM6 scrolls up only on a ladder and its transition deletes every
+ * object: mm6_jetski5.c's up-scroll hooks ask mm6_wave_bubble_ridden() (the bubble's slot, or -1)
+ * and after the scroll mm6_wave_bubble_lift() puts a rising kind-A bubble under him at the
+ * ridden one's x (the stand-in for MM5's carried platform). */
+int mm6_wave_bubble_ridden(void)
+{
+    uint8_t *r = en_stage_ram();
+    int s = r[WV_RIDE] - 1;
+    if (s < FIRST_SLOT || s > LAST_SLOT || !R(O_TYPE + s)) return -1;
+    int ph = R(O_PHASE + s), b = ph == (BP_B | BP_RISE);
+    if ((ph != (BP_A | BP_RISE) && !b) || R(O_YPAGE + s) || R(O_YPAGE)) return -1;
+    int h = R(O_Y + s) - R(O_Y), dx = abs(((int)R(O_XPAGE + s) << 8 | R(O_X + s)) - pl_x());
+    if (b ? dx >= 12 || h < 6 || h >= 18 : dx >= 16 || h < 14 || h >= 22) return -1;
+    r[WV_LPH] = (uint8_t)ph; r[WV_LAUX] = R(O_AUX + s);
+    return s;
+}
+int mm6_wave_bubble_lift(int x, int y)      /* x world px, y his screen y after the scroll */
+{
+    uint8_t *r = en_stage_ram();
+    int b = r[WV_LPH] == (BP_B | BP_RISE), dy = b ? 13 : 19;   /* where he stood on it */
+    if (y + dy >= 0xF0) y = 0xEF - dy;
+    int s = en_spawn(25, 0x0E, x, y + dy, 0);
+    if (s < 0) return -1;
+    W(O_PHASE + s, b ? BP_B | BP_RISE : BP_A | BP_RISE); W(O_TIMER + s, 0); W(O_AUX + s, b ? r[WV_LAUX] : 0);
+    W(O_VY + s, 0xFF); W(O_VYSUB + s, b ? 0x00 : 0x80);    /* rising 1.00 / 0.50 px/f */
+    en_stage_ram()[WV_RIDE] = (uint8_t)(s + 1);
+    return s;
 }
 
 /* ---- $1F buoy (1C:90FA = RTS) -------------------------------------------------
@@ -467,7 +503,7 @@ enum { OC_FADE = 0, OC_MOVE, OC_DEAD, OC_EYE = 0x88, OC_SHOT = 0x89 };
 /* en_stage_ram(): WV_CHR 1 while the Octoper's CHR is in; WV_R0 / WV_R1 the room's BG banks it replaced;
  * WV_POST 1 after its death while the camera is still on its page WV_PAGE (BG rows 0-2 black, as $AE),
  * 2 for up to WV_WAIT frames after it left that page (until the next room's colours come) */
-enum { WV_CHR = 0, WV_SLOT = 1, WV_TYPE = 2, WV_R0 = 3, WV_R1 = 4, WV_POST = 5, WV_PAGE = 6, WV_WAIT = 7 };
+enum { WV_CHR = 0, WV_SLOT = 1, WV_TYPE = 2, WV_R0 = 3, WV_R1 = 4, WV_POST = 5, WV_PAGE = 6, WV_WAIT = 7 };   /* 8-10: WV_RIDE.. */
 #define OCT_SCREEN 68
 /* the MM5 palette rows 0-2 of the fight (03:$A64A) minus a fade step; the framework owns MM5
  * BG colours ($0360 is checked against its own record every frame), so this goes through

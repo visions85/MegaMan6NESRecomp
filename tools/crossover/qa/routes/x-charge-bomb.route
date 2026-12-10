@@ -1,0 +1,26 @@
+# args: --mm2-stage charge --mm2-checkpoint 2440:3 --frames 3000
+# MM5 child damage: a Charge Man flier's bomb ($1A, hp 1) takes a buster hit while falling (slots $10-$15 at 2881); hp held, standing.
+# Expect (MM6_ENEMY_TRACE=1): hit5 Bomb-dropping flier (Charge) ($19) as $1A shot $11 hp 1 -> 0 killed
+300 START
+305 -
+600 START
+605 -
+900 A
+905 -
+1200 START
+1205 -
+1500 UP
+1505 -
+1530 LEFT
+1535 -
+1600 START
+1605 -
+2450 POKE 03E5 80
+2800 HOLD 03E5 1B
+2800 HOLD 00A9 09
+2881 POKE 057C 11
+2881 POKE 057D 11
+2881 POKE 057E 11
+2881 POKE 057F 11
+2881 POKE 0580 11
+2881 POKE 0581 11

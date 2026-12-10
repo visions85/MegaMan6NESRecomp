@@ -65,7 +65,8 @@ build/MegaMan6Recomp "<MM6 ROM>" --mm-rom-dir "/mnt/games/MiSTer/games/NES/1 US 
   configure it with the `-DNESRECOMP_ROM=...` above or cmake stops).
 - **Crossover regression (2026-12-10):** `tools/crossover/qa/crossover_regress.py NEW_BIN REF_BIN OUT_DIR
   [--only stage,..] [--keep]` runs every `routes/x-*.route`: the 76 `x-<stage>-start` / `x-<stage>-boss` plus the hand-written
-  set pieces `x-charge-train10` / `-25`, `x-wave-jetski` (each route's first line `# args:` holds its options) on
+  set pieces and checks `x-charge-train10` / `-25`, `x-wave-jetski`, `x-wave-bubbles`, `x-star-meteor`, `x-charge-bomb`,
+  `x-crystal-bomb` (each route's first line `# args:` holds its options) on
   both binaries, a screenshot every 250 frames, ~3 min on 12 cores; prints
   per differing route the first frame that differs and keeps only those screenshots (~8 MB a route; /tmp is a RAM
   disk). Same binary twice = all identical (deterministic). start: from the stage start, hp and lives held, run right
@@ -178,6 +179,16 @@ build/MegaMan6Recomp "<MM6 ROM>" --mm-rom-dir "/mnt/games/MiSTer/games/NES/1 US 
      off the car at x $F0, fade, reappears on the next page) and Wave Man's jet-ski run (`x-wave-jetski`:
      both wrapping rooms, the mid-boss, the jump-off, boss room page $1F by ~10600). Expected frames are in
      each route's header; the crossover suite runs them too.
+   - Fixed 2026-12-10, a progression blocker: Wave Man's bubble lifts (pages 8 -> 9 -> 10, MM5 screens 8-10) could
+     not be ridden up, so the stage could not be finished from its start (the suite's routes started past it).
+     MM5 scrolls up when the player is above y 8 on a platform ($37: either bubble kind; fixed $CD57) and keeps
+     the ridden platform through the scroll ($CE97 / $CEE0); MM6 scrolls up only on a ladder (3E:D5CD / D60E:
+     $94 = 4, y < $0B) and deletes every object. `src/mm6_jetski5.c` (hooks `mm6.ski5.up-left` / `-right` and
+     `-end`) shows $94 = 4 for that test while he stands on a rising bubble above y 8, and after the scroll
+     puts a bubble of the same kind (kind B keeps its pop countdown) under him at the old x
+     (`mm6_wave_bubble_ridden` / `_lift` in `src/mm6_enemies5_wave.c`, stage RAM bytes 8-10). The page-9 and
+     page-10 spikes make it a hopping climb, as in MM5: `routes/x-wave-bubbles.route` (header lists the hops)
+     goes from page 8 to page $12.
    - MM5 Stone Man's M-tank is on a screen the converter drops (user said leave it).
 2. **Deliberate limits (keep unless the user says otherwise):** the full charge does 3x the buster on every
    game's enemies; Guts Man's downward shake is shown as upward (MM6's mirroring blanks the screen otherwise).
@@ -197,8 +208,9 @@ build/MegaMan6Recomp "<MM6 ROM>" --mm-rom-dir "/mnt/games/MiSTer/games/NES/1 US 
 3. **MM5 child damage tables** (`src/mm6_enemies5_shots.h`): play-checked 2026-12-10 (hit_probe sweep of all
    MM5 pages, buster and Napalm Bomb; `hits5` now logs "hit5" lines under `MM6_ENEMY_TRACE`). 12 of 16 child
    types were hit and match their own MM5 rows (e.g. Napalm bubble $25 hurt though spawner $24 is all 0;
-   rider $11 takes 3 from Napalm, its carrier's row says 2). Not reached by the sweep: $39 meteor, $1A bomb,
-   $14 bomb, $65 turret shot (all hp 1, same `hits_self` path).
+   rider $11 takes 3 from Napalm, its carrier's row says 2). The other four were checked 2026-12-10 with
+   targeted routes: $39 meteor (`x-star-meteor`), $1A bomb (`x-charge-bomb`), $14 bomb (`x-crystal-bomb`), each
+   killed by one buster shot as their MM5 hp says; $65 turret shot by `x-wave-jetski`'s trace.
 4. **Upstream PRs, open with no review yet (checked 2026-12-09):** mstan/nesrecomp#186 (HiDPI menu),
    mstan/nesrecomp#187 (GL 2.1 shaders), RetroPortingToolKit/recomp-ui#271 (native pickers). If they merge, rebase
    the forks' crossover branches onto upstream.
