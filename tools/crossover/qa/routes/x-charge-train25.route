@@ -1,0 +1,35 @@
+# args: --mm2-stage charge --mm2-checkpoint 2440:25 --frames 3800
+# Charge Man's second train drop (MM5 screen 25), hp and lives held; jumps every 60 frames clear the cars.
+# Expect (MM6_POS_LOG=1): the drop at ~3280, then the interior on page $1A.
+300 START
+305 -
+600 START
+605 -
+900 A
+905 -
+1200 START
+1205 -
+1500 UP
+1505 -
+1530 LEFT
+1535 -
+1600 START
+1605 -
+2450 POKE 03E5 80
+2800 HOLD 03E5 1B
+2800 HOLD 00A9 09
+2900 RIGHT
+2930 RIGHT+A
+2960 RIGHT
+2990 RIGHT+A
+3020 RIGHT
+3050 RIGHT+A
+3080 RIGHT
+3110 RIGHT+A
+3140 RIGHT
+3170 RIGHT+A
+3200 RIGHT
+3230 RIGHT+A
+3260 RIGHT
+3290 RIGHT+A
+3300 RIGHT

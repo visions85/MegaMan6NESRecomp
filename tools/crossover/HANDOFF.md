@@ -64,10 +64,11 @@ build/MegaMan6Recomp "<MM6 ROM>" --mm-rom-dir "/mnt/games/MiSTer/games/NES/1 US 
   `git worktree` with `nesrecomp`/`recomp-ui` symlinked to this checkout's (or `git submodule update --init`;
   configure it with the `-DNESRECOMP_ROM=...` above or cmake stops).
 - **Crossover regression (2026-12-10):** `tools/crossover/qa/crossover_regress.py NEW_BIN REF_BIN OUT_DIR
-  [--only stage,..] [--keep]` runs the 76 `routes/x-<stage>-start.route` / `x-<stage>-boss.route` (each route's
-  first line `# args:` holds its options) on both binaries, 20 screenshots each (1520), ~3 min on 12 cores; prints
+  [--only stage,..] [--keep]` runs every `routes/x-*.route`: the 76 `x-<stage>-start` / `x-<stage>-boss` plus the hand-written
+  set pieces `x-charge-train10` / `-25`, `x-wave-jetski` (each route's first line `# args:` holds its options) on
+  both binaries, a screenshot every 250 frames, ~3 min on 12 cores; prints
   per differing route the first frame that differs and keeps only those screenshots (~8 MB a route; /tmp is a RAM
-  disk). Same binary twice = 76/76 (deterministic). start: from the stage start, hp and lives held, run right
+  disk). Same binary twice = all identical (deterministic). start: from the stage start, hp and lives held, run right
   shooting and jumping; boss: `--mm2-checkpoint` on the boss page (or the page before it: walks in through the
   door), turns and shoots both ways. `tools/crossover/qa/gen_crossover_routes.py [--only ..]` rewrites them and
   picks each boss page by trying the last 6 pages with `MM6_ENEMY_TRACE` until the boss takes a hit (~1 min);
@@ -166,6 +167,17 @@ build/MegaMan6Recomp "<MM6 ROM>" --mm-rom-dir "/mnt/games/MiSTer/games/NES/1 US 
      and Pharaoh's x $80 pillars were then passed through, and MM6's crush check (38:8836) killed him (the
      death routine 38:8E62 waits 240 frames, then HP $FF). `mm4_beam` now follows the player's x page $046F,
      and MM3 stages get it too (`mm3_beam_start_y(s, page)`; before, page 0's value on every page).
+   - Fixed 2026-12-10: Wave Man's pipe ride showed a black screen for the 120-frame scroll from page 3 to 4.
+     The ride skips MM6's player routine, which holds the camera follow, so a trigger touched at x $79 left the
+     camera at $F9 on page 2; MM6's down transition (3E:D7AF) then drew page 4 into the nametable that was mostly
+     off screen (x scroll $F9, vertical mirroring). `mm6_ski5_pipe` (`src/mm6_jetski5.c`) now finishes the
+     follow as MM6's clamp (3E:DCFE) would when the camera is within $10 of the entrance's page. The rest of
+     the ride (second scroll to page 5, exit on the elbow) was right; `x-wave-start` stops there because its
+     run-right input can't climb on.
+   - Checked 2026-12-10 (the Dec 7 fixes, by route): Charge Man's train drops (`x-charge-train10` / `-25`:
+     off the car at x $F0, fade, reappears on the next page) and Wave Man's jet-ski run (`x-wave-jetski`:
+     both wrapping rooms, the mid-boss, the jump-off, boss room page $1F by ~10600). Expected frames are in
+     each route's header; the crossover suite runs them too.
    - MM5 Stone Man's M-tank is on a screen the converter drops (user said leave it).
 2. **Deliberate limits (keep unless the user says otherwise):** the full charge does 3x the buster on every
    game's enemies; Guts Man's downward shake is shown as upward (MM6's mirroring blanks the screen otherwise).

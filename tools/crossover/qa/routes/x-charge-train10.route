@@ -1,0 +1,24 @@
+# args: --mm2-stage charge --mm2-checkpoint 2440:10 --frames 3600
+# Charge Man's train drop on page 10 (MM5 screen 10, object $04 at x 240 y 192; src/mm6_train5.c), hp and lives held.
+# Expect (MM6_POS_LOG=1): he walks off the car at x $F0 (~3045), the screen fades, scrolls to page $0B,
+# and he reappears at x $30 from the top, lands and walks on.
+300 START
+305 -
+600 START
+605 -
+900 A
+905 -
+1200 START
+1205 -
+1500 UP
+1505 -
+1530 LEFT
+1535 -
+1600 START
+1605 -
+2450 POKE 03E5 80
+2800 HOLD 03E5 1B
+2800 HOLD 00A9 09
+2900 RIGHT
+2990 RIGHT+A
+3020 RIGHT

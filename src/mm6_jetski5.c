@@ -362,6 +362,10 @@ int mm6_ski5_pipe(int x, int y)                  /* the $05 trigger at (x, y): 1
 {
     if (!here() || s.mode != M_OFF) return 0;
     W(O_XPAGE, x >> 8); W(O_X, x); W(O_Y, y); W(O_XSUB, 0); W(O_YSUB, 0);
+    /* MM6's camera follow is in the skipped player routine: when the trigger is touched with the
+     * camera still a few px short of the entrance's page, finish it as its clamp (3E:DCFE) would.
+     * Left at e.g. $F9, MM6's down transition draws the next page a page off the screen. */
+    if (R(0x57) + 1 == (x >> 8) && R(0x56) >= 0xF0) { W(0x57, x >> 8); W(0x56, 0); W(0xF7, 0); }
     s.mode = M_PIPE; s.pipe_i = y == 0x90 ? 0 : 0x20; s.pipe_dir = 1;
     return 1;
 }
