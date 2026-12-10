@@ -297,6 +297,37 @@ static int same_frame(const Mm2Frame *a, const Mm2Frame *b)
     }
     return 1;
 }
+/* Crossover balance (not from the games): MM1 and MM2 have more enemies that die to one plain
+ * shot than MM3-MM5 (about 50% against 30%), so the full charge rarely mattered there. These
+ * kinds take this many plain buster shots instead (a full charge still kills them in one).
+ * MM2: the kind's hp (its MM2 weapons keep MM2's hit counts); MM1: the buster's damage
+ * ceil(20 / hits), so MM1's weapons keep their table damage. Fodder (Bunby Heli, Telly,
+ * Batton, Mets, swarms) stays at one shot. */
+static const struct { uint8_t game, type, hits; } k_buster_hits[] = {
+    {1, 0x0A, 2},                                                  /* Mambu */
+    {1, 0x0B, 2}, {1, 0x17, 2}, {1, 0x22, 2}, {1, 0x23, 2},        /* Blaster (each facing) */
+    {1, 0x07, 2},                                                  /* Pepe */
+    {1, 0x31, 2},                                                  /* Changkey */
+    {1, 0x06, 2}, {1, 0x2A, 2},                                    /* Watcher (closed, open) */
+    {2, 0x0A, 2},                                                  /* Tanishi (shelled) */
+    {2, 0x2A, 2},                                                  /* Pierobot */
+    {2, 0x31, 3},                                                  /* Blocky */
+    {2, 0x38, 2},                                                  /* Pipi */
+    {2, 0x45, 2},                                                  /* Petit Goblin */
+};
+static int buster_hits(const Mm2Kind *kd)
+{
+    for (unsigned i = 0; i < sizeof k_buster_hits / sizeof k_buster_hits[0]; ++i)
+        if (k_buster_hits[i].game == kd->game && k_buster_hits[i].type == kd->type) return k_buster_hits[i].hits;
+    return 0;
+}
+/* MM1: the buster's damage to a kind (its dmg1[0], or the balance above) */
+static int buster1(const Mm2Kind *kd)
+{
+    int n = buster_hits(kd);
+    return n && kd->dmg1[0] ? (kd->hp + n - 1) / n : kd->dmg1[0];
+}
+
 static int build_stage(uint8_t *img, unsigned k)
 {
     const Mm2Stage *g = &k_mm2_stage[k];
@@ -317,6 +348,7 @@ static int build_stage(uint8_t *img, unsigned k)
         if (kd->game >= 3 || kd->game == 1) st->hp[local] = kd->hp >= 0x7F ? 0x7F : kd->hp;   /* MM3-MM5 hp; $7F: cannot be hurt; MM1 20 */
         else {
             unsigned hits = kd->buster ? (20u + 2u * kd->buster - 1u) / (2u * kd->buster) : 4u;
+            if (kd->buster && buster_hits(kd)) hits = (unsigned)buster_hits(kd);   /* crossover balance */
             st->hp[local] = (uint8_t)(hits ? hits - 1 : 0);
         }
         int dup = -1;                     /* MM4: a kind with the same frames (Ring's bridges) shares them */
@@ -1133,8 +1165,18 @@ int en_offscreen(const Obj *o)
     return y < 0 || y >= 0xF8 || sx < 4 - m || sx > 255 + m;
 }
 
-/* Weapon hits from MM6's shots ($056C = weapon << 4 | damage). 1 = hurt, 2 = killed. */
+static int take_hits(Obj *o);
+/* Weapon hits from MM6's shots ($056C = weapon << 4 | damage). 1 = hurt, 2 = killed.
+ * MM6_ENEMY_TRACE logs each hit: the shot byte and the hp before / after. */
 int en_take_hits(Obj *o)
+{
+    uint8_t v = R(O_INBOX + o->slot);
+    int hp = o->hp, r = take_hits(o);
+    if (s_trace && v && (r || hp != o->hp))
+        fprintf(stderr, "[enemies] hit %s ($%02X) shot $%02X hp %d -> %d%s\n", o->kd->name, o->kd->type, v, hp, o->hp, r == 2 ? " killed" : "");
+    return r;
+}
+static int take_hits(Obj *o)
 {
     uint8_t v = R(O_INBOX + o->slot);
     W(O_INBOX + o->slot, 0);
@@ -1156,10 +1198,10 @@ int en_take_hits(Obj *o)
          * MM1 weapons: their table (W's mm6_weapons_mm1_damage; the Ice Slasher's is all 0,
          * its freeze is W's); MM6 / MM2-MM5 weapons their damage in buster-shot units (the
          * smallest MM1 weapon damage when the buster does 0; 0 when every entry is 0). */
-        int w = v >> 4, dmg, d1, unit = o->kd->dmg1[0];
+        int w = v >> 4, dmg, d1, b1 = buster1(o->kd), unit = b1;   /* (b1: the crossover balance) */
         for (int i = 1; i < 7 && !unit; ++i) if (o->kd->dmg1[i] && (!unit || o->kd->dmg1[i] < unit)) unit = o->kd->dmg1[i];
-        if (v == 0x14) dmg = 2 * o->kd->dmg1[0];
-        else if (w == 1) dmg = o->kd->dmg1[0] * (v & 0x0F);
+        if (v == 0x14) dmg = 2 * b1;
+        else if (w == 1) dmg = b1 * (v & 0x0F);
         else if (w == 0xE && (d1 = mm6_weapons_mm1_damage(o->kd->type, v)) >= 0) dmg = d1;
         else if (w == 0xE && mm6_weapons_mm1_index() >= 0) dmg = o->kd->dmg1[mm6_weapons_mm1_index() & 7];
         else dmg = unit * (v & 0x0F);
@@ -1271,8 +1313,22 @@ void en_set_speed(int s, int vx, int vy)
  * the boss's own game's weapons its own tables; the weakness chart's pick from
  * each other game (mm6_weak.c, td) its themed damage; other weapons the buster
  * damage (Plant Barrier / Centaur Flash 0). After a damaging hit the
- * boss blinks and ignores hits for MM2's 18 frames ($0640). Death: fate 4. */
+ * boss blinks and ignores hits for MM2's 18 frames ($0640). Death: fate 4.
+ * Crossover balance (not from the games): MM1-MM3 Robot Masters take 1 per plain buster shot
+ * (BB), 28 shots for the bar and 10 with full charges, as MM4 / MM5's do; their own games'
+ * buster damage (b->dmg1[0], b->buster: 2-3 per shot) is not used. Weapons are unchanged; the
+ * fallbacks that do "the buster's damage" do BB too, as MM4 / MM5's do. */
+#define BB 1
+static int boss_hits(Obj *o);
 int en_boss_hits(Obj *o)
+{
+    uint8_t v = R(O_INBOX + o->slot);
+    int hp = o->hp, r = boss_hits(o);
+    if (s_trace && v && hp != o->hp)
+        fprintf(stderr, "[enemies] boss hit stage %d shot $%02X hp %d -> %d%s\n", o->stage, v, hp, o->hp, r == 2 ? " killed" : "");
+    return r;
+}
+static int boss_hits(Obj *o)
 {
     const Mm2Boss *b = &k_mm2_boss[o->stage];
     uint8_t v = R(O_INBOX + o->slot);
@@ -1290,12 +1346,12 @@ int en_boss_hits(Obj *o)
          * up). After a hit MM1 ignores hits for its iframes (F:$C994: 30 or 63) and blinks. hp
          * as MM4 (MM1 hp - 1 in O_HP: 28 fills the bar; death when it goes negative). */
         int i1 = w == 0xE ? mm6_weapons_mm1_index() : -1;
-        if (v == 0x14) dmg = 2 * b->dmg1[0];
-        else if (w == 1) dmg = b->dmg1[0] * ((v & 0x0F) >= 3 ? 3 : 1);
+        if (v == 0x14) dmg = 2 * BB;
+        else if (w == 1) dmg = BB * ((v & 0x0F) >= 3 ? 3 : 1);
         else if (td >= 0) dmg = td;
         else if (i1 >= 0 && i1 < 8) dmg = b->dmg1[i1];
-        else if (w == 0xE) dmg = b->dmg1[0];
-        else dmg = (w == 0x9 || w == 0xC) ? 0 : b->dmg1[0];
+        else if (w == 0xE) dmg = BB;
+        else dmg = (w == 0x9 || w == 0xC) ? 0 : BB;
         mm6_music_mm1_sfx(0x1B);
         W(0x0640, b->iframes ? b->iframes : 30); W(0x063F, 2); o->flash = 1;
         o->hp -= dmg;
@@ -1351,26 +1407,26 @@ int en_boss_hits(Obj *o)
          * themed damage; other MM2 / MM4 / MM5 weapons the buster (Time Stopper 0);
          * other MM6 weapons the buster (Plant Barrier / Centaur Flash 0). 0 = no effect.
          * After a hit MM3 ignores hits for ~28 frames (hp |= $E0, 7 steps of 4). */
-        if (v == 0x14) dmg = 2 * b->buster;
-        else if (w == 1) dmg = b->buster * (v & 0x0F);
+        if (v == 0x14) dmg = 2 * BB;
+        else if (w == 1) dmg = BB * (v & 0x0F);
         else if (td >= 0) dmg = td;
         else if (w == 0xE && mm6_weapons_mm3_index() >= 0) dmg = b->dmg3[mm6_weapons_mm3_index()];   /* MM3 weapon */
         else if (w == 0xE) {
             int m = mm6_weapons_selected();
-            dmg = m == 6 ? 0 : m == 1 ? b->buster * ((v & 0x0F) >= 3 ? 3 : (v & 0x0F) ? (v & 0x0F) : 1) : b->buster;
+            dmg = m == 6 ? 0 : m == 1 ? BB * ((v & 0x0F) >= 3 ? 3 : (v & 0x0F) ? (v & 0x0F) : 1) : BB;
         }
-        else dmg = (w == 0x9 || w == 0xC) ? 0 : b->buster;
+        else dmg = (w == 0x9 || w == 0xC) ? 0 : BB;
         if (!dmg) { SOUND(0x27); return 0; }
         SOUND(0x35); W(0x0640, 28); W(0x063F, 2); o->flash = 1;
         o->hp -= dmg;
         if (o->hp <= 0) { o->hp = 0; o->fate = 4; return 2; }
         return 1;
     }
-    if (v == 0x14) dmg = 2 * b->buster;                       /* Power punch */
-    else if (w == 1) dmg = b->buster * (v & 0x0F);
+    if (v == 0x14) dmg = 2 * BB;                       /* Power punch */
+    else if (w == 1) dmg = BB * (v & 0x0F);
     else if (td >= 0) dmg = td;
     else if (w == 0xE && (dmg = mm6_weapons_mm2_damage(-1, o->stage, v)) >= 0) {}   /* MM2 weapon: MM2's table */
-    else dmg = (w == 0x9 || w == 0xC) ? 0 : b->buster;
+    else dmg = (w == 0x9 || w == 0xC) ? 0 : BB;
     if (!dmg) return 0;
     SOUND(0x35); W(0x0640, 18); W(0x063F, 2); o->flash = 1;
     o->hp -= dmg;

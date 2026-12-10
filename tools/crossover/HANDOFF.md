@@ -134,8 +134,15 @@ build/MegaMan6Recomp "<MM6 ROM>" --mm-rom-dir "/mnt/games/MiSTer/games/NES/1 US 
    - Boss contact damage during stun (MM5 bosses have none while stunned).
    - Inverted gravity: no standing on objects, Rush or ladders while flipped.
    - MM5 Stone Man's M-tank is on a screen the converter drops.
-2. **Deliberate limits (keep unless the user says otherwise):** the charged MM6 buster does 3x MM1's buster damage
-   on MM1 enemies; Guts Man's downward shake is shown as upward (MM6's mirroring blanks the screen otherwise).
+2. **Deliberate limits (keep unless the user says otherwise):** the full charge does 3x the buster on every
+   game's enemies; Guts Man's downward shake is shown as upward (MM6's mirroring blanks the screen otherwise).
+   **Crossover balance (2026-12-10, user's call)** so the charge matters in MM1-MM3 as in MM4/MM5, in
+   `src/mm6_enemies.c`: `k_buster_hits` makes some MM1/MM2 one-shot enemies take 2-3 plain shots (Mambu, Blasters,
+   Pepe, Changkey, Watchers; Tanishi, Pierobot, Blocky 3, Pipi, Petit Goblin; fodder stays 1; MM3 already matched),
+   and MM1-MM3 Robot Masters take 1 per plain shot (`BB`: 28 shots, 10 charged, as MM4/MM5). Weapons unchanged.
+   `MM6_ENEMY_TRACE=1` now also logs every hit (shot byte, hp before/after). Checked: Heat Man 1/3 per plain/charged
+   shot; Pepe, Blasters, Changkey, Tanishi two shots (QA trick: `POKE 056C+slot 11` drops a shot into a slot's
+   inbox). Not checked in play: Watcher, Mambu, Blocky, Pierobot, Pipi, Petit Goblin, MM3 bosses.
 3. **Untested:** the MM5 child damage tables (`src/mm6_enemies5_shots.h`): the run-right route used to check them
    hits none of the changed children. A route that shoots each MM5 child would close this.
 4. **Upstream PRs, open with no review yet (checked 2026-12-09):** mstan/nesrecomp#186 (HiDPI menu),
