@@ -1811,6 +1811,13 @@ static int on_object(uint16_t addr)
     int id = R(O_INDEX + s);
     if (stage >= 24 && stage < 32 && s != 8 && o.phase == EN5_FALL_UP) fall_up5(&o);   /* Gravity Hold's kill, not the AI */
     else kind_ai(o.kd)(&o);
+    /* MM5 Robot Master stunned after a hit (1C:82C3 skips contact while the boss slot's stun is
+     * set; here the 48 frames of $0640): no contact with the player. Class 1 -> A (shots still
+     * used up, no contact), 6 -> 0 (no contact; shots pass) */
+    if (stage >= 24 && stage < 32 && s == 8 && o.kd->type == k_mm2_boss[stage].body && R(0x0640) && !o.fate) {
+        if (o.cls >> 4 == 1) o.cls = (uint8_t)(0xA0 | (o.cls & 0x0F));
+        else if (o.cls >> 4 == 6) o.cls = 0;
+    }
     if (!o.fate && en_offscreen(&o)) o.fate = 2;
     if ((s_keep_hp[stage] >> local & 1) && id < 128 && o.fate)   /* MM2: a secondary entity leaving keeps its hp */
         s_list_hp[id] = o.fate == 2 && o.hp >= 0 ? (uint8_t)(o.hp + 1) : 0;

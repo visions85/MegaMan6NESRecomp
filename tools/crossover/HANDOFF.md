@@ -130,10 +130,16 @@ build/MegaMan6Recomp "<MM6 ROM>" --mm-rom-dir "/mnt/games/MiSTer/games/NES/1 US 
 - **macOS app** (4e0aadf and later): see "Build, run, test".
 
 ## What remains
-1. **Known gaps, not fixed:**
-   - Boss contact damage during stun (MM5 bosses have none while stunned).
-   - Inverted gravity: no standing on objects, Rush or ladders while flipped.
-   - MM5 Stone Man's M-tank is on a screen the converter drops.
+1. **Known gaps:**
+   - Fixed 2026-12-10: MM5 bosses have no contact damage while stunned (`src/mm6_enemies.c` after the AI:
+     class 1 -> A, 6 -> 0 while `$0640`; checked on Gravity Man: overlap 5 hp unstunned, 0 stunned).
+   - Fixed 2026-12-10: ladders while flipped (`src/mm6_gravity5.c`, hooks ladder-in/-no/-y, ltop/-off/-pose).
+     This was a progression blocker: Gravity's screen 17 -> 18 shaft is an upside-down ladder (top cell
+     under it) that MM5 climbs flipped; also screen 3. Checked with `MM6_GRAV5_QA=1 --mm2-checkpoint
+     2440:17`, RIGHT then UP: climbs into screen 18, gets off on its ceiling. Not route-tested past 18
+     without the QA flag (the x $80 respawn on 16/17 needs a hand-made route).
+   - Kept (MM5 does the same): no standing on objects or Rush while flipped.
+   - MM5 Stone Man's M-tank is on a screen the converter drops (user said leave it).
 2. **Deliberate limits (keep unless the user says otherwise):** the full charge does 3x the buster on every
    game's enemies; Guts Man's downward shake is shown as upward (MM6's mirroring blanks the screen otherwise).
    **Crossover balance (2026-12-10, user's call)** so the charge matters in MM1-MM3 as in MM4/MM5, in

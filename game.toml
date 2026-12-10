@@ -852,6 +852,42 @@ length = 8
 crc32 = 0x3DF488B7
 
 [[mod_function_hook]]
+id = "mm6.grav5.ladder-in"
+addr = 0x8846
+length = 8
+crc32 = 0x45D84D8C
+
+[[mod_function_hook]]
+id = "mm6.grav5.ladder-no"
+addr = 0x887D
+length = 8
+crc32 = 0x5945FE6E
+
+[[mod_function_hook]]
+id = "mm6.grav5.ladder-y"
+addr = 0x886C
+length = 8
+crc32 = 0xF2D3D444
+
+[[mod_function_hook]]
+id = "mm6.grav5.ltop"
+addr = 0x83A7
+length = 8
+crc32 = 0x551A4413
+
+[[mod_function_hook]]
+id = "mm6.grav5.ltop-off"
+addr = 0x83B1
+length = 8
+crc32 = 0xF7B06159
+
+[[mod_function_hook]]
+id = "mm6.grav5.ltop-pose"
+addr = 0x83B4
+length = 8
+crc32 = 0xD9E26EE9
+
+[[mod_function_hook]]
 id = "mm6.grav5.pit"
 addr = 0x8EF7
 length = 8
