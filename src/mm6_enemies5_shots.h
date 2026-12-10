@@ -18,6 +18,7 @@
  *   checks wash5 before anything else. */
 #ifndef MM6_ENEMIES5_SHOTS_H
 #define MM6_ENEMIES5_SHOTS_H
+#include <stdio.h>
 #include "mm6_enemies_ai.h"
 #include "mm6_weapons.h"
 
@@ -50,7 +51,17 @@ static inline void class5(Obj *o, int t, int contact)
  * hits_self(o, t): hits5 on the object's own hp (o->hp: the AI sets the child's MM5 hp when
  *   it starts): 3 -> fate 2, 2 -> fate 1 (MM6 explosion + drop) or Gravity Hold's fall up, as
  *   en_take_hits. */
+static inline int hits5_(Obj *o, int type, int *hp);
 static inline int hits5(Obj *o, int type, int *hp)
+{
+    uint8_t v = R(O_INBOX + o->slot);
+    int before = *hp, r = hits5_(o, type, hp);
+    if (v && v != 0x20 && v != 0x30 && v != 0x40 && en_trace())   /* MM6_ENEMY_TRACE: each weapon hit */
+        fprintf(stderr, "[enemies] hit5 %s ($%02X) as $%02X shot $%02X hp %d -> %d%s\n", o->kd->name, o->kd->type, type, v,
+                before, *hp, r == 3 ? " deleted" : r == 2 ? " killed" : r ? "" : " no effect");
+    return r;
+}
+static inline int hits5_(Obj *o, int type, int *hp)
 {
     uint8_t v = R(O_INBOX + o->slot);
     W(O_INBOX + o->slot, 0);

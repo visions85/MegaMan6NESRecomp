@@ -240,14 +240,14 @@ static int twin_hits(Obj *o)
         W(0x0640, t8);
     } else r = en_boss_hits(o);
     if (r == 2) {
-        if (clone) { o->fate = 2; o->hp = 0; W(O_HP + 8, 0); }   /* cannot happen: split at 15 */
+        if (clone) { o->fate = 2; o->hp = 0; W(O_HP + 8, 0); }   /* cannot happen: split at MM3 hp 15 */
         return 2;
     }
     int p = partner_of(o);
     if (r != 1 || p < 0 || (o->timer & 0x80)) return 0;
     W(O_HP + p, o->hp);                                  /* hp & $1F to the partner: its hits count again */
     if (clone) W(0x0640, 0); else ram[R_CLONE_HIT] = 0;
-    if (o->hp >= 15) return 0;
+    if (o->hp >= 14) return 0;                           /* MM3: hp < 15 (O_HP is MM3 hp - 1) */
     if (clone) {                                         /* the clone vanishes; slot 8 goes solo */
         o->fate = 2;
         ram[R_CLONE] = 0;

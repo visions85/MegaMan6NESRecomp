@@ -142,9 +142,17 @@ build/MegaMan6Recomp "<MM6 ROM>" --mm-rom-dir "/mnt/games/MiSTer/games/NES/1 US 
    and MM1-MM3 Robot Masters take 1 per plain shot (`BB`: 28 shots, 10 charged, as MM4/MM5). Weapons unchanged.
    `MM6_ENEMY_TRACE=1` now also logs every hit (shot byte, hp before/after). Checked: Heat Man 1/3 per plain/charged
    shot; Pepe, Blasters, Changkey, Tanishi two shots (QA trick: `POKE 056C+slot 11` drops a shot into a slot's
-   inbox). Not checked in play: Watcher, Mambu, Blocky, Pierobot, Pipi, Petit Goblin, MM3 bosses.
-3. **Untested:** the MM5 child damage tables (`src/mm6_enemies5_shots.h`): the run-right route used to check them
-   hits none of the changed children. A route that shoots each MM5 child would close this.
+   inbox). Play-checked 2026-12-10 with `tools/crossover/qa/hit_probe.py`: every listed MM1/MM2 enemy takes
+   its 2 (Blocky 3, one per reassembly) plain shots and dies to one full charge; MM1 bosses 28 plain shots;
+   MM3 bosses 28 plain / 10 charged (Needle, Magnet, Gemini, Top, Shadow; Snake / Spark 1 per shot until the
+   x $80 respawn dies; Hard's page-24 respawn loops). **Fixed then:** MM3 bosses died one shot early (O_HP is
+   MM3 hp - 1 for MM6's bar, but the death check was `<= 0`): now `< 0` like MM1/MM4/MM5, and Gemini's
+   split `hp >= 14` (MM3: below 15); Gemini now splits after 14 hits, as in MM3.
+3. **MM5 child damage tables** (`src/mm6_enemies5_shots.h`): play-checked 2026-12-10 (hit_probe sweep of all
+   MM5 pages, buster and Napalm Bomb; `hits5` now logs "hit5" lines under `MM6_ENEMY_TRACE`). 12 of 16 child
+   types were hit and match their own MM5 rows (e.g. Napalm bubble $25 hurt though spawner $24 is all 0;
+   rider $11 takes 3 from Napalm, its carrier's row says 2). Not reached by the sweep: $39 meteor, $1A bomb,
+   $14 bomb, $65 turret shot (all hp 1, same `hits_self` path).
 4. **Upstream PRs, open with no review yet (checked 2026-12-09):** mstan/nesrecomp#186 (HiDPI menu),
    mstan/nesrecomp#187 (GL 2.1 shaders), RetroPortingToolKit/recomp-ui#271 (native pickers). If they merge, rebase
    the forks' crossover branches onto upstream.

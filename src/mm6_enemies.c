@@ -1145,6 +1145,8 @@ void en_push_player(int stage, int dx)
 void en_gravity(Obj *o) { o->vy += 0x41; if (o->vy > 0x700) o->vy = 0x700; }
 void en_gravity3(Obj *o) { o->vy += 0x55; if (o->vy > 0x700) o->vy = 0x700; }
 
+int en_trace(void) { return s_trace; }
+
 /* as 3F:E485: off the camera's 256 px or above/below the screen */
 int en_offscreen(const Obj *o)
 {
@@ -1406,7 +1408,8 @@ static int boss_hits(Obj *o)
         /* MM3: buster = MM3's buster damage per power unit; the chart's picks (td) their
          * themed damage; other MM2 / MM4 / MM5 weapons the buster (Time Stopper 0);
          * other MM6 weapons the buster (Plant Barrier / Centaur Flash 0). 0 = no effect.
-         * After a hit MM3 ignores hits for ~28 frames (hp |= $E0, 7 steps of 4). */
+         * After a hit MM3 ignores hits for ~28 frames (hp |= $E0, 7 steps of 4). hp as MM4's
+         * (MM3 hp - 1 in O_HP: 28 fills the bar; death when it goes negative, MM3's hp 0). */
         if (v == 0x14) dmg = 2 * BB;
         else if (w == 1) dmg = BB * (v & 0x0F);
         else if (td >= 0) dmg = td;
@@ -1419,7 +1422,7 @@ static int boss_hits(Obj *o)
         if (!dmg) { SOUND(0x27); return 0; }
         SOUND(0x35); W(0x0640, 28); W(0x063F, 2); o->flash = 1;
         o->hp -= dmg;
-        if (o->hp <= 0) { o->hp = 0; o->fate = 4; return 2; }
+        if (o->hp < 0) { o->hp = -1; o->fate = 4; return 2; }
         return 1;
     }
     if (v == 0x14) dmg = 2 * BB;                       /* Power punch */

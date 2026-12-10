@@ -344,6 +344,7 @@ void en_put_cell(int x, int y, const uint8_t tiles[4], int pal);
 void en_push_player(int stage, int dx);
 void en4_placers_on(int stage);
 int en_offscreen(const Obj *o);
+int en_trace(void);                    /* MM6_ENEMY_TRACE=1 is set */
 int en_take_hits(Obj *o);                     /* 0 none, 1 hurt, 2 killed */
 int en_boss_hits(Obj *o);                     /* Robot Master body: 0 none, 1 hurt, 2 killed (fate 4) */
 int en_hitbox(int w, int h);                  /* the MM6 hitbox id nearest a w x h px box */
