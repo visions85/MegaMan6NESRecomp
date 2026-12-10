@@ -190,7 +190,8 @@ build/MegaMan6Recomp "<MM6 ROM>" --mm-rom-dir "/mnt/games/MiSTer/games/NES/1 US 
    inbox). Play-checked 2026-12-10 with `tools/crossover/qa/hit_probe.py`: every listed MM1/MM2 enemy takes
    its 2 (Blocky 3, one per reassembly) plain shots and dies to one full charge; MM1 bosses 28 plain shots;
    MM3 bosses 28 plain / 10 charged (Needle, Magnet, Gemini, Top, Shadow; Snake / Spark 1 per shot until the
-   x $80 respawn dies; Hard's page-24 respawn loops). **Fixed then:** MM3 bosses died one shot early (O_HP is
+   x $80 respawn dies; Hard's "page-24 respawn loop" was a QA error: the stage has pages 0-23, and
+   `--mm2-checkpoint` now refuses a page past the last one instead of hanging on READY). **Fixed then:** MM3 bosses died one shot early (O_HP is
    MM3 hp - 1 for MM6's bar, but the death check was `<= 0`): now `< 0` like MM1/MM4/MM5, and Gemini's
    split `hp >= 14` (MM3: below 15); Gemini now splits after 14 hits, as in MM3.
 3. **MM5 child damage tables** (`src/mm6_enemies5_shots.h`): play-checked 2026-12-10 (hit_probe sweep of all

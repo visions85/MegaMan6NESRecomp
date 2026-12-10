@@ -126,6 +126,12 @@ void mm6_crossover_frame(uint32_t frame)
     else if (s_current >= 24) { mm6x5_frame(s_current); mm4_beam(s_current); }
     else if (s_current >= 16) { mm6x4_frame(s_current); mm4_beam(s_current); }
     else if (s_current >= 8) mm4_beam(s_current);
+    if (s_ckpt_page <= 31 && frame == s_ckpt_frame && s_current >= 0 && (int)s_ckpt_page >= s_pages[s_current]) {
+        /* past the stage's last page: MM6 would beam him into nothing and hang on READY */
+        fprintf(stderr, "--mm2-checkpoint: page %u is past this stage's last page %d; ignored\n",
+                s_ckpt_page, s_pages[s_current] - 1);
+        s_ckpt_page = 32;
+    }
     if (s_ckpt_page <= 31 && frame == s_ckpt_frame) {
         cyc_mod_poke(0x0684, (uint8_t)s_ckpt_page);
         cyc_mod_poke(0x0685, 0);
