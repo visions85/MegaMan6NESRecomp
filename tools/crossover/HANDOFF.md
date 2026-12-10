@@ -50,7 +50,8 @@ ninja -C build
 build/MegaMan6Recomp "<MM6 ROM>" --mm-rom-dir "/mnt/games/MiSTer/games/NES/1 US - G-Q"
 ```
 - `MM6_POS_LOG=1` prints the player every frame on a crossover stage (`[pos] frame xpage:x ypage:y hp ..
-  pose .. flip ..`): the way to build and check routes (see `qa/routes/gravity-17-19.route`).
+  pose .. flip .. pages N`, N = the stage's MM6 page count): the way to build and check routes (see
+  `qa/routes/gravity-17-19.route`). `MM6X_LAYOUT=1` also lists stages whose boss walk-in stop was lowered.
 - Headless QA: `--headless --frames N --input route.txt --screenshot out.png --shot-every K`,
   `--mem-frame F --mem-out mem.txt`, `--save-state F:file` / `--load-state file`, `--mm2-checkpoint 2440:PAGE`
   (+ route line `2450 POKE 03E5 80`) jumps to a page; `FRAME HOLD 03E5 1B` keeps HP full (start it after the POKE, or the jump never happens; `UNHOLD` ends it). Env:
@@ -60,7 +61,18 @@ build/MegaMan6Recomp "<MM6 ROM>" --mm-rom-dir "/mnt/games/MiSTer/games/NES/1 US 
   `tools/crossover/qa/stock_regress.sh NEW_BIN REF_BIN OUT_DIR` runs `tools/crossover/qa/routes/mm6-<stage>.route`
   (title -> select -> each of the 8 MM6 stages, then run/shoot/jump) for 4000 frames on both binaries and compares
   168 screenshots (~10 s). Reference binary: build commit `d4cf439` (or the last verified commit) in a
-  `git worktree` with `nesrecomp`/`recomp-ui` symlinked to this checkout's.
+  `git worktree` with `nesrecomp`/`recomp-ui` symlinked to this checkout's (or `git submodule update --init`;
+  configure it with the `-DNESRECOMP_ROM=...` above or cmake stops).
+- **Crossover regression (2026-12-10):** `tools/crossover/qa/crossover_regress.py NEW_BIN REF_BIN OUT_DIR
+  [--only stage,..] [--keep]` runs the 76 `routes/x-<stage>-start.route` / `x-<stage>-boss.route` (each route's
+  first line `# args:` holds its options) on both binaries, 20 screenshots each (1520), ~3 min on 12 cores; prints
+  per differing route the first frame that differs and keeps only those screenshots (~8 MB a route; /tmp is a RAM
+  disk). Same binary twice = 76/76 (deterministic). start: from the stage start, hp and lives held, run right
+  shooting and jumping; boss: `--mm2-checkpoint` on the boss page (or the page before it: walks in through the
+  door), turns and shoots both ways. `tools/crossover/qa/gen_crossover_routes.py [--only ..]` rewrites them and
+  picks each boss page by trying the last 6 pages with `MM6_ENEMY_TRACE` until the boss takes a hit (~1 min);
+  rerun it when a stage's layout or boss changes, then rebuild the reference from the same routes. A difference is
+  not a failure by itself: check the screenshots and say which change explains it.
 - macOS test build on the user's MacBook (ssh `macbook`): sync with
   `rsync -a --delete --exclude=/build --exclude=/build-mac --exclude=/shots --exclude=/build.log --exclude=/configure.log --exclude='.git' --exclude='*.o' ./ macbook:mm-build/MegaMan6NESRecomp/`
   then `ninja -C build-mac` there (Homebrew: `eval "$(/opt/homebrew/bin/brew shellenv zsh)"`). **Never drop
@@ -142,6 +154,14 @@ build/MegaMan6Recomp "<MM6 ROM>" --mm-rom-dir "/mnt/games/MiSTer/games/NES/1 US 
      own zones: `tools/crossover/qa/routes/gravity-17-19.route` (expected frames in its header; zone flip on
      17, ladder, spike notch on 18, spike shaft and the $07 unflip on 19, reaches screen 20 at 3918).
    - Kept (MM5 does the same): no standing on objects or Rush while flipped.
+   - Fixed 2026-12-10 (found by the crossover suite): Pharaoh Man never came when entered through the boss
+     door. MM6 walks the player in (3F:FA2E, no jumping) until x >= $40 before the intro; Pharaoh's room has a
+     step at x $40, so he stopped at $38 forever. New PRG slot 38 (3F:FA3A, `boss_walk_x` in
+     `src/mm6_crossover.c`) lowers the stop to the first wall above the floor when the door is at floor level
+     (only Pharaoh: $37; Quick Man's room has a step too but its high door drops him over it). Respawning
+     straight onto a boss page (QA only) skips the door; in Spark's and Pharaoh's rooms the player's HP then
+     jumps to $FF (death, HP hold or not) ~990 frames after the respawn. Not investigated (QA path only); their
+     boss routes start a page earlier.
    - MM5 Stone Man's M-tank is on a screen the converter drops (user said leave it).
 2. **Deliberate limits (keep unless the user says otherwise):** the full charge does 3x the buster on every
    game's enemies; Guts Man's downward shake is shown as upward (MM6's mirroring blanks the screen otherwise).

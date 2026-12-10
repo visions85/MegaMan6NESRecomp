@@ -111,16 +111,17 @@ int mm6_crossover_set_checkpoint(const char *value)
  * from it) so the next respawn starts on any converted page. */
 static void mm4_beam(int k);
 int en5_flipped(void);
+static int s_pages[MM6X_STAGES];
 void mm6_crossover_frame(uint32_t frame)
 {
     /* QA: MM6_POS_LOG=1 prints the player each frame on a crossover stage (frame, x page:x,
-     * y page:y, hp, $94 pose, MM5 gravity flip) for building routes */
+     * y page:y, hp, $94 pose, MM5 gravity flip, the stage's page count) for building routes */
     static int pos_log = -1;
     if (pos_log < 0) { const char *e = getenv("MM6_POS_LOG"); pos_log = e && *e == '1'; }
-    if (pos_log && s_current <= 37)
-        fprintf(stderr, "[pos] %u %02X:%02X %02X:%02X hp %02X pose %02X flip %d\n", frame, cyc_mod_peek(0x046F),
+    if (pos_log && s_current >= 0)
+        fprintf(stderr, "[pos] %u %02X:%02X %02X:%02X hp %02X pose %02X flip %d pages %d\n", frame, cyc_mod_peek(0x046F),
                 cyc_mod_peek(0x0486), cyc_mod_peek(0x04B4), cyc_mod_peek(0x04CB), cyc_mod_peek(0x03E5),
-                cyc_mod_peek(0x94), en5_flipped());
+                cyc_mod_peek(0x94), en5_flipped(), s_pages[s_current]);
     if (s_current >= 32) { mm6x1_frame(s_current); mm4_beam(s_current); }
     else if (s_current >= 24) { mm6x5_frame(s_current); mm4_beam(s_current); }
     else if (s_current >= 16) { mm6x4_frame(s_current); mm4_beam(s_current); }
@@ -954,7 +955,7 @@ static uint8_t tsa_alias(int k) { return (uint8_t)(k < 8 ? 0x40u + 2u * (unsigne
  * MM3 stage is chosen) and that page reads the MM3 tiles through a redirect. */
 #define CHR_PAGE 0x16u
 static const uint8_t k_free_cfg[] = {19, 42, 44, 82, 99, 101, 106};
-#define SLOT_BYTES 38
+#define SLOT_BYTES 39
 static uint32_t s_slot_off[SLOT_BYTES];
 static uint8_t s_slot_stock[SLOT_BYTES], s_slot_val[MM6X_STAGES][SLOT_BYTES];
 static int mm4_floor(int s, int page, int x16, int y16);
@@ -970,6 +971,22 @@ static void mm4_beam(int k)
     s_slot_val[k][33] = y;
     cyc_mod_remove_prg_read_override(s_slot_off[33]);
     cyc_mod_set_prg_read_override(s_slot_off[33], s_slot_stock[33], y);
+}
+/* After the boss door MM6 walks the player right (3F:FA2E, no jumping) until x >= $40 and
+ * only then starts the intro. A converted boss room whose floor steps up before $40 (Pharaoh
+ * Man's: a block at x $40) stops him short and the boss never comes: when he walks in at floor
+ * level (the floor under column 1 right below the door's 4 cells from door_top; a higher door
+ * drops him over such steps, as Quick Man's), stop the walk at the first wall in the two rows
+ * above that floor, his right edge 8 px before it. */
+static uint8_t boss_walk_x(int k, int door_top, uint8_t stock)
+{
+    int page = s_pages[k] - 1, f = (door_top + 0x40) / 16;
+    if (door_top < 0 || f < 2 || f > 14 || cell_type(k, page, 1, f) != T_WALL || cell_type(k, page, 1, f - 1) == T_WALL)
+        return stock;
+    for (int c = 1; c * 16 - 8 < stock; ++c)
+        if (cell_type(k, page, c, f - 1) == T_WALL || cell_type(k, page, c, f - 2) == T_WALL)
+            return (uint8_t)(c * 16 - 9);
+    return stock;
 }
 static int s_mm4_cfg;             /* the MM4 config redirects are set */
 /* $B0-$BF: the TSA/map of MM4 (game 4), MM5 (5) or MM1 (1) stages j, by the
@@ -1255,7 +1272,8 @@ static int install_all(void)
         {0x3D, 0xA948}, {0x3D, 0xA949}, {0x3D, 0xA94A}, {0x3D, 0xA94B},
         {0x3F, 0xE092},                                  /* teleport beam at x $80: first floor test at Y >= this */
         {0x3E, 0xDAFF},                                  /* tile type remap row of stage 0 (conveyors: 2) */
-        {0x38, 0x8A51}, {0x38, 0x8A5E}, {0x38, 0x8A63}};  /* conveyor push: left $FF.80 / right $00.80 */
+        {0x38, 0x8A51}, {0x38, 0x8A5E}, {0x38, 0x8A63},   /* conveyor push: left $FF.80 / right $00.80 */
+        {0x3F, 0xFA3A}};                                 /* boss room: auto-walk in until player x >= this ($40) */
     for (int i = 0; i < SLOT_BYTES; ++i) {
         s_slot_off[i] = (uint32_t)at[i].bank * 0x2000u + (at[i].addr & 0x1FFFu);
         s_slot_stock[i] = img[s_slot_off[i]];
@@ -1269,6 +1287,8 @@ static int install_all(void)
         const uint8_t *stock = s_slot_stock;
         uint8_t *v = s_slot_val[k];
         memcpy(v, stock, SLOT_BYTES);                   /* MM3: MM6's boss room, intro and weapon get for now */
+        v[38] = boss_walk_x(k, st[k].door_top, stock[38]);
+        if (v[38] != stock[38] && getenv("MM6X_LAYOUT")) fprintf(stderr, "[crossover] %s: boss walk-in stops at x $%02X\n", k_names[k], v[38]);
         if (k == METAL) { v[34] = 2; v[35] = 0x00; v[36] = 0x00; v[37] = 0x01; }   /* belts: -1.00 / +1.00 px/f */
         v[0] = (uint8_t)(tsa_alias(k) + 1); v[1] = 0x00; v[2] = 0xA0;   /* map bank -> $A000, map base */
         v[3] = tsa_alias(k); v[4] = 0x80; v[5] = 0x85;                  /* TSA bank -> $8000, 16x16 / 32x32 pages */
