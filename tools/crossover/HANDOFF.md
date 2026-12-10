@@ -49,6 +49,8 @@ cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release "-DNESRECOMP_ROM=/mnt/ga
 ninja -C build
 build/MegaMan6Recomp "<MM6 ROM>" --mm-rom-dir "/mnt/games/MiSTer/games/NES/1 US - G-Q"
 ```
+- `MM6_POS_LOG=1` prints the player every frame on a crossover stage (`[pos] frame xpage:x ypage:y hp ..
+  pose .. flip ..`): the way to build and check routes (see `qa/routes/gravity-17-19.route`).
 - Headless QA: `--headless --frames N --input route.txt --screenshot out.png --shot-every K`,
   `--mem-frame F --mem-out mem.txt`, `--save-state F:file` / `--load-state file`, `--mm2-checkpoint 2440:PAGE`
   (+ route line `2450 POKE 03E5 80`) jumps to a page; `FRAME HOLD 03E5 1B` keeps HP full (start it after the POKE, or the jump never happens; `UNHOLD` ends it). Env:
@@ -136,8 +138,9 @@ build/MegaMan6Recomp "<MM6 ROM>" --mm-rom-dir "/mnt/games/MiSTer/games/NES/1 US 
    - Fixed 2026-12-10: ladders while flipped (`src/mm6_gravity5.c`, hooks ladder-in/-no/-y, ltop/-off/-pose).
      This was a progression blocker: Gravity's screen 17 -> 18 shaft is an upside-down ladder (top cell
      under it) that MM5 climbs flipped; also screen 3. Checked with `MM6_GRAV5_QA=1 --mm2-checkpoint
-     2440:17`, RIGHT then UP: climbs into screen 18, gets off on its ceiling. Not route-tested past 18
-     without the QA flag (the x $80 respawn on 16/17 needs a hand-made route).
+     2440:17`, RIGHT then UP: climbs into screen 18, gets off on its ceiling. Full route with the stage's
+     own zones: `tools/crossover/qa/routes/gravity-17-19.route` (expected frames in its header; zone flip on
+     17, ladder, spike notch on 18, spike shaft and the $07 unflip on 19, reaches screen 20 at 3918).
    - Kept (MM5 does the same): no standing on objects or Rush while flipped.
    - MM5 Stone Man's M-tank is on a screen the converter drops (user said leave it).
 2. **Deliberate limits (keep unless the user says otherwise):** the full charge does 3x the buster on every

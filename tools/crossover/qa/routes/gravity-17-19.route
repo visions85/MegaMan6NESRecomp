@@ -1,0 +1,38 @@
+# Gravity Man screens 17-19 with the stage's own gravity zones (no MM6_GRAV5_QA).
+# Run with: --mm2-stage gravity --mm2-checkpoint 2440:17 --frames 4000 (MM6_POS_LOG=1 prints the path)
+# Expect ([pos] lines: frame xpage:x ypage:y ... flip):
+#   2970  flip 1 at x $6C: screen 17's $06 zone (x 96, box +-16) flips him; he rises to the ceiling (y $4B)
+#   3102  x $D8 under the upside-down ladder top; 3110 UP grabs it (pose 04) and climbs
+#   3160  page $12 (screen 18); ~3350 off the ladder's free end, on the ceiling (y $3B)
+#   3400  jump over the ceiling spike notch (x 128-159); 3519 falls up through the gap (x 32-79)
+#   3534  page $13 (screen 19), rising; RIGHT keeps him out of the spike column (row 2, x 32-79)
+#   3675  on the ceiling (y $4B); 3730 jump past the ceiling step at x $88
+#   3774  flip 0 at x $B8: screen 19's $07 zone (x 176) turns gravity back; lands on the floor (y $B4)
+#   3918  page $14 (screen 20)
+# HP is held full (spikes still kill): a death shows as the page / position jumping back.
+300 START
+305 -
+600 START
+605 -
+900 A
+905 -
+1200 START
+1205 -
+1500 UP
+1505 -
+1530 LEFT
+1535 -
+1600 START
+1605 -
+2450 POKE 03E5 80
+2800 HOLD 03E5 1B
+2950 LEFT
+2970 -
+3010 RIGHT
+3110 UP
+3360 LEFT
+3400 LEFT+A
+3420 LEFT
+3534 RIGHT
+3730 RIGHT+A
+3750 RIGHT

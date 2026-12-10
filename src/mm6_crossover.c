@@ -110,8 +110,17 @@ int mm6_crossover_set_checkpoint(const char *value)
 /* QA: set MM6's checkpoint page ($0684; restart at 3E:CE04 reloads the stage
  * from it) so the next respawn starts on any converted page. */
 static void mm4_beam(int k);
+int en5_flipped(void);
 void mm6_crossover_frame(uint32_t frame)
 {
+    /* QA: MM6_POS_LOG=1 prints the player each frame on a crossover stage (frame, x page:x,
+     * y page:y, hp, $94 pose, MM5 gravity flip) for building routes */
+    static int pos_log = -1;
+    if (pos_log < 0) { const char *e = getenv("MM6_POS_LOG"); pos_log = e && *e == '1'; }
+    if (pos_log && s_current <= 37)
+        fprintf(stderr, "[pos] %u %02X:%02X %02X:%02X hp %02X pose %02X flip %d\n", frame, cyc_mod_peek(0x046F),
+                cyc_mod_peek(0x0486), cyc_mod_peek(0x04B4), cyc_mod_peek(0x04CB), cyc_mod_peek(0x03E5),
+                cyc_mod_peek(0x94), en5_flipped());
     if (s_current >= 32) { mm6x1_frame(s_current); mm4_beam(s_current); }
     else if (s_current >= 24) { mm6x5_frame(s_current); mm4_beam(s_current); }
     else if (s_current >= 16) { mm6x4_frame(s_current); mm4_beam(s_current); }
