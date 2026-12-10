@@ -125,6 +125,7 @@ void mm6_crossover_frame(uint32_t frame)
     if (s_current >= 32) { mm6x1_frame(s_current); mm4_beam(s_current); }
     else if (s_current >= 24) { mm6x5_frame(s_current); mm4_beam(s_current); }
     else if (s_current >= 16) { mm6x4_frame(s_current); mm4_beam(s_current); }
+    else if (s_current >= 8) mm4_beam(s_current);
     if (s_ckpt_page <= 31 && frame == s_ckpt_frame) {
         cyc_mod_poke(0x0684, (uint8_t)s_ckpt_page);
         cyc_mod_poke(0x0685, 0);
@@ -597,12 +598,12 @@ static int mm3_door_top(int s, int page)
  * (x-7, x+7) at or below that. Returns the Y that puts MM6's first test in
  * the cell above that floor (its steps are at most 8 px), so MM6 lands there
  * too; $70 if there is no such floor. */
-static uint8_t mm3_beam_start_y(int s)
+static uint8_t mm3_beam_start_y(int s, int page)
 {
     int feet = s == 7 ? 0x4B : 0x84;
     for (int y16 = feet >> 4; y16 < 15; ++y16)
         for (int x16 = 7; x16 <= 8; ++x16) {
-            int nib = mm3_at((unsigned)s, 0xBF00)[mm3_sub(s, 0, x16, y16)] >> 4;
+            int nib = mm3_at((unsigned)s, 0xBF00)[mm3_sub(s, page, x16, y16)] >> 4;
             if ((nib & 1) || nib == 4) { int y = y16 * 16 - 0x0B - 15; return (uint8_t)(y < 0x20 ? 0x20 : y); }
         }
     return 0x70;
@@ -960,13 +961,18 @@ static uint32_t s_slot_off[SLOT_BYTES];
 static uint8_t s_slot_stock[SLOT_BYTES], s_slot_val[MM6X_STAGES][SLOT_BYTES];
 static int mm4_floor(int s, int page, int x16, int y16);
 static int mm1_floor(int s, int page, int x16, int y16);
-/* MM4: the teleport's floor test Y follows the restart page ($0684), since
- * MM4 checkpoints land on floors at other heights than the start. */
+/* MM3-MM5 / MM1: the teleport's floor test Y follows the page the player is on, since
+ * checkpoints land on floors at other heights than the start. The page is the player's x page,
+ * not the restart page $0684: on a stage reload MM6 may set $0684 to another page (a respawn on
+ * a boss page: the door page before it) while the player still beams in on his. A wrong page's
+ * test Y let the beam pass a higher floor's top (Spark Man's pillar at x $80) and left him
+ * inside the block, where MM6's crush check (38:8836) killed him. */
 static void mm4_beam(int k)
 {
-    int page = cyc_mod_peek(0x0684);
+    int page = cyc_mod_peek(0x046F);
     if (page >= s_pages[k] || s_slot_val[k][33] == 0) return;
-    uint8_t y = k >= 32 ? mm6x1_beam_y(k - 32, page, mm1_floor) : k >= 24 ? mm6x5_beam_y(k - 24, page, mm5_floor) : mm6x4_beam_y(k - 16, page, mm4_floor);
+    uint8_t y = k >= 32 ? mm6x1_beam_y(k - 32, page, mm1_floor) : k >= 24 ? mm6x5_beam_y(k - 24, page, mm5_floor) :
+                k >= 16 ? mm6x4_beam_y(k - 16, page, mm4_floor) : mm3_beam_start_y(k - 8, page);
     if (y == s_slot_val[k][33]) return;
     s_slot_val[k][33] = y;
     cyc_mod_remove_prg_read_override(s_slot_off[33]);
@@ -1338,7 +1344,7 @@ static int install_all(void)
             continue;
         }
         if (k >= 8) {
-            v[33] = mm3_beam_start_y(k - 8);
+            v[33] = mm3_beam_start_y(k - 8, 0);   /* restart pages: mm4_beam() */
             if (intro && text_ptr[k]) { v[12] = (uint8_t)text_ptr[k]; v[13] = (uint8_t)(text_ptr[k] >> 8); }
             int boss = mm6_enemies_boss_type(k), hx, hy;
             if (boss < 0) continue;                         /* no AI yet: MM6's stock boss */

@@ -158,10 +158,14 @@ build/MegaMan6Recomp "<MM6 ROM>" --mm-rom-dir "/mnt/games/MiSTer/games/NES/1 US 
      door. MM6 walks the player in (3F:FA2E, no jumping) until x >= $40 before the intro; Pharaoh's room has a
      step at x $40, so he stopped at $38 forever. New PRG slot 38 (3F:FA3A, `boss_walk_x` in
      `src/mm6_crossover.c`) lowers the stop to the first wall above the floor when the door is at floor level
-     (only Pharaoh: $37; Quick Man's room has a step too but its high door drops him over it). Respawning
-     straight onto a boss page (QA only) skips the door; in Spark's and Pharaoh's rooms the player's HP then
-     jumps to $FF (death, HP hold or not) ~990 frames after the respawn. Not investigated (QA path only); their
-     boss routes start a page earlier.
+     (only Pharaoh: $37; Quick Man's room has a step too but its high door drops him over it). Their boss
+     routes walk in from the page before, which also tests this.
+   - Fixed 2026-12-10: a respawn could beam the player into a block. The teleport's floor-test Y (slot 33,
+     3F:E092: no floor test at x $80 above it) followed the restart page $0684, but on a reload MM6 may set
+     $0684 to another page (respawning on a boss page: the door page) while he beams in on his own; Spark's
+     and Pharaoh's x $80 pillars were then passed through, and MM6's crush check (38:8836) killed him (the
+     death routine 38:8E62 waits 240 frames, then HP $FF). `mm4_beam` now follows the player's x page $046F,
+     and MM3 stages get it too (`mm3_beam_start_y(s, page)`; before, page 0's value on every page).
    - MM5 Stone Man's M-tank is on a screen the converter drops (user said leave it).
 2. **Deliberate limits (keep unless the user says otherwise):** the full charge does 3x the buster on every
    game's enemies; Guts Man's downward shake is shown as upward (MM6's mirroring blanks the screen otherwise).
