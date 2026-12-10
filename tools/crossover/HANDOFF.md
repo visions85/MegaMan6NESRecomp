@@ -65,7 +65,7 @@ build/MegaMan6Recomp "<MM6 ROM>" --mm-rom-dir "/mnt/games/MiSTer/games/NES/1 US 
   configure it with the `-DNESRECOMP_ROM=...` above or cmake stops).
 - **Crossover regression (2026-12-10):** `tools/crossover/qa/crossover_regress.py NEW_BIN REF_BIN OUT_DIR
   [--only stage,..] [--keep]` runs every `routes/x-*.route`: the 76 `x-<stage>-start` / `x-<stage>-boss` plus the hand-written
-  set pieces and checks `x-charge-train10` / `-25`, `x-wave-jetski`, `x-wave-bubbles`, `x-star-meteor`, `x-charge-bomb`,
+  set pieces and checks `x-charge-train10` / `-25`, `x-wave-jetski`, `x-wave-shaft`, `x-wave-bubbles`, `x-star-meteor`, `x-charge-bomb`,
   `x-crystal-bomb` (each route's first line `# args:` holds its options) on
   both binaries, a screenshot every 250 frames, ~3 min on 12 cores; prints
   per differing route the first frame that differs and keeps only those screenshots (~8 MB a route; /tmp is a RAM
@@ -188,7 +188,8 @@ build/MegaMan6Recomp "<MM6 ROM>" --mm-rom-dir "/mnt/games/MiSTer/games/NES/1 US 
      puts a bubble of the same kind (kind B keeps its pop countdown) under him at the old x
      (`mm6_wave_bubble_ridden` / `_lift` in `src/mm6_enemies5_wave.c`, stage RAM bytes 8-10). The page-9 and
      page-10 spikes make it a hopping climb, as in MM5: `routes/x-wave-bubbles.route` (header lists the hops)
-     goes from page 8 to page $12.
+     goes from page 8 to page $12. With `x-wave-shaft` (start -> pipe -> page 5's shaft -> page 8) and
+     `x-wave-jetski` (page 13 on) the whole stage is now covered by routes.
    - MM5 Stone Man's M-tank is on a screen the converter drops (user said leave it).
 2. **Deliberate limits (keep unless the user says otherwise):** the full charge does 3x the buster on every
    game's enemies; Guts Man's downward shake is shown as upward (MM6's mirroring blanks the screen otherwise).
