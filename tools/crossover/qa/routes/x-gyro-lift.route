@@ -1,0 +1,38 @@
+# args: --mm2-stage gyro --mm2-checkpoint 2440:18 --frames 4300
+# Gyro Man's elevator (lift B, screens 19-21): the stage's only way up has no ladder; the lift carries him.
+# Expect (MM6_POS_LOG=1, [pos] frame xpage:x ypage:y): 3054 page $13 (on the lift); 3539 page $14 at x $78;
+#   ~3680 step right out from under screen 20's low platform; 3720-3804 right beside the spiked platform;
+#   3838 short hop left onto its top, walk to the centre gap (x $88, MM5's x 112-143); 4084 page $15 at x $28;
+#   ~4208 standing on the lift's final place (y $B5). Holding at the right edge instead dies on row 3's spikes.
+300 START
+305 -
+600 START
+605 -
+900 A
+905 -
+1200 START
+1205 -
+1500 UP
+1505 -
+1530 LEFT
+1535 -
+1600 START
+1605 -
+2450 POKE 03E5 80
+2800 HOLD 03E5 1B
+2800 HOLD 00A9 09
+2900 RIGHT
+2940 RIGHT+A
+2970 RIGHT
+3200 -
+3205 RIGHT
+3255 -
+3370 LEFT
+3424 -
+3680 RIGHT
+3700 -
+3720 RIGHT
+3804 -
+3838 LEFT+A
+3851 LEFT
+3912 -

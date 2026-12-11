@@ -66,7 +66,7 @@ build/MegaMan6Recomp "<MM6 ROM>" --mm-rom-dir "/mnt/games/MiSTer/games/NES/1 US 
 - **Crossover regression (2026-12-10):** `tools/crossover/qa/crossover_regress.py NEW_BIN REF_BIN OUT_DIR
   [--only stage,..] [--keep]` runs every `routes/x-*.route`: the 76 `x-<stage>-start` / `x-<stage>-boss` plus the hand-written
   set pieces and checks `x-charge-train10` / `-25`, `x-wave-jetski`, `x-wave-shaft`, `x-wave-bubbles`, `x-star-meteor`, `x-charge-bomb`,
-  `x-crystal-bomb` (each route's first line `# args:` holds its options) on
+  `x-crystal-bomb`, `x-gyro-lift`, `x-gravity-climbs` (each route's first line `# args:` holds its options) on
   both binaries, a screenshot every 250 frames, ~3 min on 12 cores; prints
   per differing route the first frame that differs and keeps only those screenshots (~8 MB a route; /tmp is a RAM
   disk). Same binary twice = all identical (deterministic). start: from the stage start, hp and lives held, run right
@@ -190,6 +190,18 @@ build/MegaMan6Recomp "<MM6 ROM>" --mm-rom-dir "/mnt/games/MiSTer/games/NES/1 US 
      page-10 spikes make it a hopping climb, as in MM5: `routes/x-wave-bubbles.route` (header lists the hops)
      goes from page 8 to page $12. With `x-wave-shaft` (start -> pipe -> page 5's shaft -> page 8) and
      `x-wave-jetski` (page 13 on) the whole stage is now covered by routes.
+   - **Up-exit audit (2026-12-10):** every scroll object's climb exit (MM6 kinds 2 / 4) checked against a ladder
+     in the page's top row (temporary `MM6X_UPAUDIT` print, not kept). Kind 4 is a climb *back* to a page the
+     player fell from, so only kind 2 can block progress; the kind 2 exits with no ladder are all in MM5:
+     Gravity pages 3, 5, 18 (falling up in reversed gravity: `x-gravity-climbs` covers 1-6, `gravity-17-19`
+     covers 18), Wave 8-9 (bubbles, fixed above) and Gyro 19-20 (lift B). Gyro needed no code change, but is
+     tight: on screen 20 he must step out from under the low platform, hop left onto the spiked platform's
+     top beside it and walk to MM5's centre gap (x 112-143); holding the right edge dies on row 3's spikes.
+     `routes/x-gyro-lift.route` goes page 18 -> 21. All other stages' climbs have ladders.
+   - **Starting abilities (checked 2026-12-10, no change needed):** in one stage per game (Cut, Heat, Needle,
+     Pharaoh, Gravity) Mega Man has Rush Coil at full energy on entry (`owned_by` k 17), slides (Down+A, pose
+     $03) and fires MM6's charged shot ($0B after a 100-frame hold); Rush Jet / Marine and the MM2 items stay
+     tied to their bosses, as in their games (MM5's Rush Jet comes with Gyro Man).
    - MM5 Stone Man's M-tank is on a screen the converter drops (user said leave it).
 2. **Deliberate limits (keep unless the user says otherwise):** the full charge does 3x the buster on every
    game's enemies; Guts Man's downward shake is shown as upward (MM6's mirroring blanks the screen otherwise).

@@ -1,0 +1,81 @@
+# args: --mm2-stage gravity --frames 4700
+# Gravity Man screens 1-6: both ladderless climbs (screens 3 and 5) are taken by falling up in reversed gravity.
+# Expect (MM6_POS_LOG=1, [pos] ... flip): 3042 page 2 ledge; 3215 flip 1 between the $06/$07 zones (x $40-$A0),
+#   3329 flip 0 left of $40, drop to the lower corridor; jump out of the hole (3458) and over the spike pit (3525);
+#   3664 page 3, 3690 flip 1 (zone $06 at x 800); 3879 page 4 (fell up); walk left to the row 7 gap, up to the
+#   ceiling; 4281 page 5; stair-jumps along the flipped staircase; 4582 page 6 (fell up the x 192-223 shaft).
+300 START
+305 -
+600 START
+605 -
+900 A
+905 -
+1200 START
+1205 -
+1500 UP
+1505 -
+1530 LEFT
+1535 -
+1600 START
+1605 -
+2400 HOLD 03E5 1B
+2400 HOLD 00A9 09
+2400 RIGHT+B
+2430 RIGHT+A+B
+2460 RIGHT
+2500 -
+2520 RIGHT+B
+2550 RIGHT+A+B
+2580 RIGHT
+2620 -
+2640 RIGHT+B
+2670 RIGHT+A+B
+2700 RIGHT
+2740 -
+2760 RIGHT+B
+2790 RIGHT+A+B
+2820 RIGHT
+2860 -
+2880 RIGHT+B
+2910 RIGHT+A+B
+2940 RIGHT
+2980 -
+3000 RIGHT+B
+3030 RIGHT+A+B
+3060 RIGHT
+3100 -
+3120 RIGHT+B
+3150 RIGHT+A+B
+3170 LEFT
+3390 -
+3420 RIGHT
+3458 RIGHT+A
+3478 RIGHT
+3525 RIGHT+A
+3545 RIGHT
+3605 RIGHT+A
+3625 RIGHT
+4040 LEFT
+4140 -
+4170 RIGHT
+4290 RIGHT+A
+4310 RIGHT
+4330 RIGHT+A
+4350 RIGHT
+4370 RIGHT+A
+4390 RIGHT
+4410 RIGHT+A
+4430 RIGHT
+4450 RIGHT+A
+4470 RIGHT
+4490 RIGHT+A
+4510 RIGHT
+4530 RIGHT+A
+4550 RIGHT
+4570 RIGHT+A
+4590 RIGHT
+4610 RIGHT+A
+4630 RIGHT
+4650 RIGHT+A
+4670 RIGHT
+4690 RIGHT+A
