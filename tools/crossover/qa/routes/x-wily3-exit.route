@@ -1,0 +1,47 @@
+# args: --mm2-stage wily3-3 --frames 5200
+# env: MM6_WPN_BEATEN=1F0000000FF00
+# [S3] EXIT STAGE from an MM3 Wily stage (mm6_exit.c, mm6_wily3.c): the MM3 Robot Masters, Docs and Break
+# Man counted as beaten (castle tier: the MM3 page's centre reads DR.WILY CASTLE). Wily 3 from the QA start
+# (MM3's Wily map scene, stage), pause at 2600, EXIT STAGE (Down x3, A, A), Heat Man's energy ($06B0) set to
+# 5 just before leaving: the select on the MM3 page. START on the centre: the Wily map for Wily 3 (the stage
+# reached is kept) and Wily 3 again from its start, energy 5 kept (not refilled); then run right.
+300 START
+305 -
+600 START
+605 -
+900 A
+905 -
+1200 START
+1205 -
+1500 UP
+1505 -
+1530 LEFT
+1535 -
+1600 START
+1605 -
+2400 RIGHT
+2500 -
+2600 START
+2605 -
+2700 DOWN
+2705 -
+2720 DOWN
+2725 -
+2740 DOWN
+2745 -
+2780 A
+2785 -
+2810 POKE 06B0 05
+2820 A
+2825 -
+3100 START
+3105 -
+4000 HOLD 03E5 1B
+4000 RIGHT+B
+4030 RIGHT+A+B
+4060 RIGHT
+4100 -
+4120 RIGHT+B
+4150 RIGHT+A+B
+4180 RIGHT
+4220 -

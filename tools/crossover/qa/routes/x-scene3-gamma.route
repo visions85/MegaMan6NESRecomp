@@ -1,0 +1,19 @@
+# args: --mm2-stage needle --frames 4600
+# env: MM6_SCENE3=gamma MM6_SCENE3_AT=2400
+# MM3's Gamma cutscene (bank $0B, mm6_scene3.c) from Needle Man's stage at 2400: Dr. Light's lab and strings
+# 8-9 in the text window (2465-3500), Wily's saucer rising (phase 2), Rush Jet and Proto Man's whistle (phase 3),
+# then the Wily map for Wily 1 (~4250-4500) and the stage reloads (~4510). Pixel-identical to the MM3 recomp.
+300 START
+305 -
+600 START
+605 -
+900 A
+905 -
+1200 START
+1205 -
+1500 UP
+1505 -
+1530 LEFT
+1535 -
+1600 START
+1605 -

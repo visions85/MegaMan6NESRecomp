@@ -8,7 +8,7 @@
  * blink-out and "collected for good" bit are MM6's. It is a W-tank when it was
  * dropped ($03FC negative: the enemy drop 30:8208 never makes an E-tank
  * itself, so any dropped $1D is ours) or when its stage-list index is marked
- * in s_list (placed W / M spots, MM5's M-tank $73) or in k_m_mm6 (MM6 stages:
+ * in s_list (placed W / M spots, MM5's M-tank $73) or in k_m_mm6 / k_w_mm6 (MM6 stages:
  * stage $51, list index). Pickup 3B:93D7 (X = slot):
  * $06A1 is pre-decremented so MM6's INC leaves it as it was, and our count
  * goes up instead.
@@ -39,6 +39,7 @@
 #include "mm6_tanks.h"
 #include "mm6_coop.h"
 #include "mm6_crossover.h"
+#include "mm6_exit.h"
 #include "mm6_proto.h"
 #include "mm6_weapons.h"
 #include "cyc_core.h"
@@ -96,6 +97,10 @@ static const uint8_t k_m_mm6[][2] = {
     {6, 31},     /* Knight Man, page 16 (208,23): a ledge high on a tower over spikes, Jet Mega Man */
     {1, 37},     /* Wind Man, page 10 (47,39): the high girder, Jet Mega Man */
 };
+/* MM6's one placed W-tank, as k_m_mm6 */
+static const uint8_t k_w_mm6[][2] = {
+    {3, 50},     /* Flame Man, page 18 (234,151): the step past the burning oil pit */
+};
 int mm6_tanks_placed(int stage, int index, uint8_t type, uint8_t sub)
 {
     if (stage >= 24 && stage < 32 && type == 0xB6 && sub == 0x73) return K_M;   /* MM5's M-tank */
@@ -125,6 +130,8 @@ static int kind_of(int s)
     if (st < 0 || R(0x51)) {                                        /* an MM6 stage */
         for (unsigned k = 0; k < sizeof k_m_mm6 / sizeof k_m_mm6[0]; ++k)
             if (k_m_mm6[k][0] == R(0x51) && k_m_mm6[k][1] == i) return K_M;
+        for (unsigned k = 0; k < sizeof k_w_mm6 / sizeof k_w_mm6[0]; ++k)
+            if (k_w_mm6[k][0] == R(0x51) && k_w_mm6[k][1] == i) return K_W;
         return K_E;
     }
     if (st >= MM6X_STAGES) return K_E;
@@ -294,6 +301,7 @@ static int on_menu_press(uint16_t addr)
     if (!menu_ok() || cyc_mod_isolated()) return 0;
     int b = R(0x42);
     if (s_r.active) { W(0x42, 0); return 0; }
+    if (mm6_exit_menu_press()) return 0;                            /* Down: EXIT STAGE (mm6_exit.c) */
     if (b & 3) {                                                    /* bit 0 Right, bit 1 Left */
         s_equip = (uint8_t)((s_equip + (b & 1 ? 1 : 2)) % 3);
         draw_box();
@@ -313,6 +321,8 @@ static int on_menu_press(uint16_t addr)
 static int on_menu_wait(uint16_t addr)
 {
     (void)addr;
+    int ret;
+    if (s_on && !s_r.active && mm6_exit_menu_wait(&ret)) return ret;   /* EXIT STAGE selected (mm6_exit.c) */
     if (!s_on || !s_r.active || !s_r.menu || cyc_mod_isolated()) return 0;
     W(0x42, 0);
     if (!tick(menu_bars)) W(0x42, 0x04);                             /* done: Down -> forms ($32), as 956F */

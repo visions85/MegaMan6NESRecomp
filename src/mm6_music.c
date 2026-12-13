@@ -67,7 +67,11 @@
 #define MAX_WRITES 256
 
 enum { SHADOW_N = 0x19 + 0x80 };
-static const uint8_t k_mm2_stage_track[8] = {0x03, 0x04, 0x01, 0x07, 0x06, 0x00, 0x05, 0x02};
+/* by MM2 stage (current_stage, stage_music_table 0E:345): 8-13 = Wily 1-6; Wily 6 reads the
+ * table's $FF terminator (stop: it starts in silence, TRACK_SILENT) */
+#define TRACK_SILENT 0x100
+static const uint16_t k_mm2_stage_track[14] = {0x03, 0x04, 0x01, 0x07, 0x06, 0x00, 0x05, 0x02,
+                                               0x08, 0x08, 0x09, 0x09, 0x09, TRACK_SILENT};
 /* MM4 $C85B: stage 0-7 (bright toad drill pharaoh ring dust dive skull) -> track */
 static const uint8_t k_mm4_stage_track[8] = {0x00, 0x01, 0x03, 0x04, 0x02, 0x07, 0x05, 0x06};
 /* MM5 F:$D4D2: stage 0-7 (gravity wave stone gyro star charge napalm crystal) -> track */
@@ -139,11 +143,16 @@ static int ensure_voice(void)
 
 /* ---- requests (3E:C8B2, A = id) -------------------------------------------- */
 static void queue(uint8_t cmd) { if (S.nq < sizeof S.queue) S.queue[S.nq++] = cmd; }
-static int mm3_track_for(uint8_t id, int stage)
+/* [S3] k: the crossover stage. Stage music: MM3's frame_loop_stage_music_table (fixed $CD0C, read from the
+ * ROM) by MM3 stage number (the Doc stages reuse their Robot Master's, Wily 1-6 $09-$0B); Break Man's arena
+ * $0C (wily_gate_init 18:2402, its fight); a Doc Robot's boss room $0C (Doc fight, not the castle's $0D). */
+static int mm3_track_for(uint8_t id, int k)
 {
-    if (id <= 0x07) return 0x01 + stage;
+    const uint8_t *m3 = mm6_crossover_mm3();
+    int s = mm6x_mm3_stage(k);
+    if (id <= 0x07) return mm6x_is_break3(k) ? 0x0C : m3 && s >= 0 && s < 0x12 ? m3[0x3CD0C + s] : 0x01 + (k - 8);
     switch (id) {
-    case 0x0C: return 0x0D;     /* boss fight */
+    case 0x0C: return mm6x_is_doc3(k) ? 0x0C : 0x0D;     /* boss fight */
     case 0x10: return 0x35;     /* boss intro */
     case 0x13: return 0x38;     /* boss defeated: stage clear */
     case 0x14: return 0x0F;     /* game over: continue screen */
@@ -165,6 +174,8 @@ static int mm2_track_for(uint8_t id, int stage)
 }
 static int mm4_track_for(uint8_t id, int stage)
 {
+    const uint8_t *m4 = mm6_crossover_mm4();         /* [S4] the endgame (stage 8-15): MM4's $3E:$C85B[stage] */
+    if (id <= 0x07 && stage >= 8) return m4 && stage < 16 ? m4[0x3Eu * 0x2000u + (0xC85Bu - 0xC000u) + (unsigned)stage] : -1;
     if (id <= 0x07) return k_mm4_stage_track[stage];
     switch (id) {
     case 0x0C: return 0x11;     /* boss fight (MM4 queues it from $FD9C) */
@@ -189,6 +200,11 @@ static int mm5_track_for(uint8_t id, int stage)
 }
 static int mm1_track_for(uint8_t id, int stage)
 {
+    if (id <= 0x07 && stage >= 6) {                  /* [S1] Wily 1-4: MM1's stage music table 05:$9394[stage] */
+        const uint8_t *p = mm6_crossover_mm1();
+        return p && stage < 10 ? p[5u * 0x4000u + 0x1394u + (unsigned)stage] : -1;
+    }
+    if (stage < 0 || stage >= 6) return -1;
     if (id <= 0x07) return k_mm1_stage_track[stage];
     switch (id) {
     case 0x0C: return 0x0D;     /* boss fight: the Robot Master battle (05:$932F) */
@@ -217,10 +233,19 @@ static int on_request(uint16_t addr)
         else if (id == 0xF6 && S.track != 0xFF) queue(d->fade);
         return 0;
     }
-    int game = k >= 0 && k < 32 ? k / 8 : k >= 32 && k < 38 ? MM1_DRV : -1;
-    int t = game < 0 || !s_ready[game] ? -1 : game == 0 ? mm2_track_for(id, k) : game == 1 ? mm3_track_for(id, k - 8) :
-            game == 2 ? mm4_track_for(id, k - 16) : game == 3 ? mm5_track_for(id, k - 24) : mm1_track_for(id, k - 32);
+    int g = k >= 0 && k < MM6X_STAGES ? mm6x_game_of(k) : 0;   /* the Wily stages are MM2's */
+    int game = g == 2 ? 0 : g == 3 ? 1 : g == 4 ? 2 : g == 5 ? 3 : g == 1 ? MM1_DRV : -1;
+    int t = game < 0 || !s_ready[game] ? -1 : game == 0 ? mm2_track_for(id, mm6x_mm2_stage(k)) : game == 1 ? mm3_track_for(id, k) :
+            game == 2 ? mm4_track_for(id, mm6x_mm4_stage(k)) : game == 3 ? mm5_track_for(id, k - 24) : mm1_track_for(id, mm6x_mm1_stage(k));   /* [S1] 0-9 */
     if (getenv("MM6_MUSIC_DEBUG") && t >= 0) fprintf(stderr, "[music] frame %u %s track %02X\n", (unsigned)cyc_ring_frame, k_drv_name[game], t);
+    if (t == TRACK_SILENT) {                          /* (Wily 6) ours stops, MM6 plays its silent track */
+        if (S.track != 0xFF) queue(d->stop);
+        S.track = 0xFF;
+        S.paused = 0;
+        r.a = 0x1A;
+        cyc_mod_set_regs(&r);
+        return 0;
+    }
     if (t < 0) {                                      /* MM6 music: ours stops */
         if (S.track != 0xFF) queue(d->stop);
         S.track = 0xFF;
@@ -247,7 +272,7 @@ static int on_request(uint16_t addr)
 void mm6_music_mm3(uint8_t track)
 {
     int k = mm6_crossover_current();
-    if (!s_on || !s_ready[1] || cyc_mod_isolated() || k < 8 || k >= 16 || S.track == track) return;
+    if (!s_on || !s_ready[1] || cyc_mod_isolated() || mm6x_game_of(k) != 3 || k < 8 || S.track == track) return;
     if (getenv("MM6_MUSIC_DEBUG")) fprintf(stderr, "[music] frame %u MM3 track %02X\n", (unsigned)cyc_ring_frame, track);
     if (S.game != 1) { memset(S.shadow, 0, sizeof S.shadow); S.nq = 0; S.game = 1; }
     queue(k_drv[1].stop);
@@ -273,9 +298,61 @@ void mm6_music_mm5_sfx(uint8_t id)
 void mm6_music_mm1_sfx(uint8_t id)
 {
     int k = mm6_crossover_current();
-    if (!s_on || !s_ready[MM1_DRV] || cyc_mod_isolated() || k < 32 || k >= 38 || S.game != MM1_DRV) return;
+    if (!s_on || !s_ready[MM1_DRV] || cyc_mod_isolated() || !mm6x_is_mm1(k) || S.game != MM1_DRV) return;   /* [S1] Wily too */
     if (id >= 0x33 && id < 0xFD) return;              /* MM1's NMI drops these */
     if (getenv("MM6_MUSIC_DEBUG")) fprintf(stderr, "[music] frame %u MM1 sfx %02X\n", (unsigned)cyc_ring_frame, id);
+    queue(id);
+}
+
+/* An MM2 scene's own request (mm6_scene2.c, MM2's sound_queue_push): a track ($00-$1A) restarts
+ * the MM2 voice with it; a sound effect or driver command ($FD fade) goes to the driver as is. */
+void mm6_music_mm2(uint8_t id)
+{
+    if (!s_on || !s_ready[0] || cyc_mod_isolated()) return;
+    if (getenv("MM6_MUSIC_DEBUG")) fprintf(stderr, "[music] frame %u MM2 scene %02X\n", (unsigned)cyc_ring_frame, id);
+    if (S.game != 0) { memset(S.shadow, 0, sizeof S.shadow); S.nq = 0; S.game = 0; }
+    if (id <= 0x1A) {
+        queue(k_drv[0].stop);
+        S.track = id;
+        S.paused = 0;
+    }
+    queue(id);
+}
+
+/* An MM3 scene's own request (mm6_scene3.c / mm6_ending3.c: MM3's play_sounds pops its queue into
+ * the driver's play entry): every id goes to the driver as is (a track starts itself, $F0 silences).
+ * The driver keeps ticking for the scene's effects ($FE: no MM3 stage track, ticks still run). */
+void mm6_music_mm3_scene(uint8_t id)
+{
+    if (!s_on || !s_ready[1] || cyc_mod_isolated()) return;
+    if (getenv("MM6_MUSIC_DEBUG")) fprintf(stderr, "[music] frame %u MM3 scene %02X\n", (unsigned)cyc_ring_frame, id);
+    if (S.game != 1) { memset(S.shadow, 0, sizeof S.shadow); S.nq = 0; S.game = 1; }
+    S.track = 0xFE;
+    S.paused = 0;
+    queue(id);
+}
+
+/* [C4] An MM4 scene's own request (mm6_scene4.c / mm6_ending4.c: MM4's scheduler pops its queue into
+ * the driver's play entry): every id goes to the driver as is (a track starts itself, $F0 silences). */
+void mm6_music_mm4_scene(uint8_t id)
+{
+    if (!s_on || !s_ready[2] || cyc_mod_isolated()) return;
+    if (getenv("MM6_MUSIC_DEBUG")) fprintf(stderr, "[music] frame %u MM4 scene %02X\n", (unsigned)cyc_ring_frame, id);
+    if (S.game != 2) { memset(S.shadow, 0, sizeof S.shadow); S.nq = 0; S.game = 2; }
+    S.track = 0xFE;
+    S.paused = 0;
+    queue(id);
+}
+
+/* [C1] an MM1 scene's own request (mm6_scene1.c / mm6_ending1.c: MM1's queue as its NMI drains it, ids
+ * $33-$FC already dropped): a track, a sound effect or a driver command ($FE / $FF) to MM1's driver. */
+void mm6_music_mm1_scene(uint8_t id)
+{
+    if (!s_on || !s_ready[MM1_DRV] || cyc_mod_isolated()) return;
+    if (getenv("MM6_MUSIC_DEBUG")) fprintf(stderr, "[music] frame %u MM1 scene %02X\n", (unsigned)cyc_ring_frame, id);
+    if (S.game != MM1_DRV) { memset(S.shadow, 0, sizeof S.shadow); S.nq = 0; S.game = MM1_DRV; }
+    S.track = 0xFE;
+    S.paused = 0;
     queue(id);
 }
 
@@ -405,6 +482,7 @@ void mm6_music_enable(int mm2, int mm3)
     for (int k = 16; k < 24; ++k) mm4 |= mm6_crossover_stage_ready(k);
     for (int k = 24; k < 32; ++k) mm5 |= mm6_crossover_stage_ready(k);
     for (int k = 32; k < 38; ++k) mm1 |= mm6_crossover_stage_ready(k);
+    for (int k = MM6X_WILY1_FIRST; k < MM6X_WILY1_FIRST + MM6X_WILY1_STAGES; ++k) mm1 |= mm6_crossover_stage_ready(k);   /* [S1] */
     const uint8_t *m1 = mm6_crossover_mm1();
     if (!m1) mm1 = 0;
     else for (int i = 0; i < 6; ++i) s_tramp_cmp[i] = m1[4u * 0x4000u + (unsigned)i];

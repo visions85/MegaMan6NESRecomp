@@ -1,0 +1,25 @@
+# args: --mm2-stage cossack3 --frames 3660
+# env: MM6_WILY4_PAGE=8@200
+# [H4] Cossack 3 float platform $5D (mm6_set4.c floater, MM4 bank $35 $B383): reload at screen 8 (hp held), walk right, then
+# a poke puts him above the folded float at screen 9 (x $B0): it wakes, unfolds in ~34 frames, then sinks 0.5 px/f
+# with him $15 above it (MM4 recomp, entry 10,9,2,2,2,0 + poke: wake 2402, sinks from 2436, 0.5 px/f, $15).
+300 START
+305 -
+600 START
+605 -
+900 A
+905 -
+1200 START
+1205 -
+1500 UP
+1505 -
+1530 LEFT
+1535 -
+1600 START
+1605 -
+2400 HOLD 03E5 1B
+3000 RIGHT
+3080 -
+3460 POKE 046F 09
+3460 POKE 0486 B0
+3460 POKE 04CB 30

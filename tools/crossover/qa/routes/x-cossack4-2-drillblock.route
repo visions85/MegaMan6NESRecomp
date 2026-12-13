@@ -1,0 +1,28 @@
+# args: --mm2-stage cossack2 --frames 3300
+# env: MM6_WILY4_PAGE=13@100 MM6_WPN_BEATEN=FFFFFFFFFF MM6_WPN_EQUIP=25 MM6_WPN_FULL=1
+# [E4] cossack2: MM6_WILY4_PAGE reloads at page 13 with MM4's Drill Bomb equipped; the player is put on the
+# pipe beside the $28 block (POKE), pushes against it (solid), faces it and fires: the block breaks.
+300 START
+305 -
+600 START
+605 -
+900 A
+905 -
+1200 START
+1205 -
+1500 UP
+1505 -
+1530 LEFT
+1535 -
+1600 START
+1605 -
+2400 HOLD 03E5 1B
+2400 HOLD 00A9 09
+3050 POKE 0486 8A
+3050 POKE 04CB 22
+3060 LEFT
+3062 -
+3070 B
+3074 -
+3090 B
+3094 -

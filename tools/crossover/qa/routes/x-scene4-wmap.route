@@ -1,0 +1,20 @@
+# args: --mm2-stage bright --frames 3700
+# env: MM6_SCENE4=wmap:3 MM6_SCENE4_AT=2400
+# [C4] MM4's Wily castle map before Wily 4, the final approach (bank $39 L_83E8, skull path $89DF since
+# $AA = $7F) from Bright Man's stage at 2400: fade-in 2478, path and the last leg, fade out ~3440. Pixel-
+# identical to the MM4 recomp ($AA poked $7F, START on the centre) from 2470 to 3470 (MM4 = ours - 1224).
+# wmap:0 (Wily 1's, $AA = $0F) likewise identical 2470-3486.
+300 START
+305 -
+600 START
+605 -
+900 A
+905 -
+1200 START
+1205 -
+1500 UP
+1505 -
+1530 LEFT
+1535 -
+1600 START
+1605 -

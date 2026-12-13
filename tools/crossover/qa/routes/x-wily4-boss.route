@@ -1,0 +1,48 @@
+# args: --mm2-stage wily4 --mm2-checkpoint 3400:16 --frames 7600
+# env: MM6_WPN_BEATEN=FF MM6_WPN_EQUIP=8
+# Crossover regression: Wily 4 Boobeam Trap (restart on page $10; Crash Bomber equipped, $A2 iframes held so the turret shots cannot knock him out of place): the bar fill, the five turrets (idle / charge anims, the shots every 375 frames), each destroyed by one Crash bomb from a held spot (the bombs 330 frames apart: one bomb at a time), the bar emptied 6 a turret, the 187-frame flash, MM2's victory, MM6's teleport out and the chain to Wily 5's map.
+300 START
+305 -
+600 START
+605 -
+900 A
+905 -
+1200 START
+1205 -
+1500 UP
+1505 -
+1530 LEFT
+1535 -
+1600 START
+1605 -
+3410 POKE 03E5 80
+3800 HOLD 03E5 1B
+3800 HOLD 00A2 20
+4100 HOLD 0486 60
+4100 HOLD 04CB 30
+4102 LEFT
+4104 LEFT+B
+4110 -
+4430 HOLD 0486 26
+4430 HOLD 04CB 60
+4432 LEFT
+4434 LEFT+B
+4440 -
+4760 HOLD 0486 B4
+4760 HOLD 04CB B0
+4762 RIGHT
+4764 RIGHT+B
+4770 -
+5090 HOLD 0486 DA
+5090 HOLD 04CB 70
+5092 RIGHT
+5094 RIGHT+B
+5100 -
+5420 HOLD 0486 8C
+5420 HOLD 04CB 40
+5422 RIGHT
+5424 RIGHT+B
+5430 -
+5500 UNHOLD 0486
+5500 UNHOLD 04CB
+5500 UNHOLD 00A2

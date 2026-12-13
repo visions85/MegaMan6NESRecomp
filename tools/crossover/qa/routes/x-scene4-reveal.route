@@ -1,0 +1,24 @@
+# args: --frames 1800
+# env: MM6_WPN_BEATEN=FF0000
+# [C4] The MM4 page's centre reveal (mm6_scene4_reveal_frame via S4's mm6_wily4.c): the 8 MM4 Robot Masters
+# counted as beaten; four SELECTs to the MM4 page (~1590): the centre shows MM4's "Dr." emblem and the
+# backdrop flashes black / white every 4 frames for 40 frames (MM4 $889F; the emblem's colour-0 pixels flash
+# with it), then Cossack's face (MM4's select art + face sprites, fitted to the page palettes) at ~1634, as in
+# MM4 (flash 974-1014, face 1018). Once only (S4's save flag). Without MM6_WPN_BEATEN the closed MM4 centre
+# shows the emblem too; other pages get MM6's own centre back.
+300 START
+305 -
+600 START
+605 -
+900 A
+905 -
+1200 START
+1205 -
+1500 SELECT
+1505 -
+1530 SELECT
+1535 -
+1560 SELECT
+1565 -
+1590 SELECT
+1595 -

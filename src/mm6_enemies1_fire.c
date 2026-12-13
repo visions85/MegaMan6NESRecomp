@@ -5,6 +5,7 @@
  * the long beam $0C: mm6_enemies1_elec.c. The BG palette cycler $32 (fixed $F3BD, Fire's
  * lava) is mm6_crossover1.c's frame hook (no object: its kind gets no AI, so no slot). */
 #include "mm6_enemies_ai.h"
+#include "mm6_crossover.h"
 #include "mm6_crossover1.h"
 
 /* the E2 helpers (mm6_enemies1_elec.c) */
@@ -15,7 +16,7 @@ int mm6e2_spawn_listed(int stage, int type, int x, int y);
 /* MM1 screen of the MM6 page under world px x (MM6 page = an MM1 screen, mm6x1_layout) */
 static int screen1(const Obj *o, int x)
 {
-    const M4Layout *L = mm6x1_layout(o->stage - 32);
+    const M4Layout *L = mm6x1_layout(mm6x_mm1_stage(o->stage));   /* [S1] 0-9 */
     int page = x >> 8;
     return L && page >= 0 && page < L->pages ? L->screen[page] : -1;
 }

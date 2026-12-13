@@ -119,4 +119,26 @@ int mm6_weapons_value_k(int value);
  * whose $0689-$0691 then hold that page); dry = only test; 1 = something to fill */
 int mm6_weapons_page(void);
 int mm6_weapons_refill_all(int dry);
+void mm6_weapons_energies(uint8_t *out, int n);        /* weapons 1-n: energy, $80 not owned (mm6_exit.c) */
+void mm6_weapons_set_energies(const uint8_t *in, int n); /* back on the weapons owned now */
+/* ---- [B1b] a hostile owner: weapons fired by an enemy (the Copy Robot, mm6_boss1w_copy.c) ----
+ * A foe shot is an ordinary weapon shot (slots 1-7, the weapon's own fire() / shot() / draw(), its art) run
+ * in a "foe call": wpn_player_pos / _right are the owner's slot, wpn_buttons_* the owner's pad, the
+ * weapon-wide RAM (W_TIMER .. W_MISC) a private copy, wpn_count / wpn_find see only the foe's shots,
+ * wpn_use spends nothing, wpn_can_shoot is 1, wpn_set_frozen does nothing, and the only target is Mega
+ * Man ("slot 0": wpn_target / wpn_target_box / wpn_hittable / wpn_hit). A foe shot never hits enemies;
+ * its shot byte touching Mega Man (or a wpn_hit on 0) hurts him through the owner's proxy: an enemy slot
+ * the framework puts on him with contact-only class $D0 | dmg for MM6's own contact check (the owner's
+ * AI clears the proxy's class when its O_TIMER, 2 at each hurt, runs out). The player's shots and weapon state are untouched.
+ * set: owner slot (0 = none: every foe shot is removed), proxy slot, contact damage.
+ * can: weapon k has a C weapon (fire + shot) that can run as a foe.
+ * fire: one call of weapon k's fire() as the foe with that pad ($40 B, $08 U, $04 D, $02 L, $01 R): 1 = a new foe shot or
+ * it fired (sound $23 played unless the weapon is silent). Call it every frame the foe holds the weapon.
+ * shots: the foe's live shots of weapon k (-1 any). A foe shot also goes when the player selects another
+ * weapon (the art at $71-$7F is the selected weapon's). */
+void mm6_weapons_foe_set(int owner, int proxy, int dmg);
+int mm6_weapons_foe_can(int k);
+int mm6_weapons_foe_fire(int k, int pad_new, int pad_held);
+int mm6_weapons_foe_shots(int k);
+int mm6_weapons_foe_energy(int k);             /* weapon k's energy (-1 empty); k 0 = MM6's own ($0699; buster: Mega Man's hp) */
 #endif

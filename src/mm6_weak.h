@@ -20,4 +20,28 @@ int mm6_weak_time_drain(int stage);
 /* Flash Stopper freezes crossover boss `stage` (its MM4 pick, outside MM4) */
 int mm6_weak_flash_freezes(int stage);
 
+/* [A] MM2's Wily Castle bosses (MM2 boss_id 8-13): the pick for game g (1-6), the chart's themed
+ * damage, and whether the hit (inbox byte v) is one of the boss's themed picks (not MM2's own) */
+int mm6_weak_fortress_pick(int boss_id, int g);
+int mm6_weak_fortress_dmg(int boss_id);
+int mm6_weak_fortress_hit(int boss_id, uint8_t v);
+
+/* [W3a] Mega Man 3's endgame bosses (mm6_boss3w.h B3W_*: 0-7 Doc Robots, 8-13 the castle): the pick
+ * for game g, the chart's themed damage, and whether the hit v is a themed pick (not MM3's own) */
+int mm6_weak_mm3x_pick(int boss, int g);
+int mm6_weak_mm3x_dmg(int boss);
+int mm6_weak_mm3x_hit(int boss, uint8_t v);
+
+/* [K4a] Mega Man 4's endgame bosses (mm6_boss4w.h B4W_*: 0-8): the pick for game g, the chart's themed
+ * damage, and whether the hit v is a themed pick (not MM4's own: MM4's rows keep their damage) */
+int mm6_weak_mm4x_pick(int boss, int g);
+int mm6_weak_mm4x_dmg(int boss);
+int mm6_weak_mm4x_hit(int boss, uint8_t v);
+
+/* [B1a] Mega Man 1's Wily castle bosses (mm6_boss1w.h B1W_*: 0-4): the pick for game g, the chart's themed
+ * damage, and whether the hit v is a themed pick (not MM1's own: MM1's rows keep their damage) */
+int mm6_weak_mm1x_pick(int boss, int g);
+int mm6_weak_mm1x_dmg(int boss);
+int mm6_weak_mm1x_hit(int boss, uint8_t v);
+
 #endif

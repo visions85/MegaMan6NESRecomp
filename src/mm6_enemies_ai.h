@@ -349,7 +349,10 @@ int en_take_hits(Obj *o);                     /* 0 none, 1 hurt, 2 killed */
 int en_boss_hits(Obj *o);                     /* Robot Master body: 0 none, 1 hurt, 2 killed (fate 4) */
 int en_hitbox(int w, int h);                  /* the MM6 hitbox id nearest a w x h px box */
 int en_count(int stage, uint8_t mm2);         /* live objects of an MM2 kind */
+int en_slot_kind(int slot);                  /* [W3a] the kind type running in slot (children too), -1 none */
+int en_mm2_screen(int stage, int page);       /* MM2's screen of an MM6 page (Wily stages start later) */
 int en_spawn(int stage, uint8_t mm2, int x, int y, int right);   /* slot or -1 */
+int en_run_now(int slot);                    /* its update now (first frame: drawn this frame); 1 ran */
 void en_set_speed(int slot, int vx, int vy);
 const uint8_t *en_mm2(void);
 const uint8_t *en_mm3(void);
@@ -550,4 +553,10 @@ AiFn mm6_boss3_top(uint8_t mm3);
 AiFn mm6_boss3_snake(uint8_t mm3);
 AiFn mm6_boss3_spark(uint8_t mm3);
 AiFn mm6_boss3_shadow(uint8_t mm3);
+/* [S3] MM3 endgame bosses without an AI (mm6_boss3x_stub.c): Doc Robots $68-$6F, Kamegoro Maker $5E / $5F,
+ * Holograph $33, Yellow Devil $81, Wily Machine 3 $82-$89, Gamma $79-$80, Break Man (MM6_EN3X_BREAK) */
+AiFn mm6_boss3x_stub(uint8_t mm3);
+/* [S4] MM4 endgame bosses, set pieces and castle-only enemies without an AI (mm6_boss4x_stub.c: the type list
+ * there); a real AI's lookup goes before it in mm6_enemies.c ai4_for */
+AiFn mm6_boss4x_stub(uint8_t mm4);
 #endif

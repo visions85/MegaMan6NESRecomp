@@ -51,6 +51,7 @@
 #include "mm6_proto.h"
 #include "cyc_core.h"
 #include "mm6_music.h"
+#include "mm6_set4.h"
 #include "mm6_weapons.h"
 #include <stdio.h>
 #include <string.h>
@@ -261,6 +262,7 @@ static int on_cam(uint16_t a)
 {
     (void)a;
     s_fake = 0;
+    { int r4 = mm6_set4_cam(); if (r4 >= 0) return r4; }   /* [H4] MM4 Cossack 3's autoscroll (mm6_set4.c) */
     if (!here() || !autoscroll_room()) return 0;
     int sp = scroll_speed();
     s_realx = R(O_X);
@@ -273,6 +275,7 @@ static int on_cam(uint16_t a)
 static int on_cam_end(uint16_t a)
 {
     (void)a;
+    mm6_set4_cam_end();                                     /* [H4] */
     if (s_fake) { W(O_X, s_realx); W(0x9F, s_realx); s_fake = 0; }
     return 0;
 }

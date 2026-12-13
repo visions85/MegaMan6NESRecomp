@@ -1,0 +1,20 @@
+# args: --mm2-stage bright --frames 4700
+# env: MM6_SCENE4=saucer MM6_SCENE4_AT=2400
+# [C4] Wily's saucer escape after Cossack 4 (bank $39 L_90C7) and on into the Wily map (Wily 1) from Bright
+# Man's stage at 2400: stars and the saucer rising 2483, the ride (~2690), Wily's saucer leaves (~3330), the
+# Wily map fade-in 3468, last leg, fade out ~4430. Pixel-identical to the MM4 recomp (Cossack 4 entered with
+# $AA = 7, stage end forced by $30 = 8) from 2470 to 4481 (MM4 = ours + 276), entity_tick parity odd.
+300 START
+305 -
+600 START
+605 -
+900 A
+905 -
+1200 START
+1205 -
+1500 UP
+1505 -
+1530 LEFT
+1535 -
+1600 START
+1605 -

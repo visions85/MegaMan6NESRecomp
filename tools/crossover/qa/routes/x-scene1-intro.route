@@ -1,0 +1,19 @@
+# args: --mm2-stage cut --frames 3700
+# env: MM6_SCENE1=intro MM6_SCENE1_AT=2400 MM6_SCENE1_FC=0x31
+# MM1's Dr. Wily intro (406 frames: drop-in, pose with the saucer CHR stream, DR.WILY letter rows, name spell)
+# then the saucer pick-up (680 frames) in MM6's castle-map screen from Cut Man's stage at 2400 (mm6_scene1.c);
+# afterwards CD49 loads the stage again. FC = MM1's frame_counter at START (the spell length).
+300 START
+305 -
+600 START
+605 -
+900 A
+905 -
+1200 START
+1205 -
+1500 UP
+1505 -
+1530 LEFT
+1535 -
+1600 START
+1605 -

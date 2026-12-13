@@ -1,0 +1,56 @@
+# args: --mm2-stage wily3-3 --mm2-checkpoint 2440:9 --frames 3700
+# [H3] MM3 Wily 3's conveyor rows (mm6_set3.c): page 9 from its checkpoint (QA restart; the
+# beam moved to the solid floor at x $B8), the three BG strips scroll with the invisible pushers $8B-$8D;
+# he jumps until a bottom-row platform passes over (its underside stops the jumps), lands on one (~3370,
+# y $85) and is carried right 1 px/f into the right wall's spikes.
+300 START
+305 -
+600 START
+605 -
+900 A
+905 -
+1200 START
+1205 -
+1500 UP
+1505 -
+1530 LEFT
+1535 -
+1600 START
+1605 -
+2450 POKE 03E5 80
+2790 POKE 0486 B8
+2800 HOLD 03E5 1B
+2930 A
+2960 -
+2990 A
+3020 -
+3050 A
+3080 -
+3110 A
+3140 -
+3170 A
+3200 -
+3230 A
+3260 -
+3290 A
+3320 -
+3350 A
+3380 -
+3410 A
+3440 -
+3470 A
+3500 -
+3530 A
+3560 -
+3590 A
+3620 -
+3650 A
+3680 -
+3710 A
+3740 -
+3770 A
+3800 -
+3830 A
+3860 -
+3890 A
+3920 -

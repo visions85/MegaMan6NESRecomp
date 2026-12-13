@@ -60,7 +60,7 @@ static int shielded(const Shot *s)
 static void burst(Shot *s)
 {
     for (int t = 1; t <= 7; ++t)                               /* MM2 overwrites slots 6-3 */
-        if (t != s->slot && R(O_TYPE + t) && R(O_CLASS + t) == EXPL_SHOT) {
+        if (t != s->slot && R(O_TYPE + t) && R(O_CLASS + t) == EXPL_SHOT && wpn_mine(t)) {   /* [B1b] its own side's */
             W(O_TYPE + t, 0); W(0x03FC + t, 0xFF);
         }
     int g = (s->timer >> 1) & 0x0C, bx = wpx(s->x), by = wpx(s->y);

@@ -1,0 +1,35 @@
+# args: --frames 5200
+# EXIT STAGE from an MM6 fortress stage, MM6's progress kept (mm6_exit.c). $0692-$0695 = FF (all MM6
+# bosses beaten and their weapons) at 1100; on MM6's page the centre (the cursor starts there) is Mr. X
+# Fortress 1: its castle map (1700-2100), the stage (~2200). Pause at 2700, Up (tank row), Down (EXIT
+# STAGE), A, A at 2920; $51 = $0A just before (a stand-in for having played on to Mr. X 3). The select
+# shows on MM6's page (~3100) instead of MM6 skipping it into the castle map ($51 & 8, 3F:F0F2); START on
+# the centre runs the Mr. X castle map to stage 3 and Mr. X Fortress 3 loads (~4300), not stage 1
+# (stderr "[exit] left MM6 stage $0A", "MM6 stage 10 entered again").
+300 START
+305 -
+600 START
+605 -
+900 A
+905 -
+1100 POKE 0692 FF
+1100 POKE 0693 FF
+1100 POKE 0694 FF
+1100 POKE 0695 FF
+1200 START
+1205 -
+1600 START
+1605 -
+2700 START
+2705 -
+2800 UP
+2805 -
+2840 DOWN
+2845 -
+2880 A
+2885 -
+2918 POKE 0051 0A
+2920 A
+2925 -
+3400 START
+3405 -

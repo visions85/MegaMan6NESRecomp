@@ -49,7 +49,7 @@ static int check(void)
 static void hold(int tick)
 {
     int n = R(W_TIMER);
-    if (!n) return;
+    if (!n || wpn_foe()) return;                  /* [B1b] a foe's fist never holds Mega Man */
     /* W_TIMER is shared with the other weapons: only a hold this file set up
      * (16 frames at most, checksum), on a live, unhurt player near where it
      * started (MM6's knockback takes over, as MM3's damage state does) */
@@ -71,7 +71,7 @@ static int fire(int k)
     if (wpn_energy(k) < 0 || !wpn_can_shoot() || wpn_count(k, -1) > 0) return 0;
     int x, y, face = wpn_player_right();
     wpn_player_pos(&x, &y);
-    int ladder = R(0x94) == 3;
+    int ladder = !wpn_foe() && R(0x94) == 3;      /* [B1b] */
     int s = wpn_spawn(k, ladder ? K_LADDER : K_LAUNCH, x + (face ? 15 : -16), y, face, 0xE2, wpn_hitbox(8, 8), 1, 7);
     if (s < 0) return 0;
     wpn_use(k, 2);

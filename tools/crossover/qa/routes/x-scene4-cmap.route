@@ -1,0 +1,20 @@
+# args: --mm2-stage bright --frames 3800
+# env: MM6_SCENE4=cmap1 MM6_SCENE4_AT=2400
+# [C4] MM4's Cossack castle map, first visit (MM4 bank $39 L_8107: the storm, mm6_scene4.c) from Bright Man's
+# stage at 2400: fade-in 2477, storm with lightning to ~2580, path blink and the first leg ~3130-3350, fade out,
+# then the stage reloads (~3650). Pixel-identical to the MM4 recomp's (Rev 1, $A9=FF, START on the centre)
+# from 2470 to 3649 (MM4 frame = ours - 1225); after that MM6 reloads its stage.
+300 START
+305 -
+600 START
+605 -
+900 A
+905 -
+1200 START
+1205 -
+1500 UP
+1505 -
+1530 LEFT
+1535 -
+1600 START
+1605 -

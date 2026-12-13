@@ -19,6 +19,7 @@
 #include "mm6_proto.h"
 
 int mm6_weapons_freezes(int slot);
+int mm6_boss3w_spark_freezes(int slot);   /* [W3a] mm6_boss3w.h: endgame children ($58 by routine) */
 
 enum { O_TYPE = 0x03A0, O_XPAGE = 0x046F, O_X = 0x0486, O_Y = 0x04CB, O_CLASS = 0x0583, O_HITBOX = 0x059A,
        O_PHASE = 0x060D, S_AUX = 0x03E6 };          /* S_AUX: Shot.aux, as mm6_weapons.c */
@@ -43,6 +44,7 @@ static int hb_h(int h) { return mm6_controls_prg(0x3F, 0xF845 + h); }
 static int target(const Shot *o)
 {
     int x = wpx(o->x), y = wpx(o->y) & 0xFF, bw = hb_w(o->hitbox), bh = hb_h(o->hitbox);
+    if (wpn_foe()) return -1;                      /* [B1b] a foe's spark hurts by its shot byte, freezes nothing */
     for (int t = 0x15; t >= 8; --t) {
         int c = R(O_CLASS + t) >> 4, h = R(O_HITBOX + t);
         if (!R(O_TYPE + t) || c == 5 || c == 7 || c == 0xD || (!c && !R(O_CLASS + t)) || h >= 0x69) continue;
@@ -61,7 +63,7 @@ static void spark(Shot *o)
     if (t < 0) return;
     if (mm6_weapons_freezes(t)) { o->nohit = 1; return; }      /* frozen: no hits, the spark passes */
     int m = mm6_enemies_mm3_type(t);
-    if (m < 0 || wpn3_damage(o->k, m) != 0x58) return;          /* MM6's 8FDF: damage or tink */
+    if ((m < 0 || wpn3_damage(o->k, m) != 0x58) && !mm6_boss3w_spark_freezes(t)) return;   /* MM6's 8FDF: damage or tink */
     o->nohit = 1;
     int ex = R(O_XPAGE + t) << 8 | R(O_X + t), s = wpn_spawn(o->k, 1, ex, R(O_Y + t), o->right, 0, wpn_hitbox(24, 24), 1, 7);
     if (s < 0) return;                                          /* no slot: fly on (cannot happen: 2 max) */

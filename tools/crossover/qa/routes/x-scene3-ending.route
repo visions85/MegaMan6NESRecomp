@@ -1,0 +1,19 @@
+# args: --mm2-stage needle --frames 10900
+# env: MM6_SCENE3=ending MM6_SCENE3_AT=2400
+# MM3's ending (bank $0C, mm6_ending3.c) from Needle Man's stage at 2400: EPILOGUE (~2480), the cliff dialogue
+# (2740-3600), the robot number list with MM3's IRQ splits (mm6_layer4 outside chain, ~3650-6900), pose and
+# wipe, credits fly-by, the staff roll call (~7100-10300), then MM6's stage select on the MM3 page (~10450).
+300 START
+305 -
+600 START
+605 -
+900 A
+905 -
+1200 START
+1205 -
+1500 UP
+1505 -
+1530 LEFT
+1535 -
+1600 START
+1605 -

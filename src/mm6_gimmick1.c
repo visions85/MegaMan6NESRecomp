@@ -55,6 +55,7 @@
 #include "mm6_music.h"
 #include "mm6_weapons.h"
 #include "mm6_enemies.h"
+#include "mm6_set1.h"
 
 static const uint8_t *m1(void) { return mm6_crossover_mm1(); }
 /* MM1 PRG byte: 16 KB bank b at $8000-$BFFF, fixed bank 7 at $C000 */
@@ -73,7 +74,7 @@ static void ai_block_gen(Obj *o)
     W(O_INBOX + o->slot, 0);
     if (!o->phase) { o->phase = 1; o->timer = init_ctrl(0x10); o->aux = 0; }
     if (--o->timer > 0) return;
-    int s = o->stage - 32, screen = R(0x57);
+    int s = mm6x_mm1_stage(o->stage), screen = R(0x57);   /* [S1] (Robot Master stages only: Ice / Elec) */
     int list = s == 1 ? (screen == 0x0A ? 0 : 1) : (screen == 5 ? 2 : 3);
     unsigned base = rd(5, 0xB486u + 2u * (unsigned)list) | (unsigned)rd(5, 0xB487u + 2u * (unsigned)list) << 8;
     unsigned at = base + 2u * (unsigned)(o->aux & 0x3F);
@@ -117,7 +118,7 @@ static void pillar_platform(int slot)
     for (int s = FIRST_SLOT; s <= LAST_SLOT; ++s)
         if (mm6_enemies_mm1_type(s) == 0x0F && R(O_PHASE + s) == PLAT && R(O_AUX + s) == slot) return;
     int st = mm6_crossover_current();
-    int k = st < 32 ? -1 : en_spawn(st, 0x0F, R(O_XPAGE + slot) << 8 | R(O_X + slot), R(O_Y + slot) - PLAT_DY, 0);
+    int k = !mm6x_is_game(st, 1) ? -1 : en_spawn(st, 0x0F, R(O_XPAGE + slot) << 8 | R(O_X + slot), R(O_Y + slot) - PLAT_DY, 0);
     if (k < 0) return;
     W(O_PHASE + k, PLAT); W(O_AUX + k, slot);
     W(O_CLASS + k, 0x50); W(O_HITBOX + k, en_hitbox(16, 44));
@@ -196,6 +197,8 @@ static void ai_pillar(Obj *o)
 
 /* ---- $2C Guts lift ------------------------------------------------------------- */
 static unsigned word_at(unsigned a) { return (unsigned)rd(5, a) << 8 | rd(5, a + 1); }   /* screen:x */
+/* [S1] world px of MM1's screen:x positions (Wily stages: MM6 page = MM1 screen - fixed $C2EB[stage]) */
+static int sx0(const Obj *o) { return mm6x1_screen0(mm6x_mm1_stage(o->stage)) * 256; }
 static void ai_lift(Obj *o)
 {
     if (!(o->aux & 0x80)) {                                         /* the list record: spawn the lifts */
@@ -205,7 +208,7 @@ static void ai_lift(Obj *o)
             if (s != o->slot && mm6_enemies_mm1_type(s) == 0x2C && (R(O_AUX + s) & 0x80)) n = 0;
         for (int i = 0; i < n; ++i) {
             unsigned r = 0xDAE6u + (unsigned)(first + 7 * i);
-            int k = en_spawn(o->stage, 0x2C, rd(7, r + 1) * 256 + rd(7, r), rd(7, r + 2), (rd(7, r + 3) & 0x40) != 0);
+            int k = en_spawn(o->stage, 0x2C, rd(7, r + 1) * 256 + rd(7, r) - sx0(o), rd(7, r + 2), (rd(7, r + 3) & 0x40) != 0);
             if (k < 0) continue;
             W(O_AUX + k, 0x80 | (rd(7, r + 3) & 0x40) | (rd(7, r + 5) & 3));
             W(O_PHASE + k, rd(7, r + 4));
@@ -218,21 +221,21 @@ static void ai_lift(Obj *o)
     int right = (o->aux & 0x40) != 0, path = o->aux & 3, anim = o->timer & 0xFF;
     int32_t x0 = o->x, y0 = o->y;
     o->x += right ? 0x100 : -0x100;
-    int x = px(o->x), sx = x - CAM_X;
+    int x = px(o->x), sx = x - CAM_X, xs = x + sx0(o);   /* xs: MM1's screen:x */
     int visible = sx >= 0x10 && sx < 0xF8;
     unsigned list = rd(5, 0xBA42u + 2u * (unsigned)path) | (unsigned)rd(5, 0xBA43u + 2u * (unsigned)path) << 8;
     if (!right) {
         if (o->phase) {
             unsigned wp = word_at(list + 2u * (unsigned)(o->phase - 1));
-            if ((int)wp >= x) { anim = (o->phase & 1) ? 0x30 : 0x10; --o->phase; }
+            if ((int)wp >= xs) { anim = (o->phase & 1) ? 0x30 : 0x10; --o->phase; }
         }
         unsigned bound = rd(5, 0xBA32u + 4u * (unsigned)path) | (unsigned)rd(5, 0xBA33u + 4u * (unsigned)path) << 8;
-        if ((int)bound >= x) o->aux ^= 0x40;
+        if ((int)bound >= xs) o->aux ^= 0x40;
     } else {
         unsigned wp = word_at(list + 2u * (unsigned)o->phase);
-        if ((int)wp < x) { anim = (o->phase & 1) ? 0x30 : 0x10; ++o->phase; }
+        if ((int)wp < xs) { anim = (o->phase & 1) ? 0x30 : 0x10; ++o->phase; }
         unsigned bound = rd(5, 0xBA34u + 4u * (unsigned)path) | (unsigned)rd(5, 0xBA35u + 4u * (unsigned)path) << 8;
-        if ((int)bound < x) o->aux ^= 0x40;
+        if ((int)bound < xs) o->aux ^= 0x40;
     }
     if (!(anim & 0x10)) anim &= 0xF0;                               /* slots 0 / 2 hold */
     int flat = !(anim & 0xF0);
@@ -250,8 +253,11 @@ static void ai_lift(Obj *o)
 }
 
 /* ---- $2F / $30 lift sound ------------------------------------------------------- */
-static void ai_lift_on(Obj *o) { sfx(0x23); o->fate = 2; o->hidden = 1; o->cls = 0; }
-static void ai_lift_off(Obj *o) { sfx(0xFE); o->fate = 2; o->hidden = 1; o->cls = 0; }
+/* [S1] on the Wily stages these are Wily 3's set pieces (MM1_WILY_STAGES.md 2.3: wall breaker, palette
+ * service; phase 2's): inert there, no sound */
+/* [H1] on the Wily stages: Wily 3's wall breaker / teleport-room service (mm6_set1.c) */
+static void ai_lift_on(Obj *o) { if (mm6x_is_wily1(o->stage)) { mm6_set1_breaker(o); return; } sfx(0x23); o->fate = 2; o->hidden = 1; o->cls = 0; }
+static void ai_lift_off(Obj *o) { if (mm6x_is_wily1(o->stage)) { mm6_set1_service(o); return; } sfx(0xFE); o->fate = 2; o->hidden = 1; o->cls = 0; }
 
 AiFn mm6_ai1_gimmick(uint8_t type)
 {

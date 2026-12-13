@@ -22,7 +22,7 @@ typedef struct {
     int8_t section[M4_MAX_PAGES];      /* MM4 section of each page */
     int nobj;
     M4Obj obj[M4_MAX_OBJS];
-    int door_page;                     /* page before the corridor (door A in its column 15) */
+    int door_page;                     /* page before the corridor (door A in its column 15); [S4] -1: no MM6 doors */
     int cp_trigger[2], cp_start[2];    /* checkpoint pages, -1 none */
     int dropped;                       /* MM4 screens left out (the 32-page limit) */
 } M4Layout;
@@ -38,7 +38,12 @@ const uint8_t *mm6x4_palette(int s);
 /* MM6 teleport-in first floor test Y (3F:E092) for a restart page of stage s. */
 uint8_t mm6x4_beam_y(int s, int page, int (*solid_top)(int s, int page, int x16, int y16));
 
-void mm6x4_frame(int k);                   /* per frame while crossover stage k (16-23) is chosen */
+void mm6x4_frame(int k);                   /* per frame while crossover stage k (16-23, [S4] 55-62) is chosen */
+/* [S4] MM4 stage s's sections as converted (first MM4 screen, screens; 0 = not converted), and the
+ * sprite half of a section's CHR as MM4 loads it: the PRG offset of each sprite tile (PPU $1000 +
+ * 16 t; 0 = none) and the 8 sprite colours (palettes 2-3, colour 0 first) it brings. 0 = no ROM. */
+int mm6x4_sections(int s, uint8_t first[16], uint8_t count[16]);
+int mm6x4_sprite_chr(int s, int sect, uint32_t offs[256], uint8_t pal[8]);
 /* stage 2's $5B touched: its hidden blocks (switch group 4) appear (the $5B AI calls it) */
 void mm6x4_drill_blocks(int k);
 /* mm6_crossover.c: 1 when a switch cell of the group is switched (MM6's $0340 bit) */

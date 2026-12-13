@@ -48,6 +48,7 @@ static int fire(int k)
 static int nearest(const Shot *o)
 {
     int best = -1, bd = 1 << 30, x = wpx(o->x);
+    if (wpn_foe()) return wpn_hittable(0) && wpn_on_screen_x(R(0x046F) << 8 | R(0x0486), 0) ? 0 : -1;   /* [B1b] Mega Man */
     for (int t = 8; t <= 0x15; ++t) {
         if (!wpn_hittable(t)) continue;
         int tx = R(0x046F + t) << 8 | R(0x0486 + t);

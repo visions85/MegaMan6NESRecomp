@@ -1,0 +1,95 @@
+# args: --mm2-stage wily4-4 --frames 5600
+# env: MM6_WILY4_PAGE=7@200 MM6_CAPSULE_KILL=3400
+# [W4b] Wily Capsule (Wily 4, MM6 page 7 = MM4 screen 6): stage start, reload at the capsule room, bar fill,
+# teleports / core shots / path orbs; QA: the capsule dies when shown from frame 3400 on (the buster tinks on it);
+# then the final scene (screen 7 in place, fade, Wily falls in with the beams, begs, kneels and leaves, the siren)
+# and the teleport out (~4717) -> castle cleared -> the ending scene.
+300 START
+305 -
+600 START
+605 -
+900 A
+905 -
+1200 START
+1205 -
+1500 UP
+1505 -
+1530 LEFT
+1535 -
+1600 START
+1605 -
+2000 HOLD 03E5 1B
+2000 HOLD 00A9 09
+3400 A
+3418 A+B
+3421 A
+3424 A+B
+3427 A
+3430 -
+3450 A
+3468 A+B
+3471 A
+3474 A+B
+3477 A
+3480 -
+3500 A
+3518 A+B
+3521 A
+3524 A+B
+3527 A
+3530 -
+3550 A
+3568 A+B
+3571 A
+3574 A+B
+3577 A
+3580 -
+3600 A
+3618 A+B
+3621 A
+3624 A+B
+3627 A
+3630 -
+3650 A
+3668 A+B
+3671 A
+3674 A+B
+3677 A
+3680 -
+3700 A
+3718 A+B
+3721 A
+3724 A+B
+3727 A
+3730 -
+3750 A
+3768 A+B
+3771 A
+3774 A+B
+3777 A
+3780 -
+3800 A
+3818 A+B
+3821 A
+3824 A+B
+3827 A
+3830 -
+3850 A
+3868 A+B
+3871 A
+3874 A+B
+3877 A
+3880 -
+3900 A
+3918 A+B
+3921 A
+3924 A+B
+3927 A
+3930 -
+3950 A
+3968 A+B
+3971 A
+3974 A+B
+3977 A
+3980 -
+4000 -

@@ -10,4 +10,6 @@
 int mm6_save_set_path(const char *path);
 void mm6_save_register(void);
 void mm6_save_enable(int on);
+/* write the save now (no-op when saves are off or have no path) */
+void mm6_save_write(void);
 #endif

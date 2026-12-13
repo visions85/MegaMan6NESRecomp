@@ -1,0 +1,49 @@
+# args: --mm2-stage wily3 --frames 4600
+# env: MM6_WPN_BEATEN=FF
+# EXIT STAGE from a Wily stage (mm6_exit.c): Wily 3 from the QA start (castle map, stage), the pause
+# menu at 2600: Down x3 (forms -> weapons -> tank row -> EXIT STAGE, yellow, E-tank grey), A asks
+# ("EXIT?" / "PUSH A"), A leaves: black, then the stage select on the MM2 page at ~2890 (no death, no
+# game over or password screen). Heat Man's energy ($06B0) is set to 5 just before leaving. START on
+# the centre (DR.WILY CASTLE, the cursor starts there) runs the castle map to Wily 3 (~3150-3700)
+# and Wily 3 loads at its start (~3900); its energy is put back as it was (5, not refilled: stderr
+# "[exit] crossover stage 40 entered again"). Then run right as x-wily3-start.
+300 START
+305 -
+600 START
+605 -
+900 A
+905 -
+1200 START
+1205 -
+1500 UP
+1505 -
+1530 LEFT
+1535 -
+1600 START
+1605 -
+2400 RIGHT
+2500 -
+2600 START
+2605 -
+2700 DOWN
+2705 -
+2720 DOWN
+2725 -
+2740 DOWN
+2745 -
+2780 A
+2785 -
+2810 POKE 06B0 05
+2820 A
+2825 -
+3100 START
+3105 -
+4000 HOLD 03E5 1B
+4000 RIGHT+B
+4030 RIGHT+A+B
+4060 RIGHT
+4100 -
+4120 RIGHT+B
+4150 RIGHT+A+B
+4180 RIGHT
+4220 -

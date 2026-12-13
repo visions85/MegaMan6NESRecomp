@@ -1,0 +1,65 @@
+# args: --mm2-stage heat --frames 4800
+# EXIT STAGE from a crossover stage (mm6_exit.c): Heat Man from the stage start, pause menu at 2600.
+# The bottom middle box shows EXIT / STAGE (white). Down: weapons (2730), tank row (2770, E-tank blue),
+# EXIT STAGE (2810: yellow, E-tank grey); Up: tank row (2850); Down: EXIT STAGE (2890); Down: forms
+# (2930, MM6's wrap); Up: tank row (2970, MM6's Up from forms); Down: EXIT STAGE (3010); A: "EXIT?" /
+# "PUSH A" (3050); B: back to EXIT STAGE (3090); A, A (3130, 3170): the menu closes black, no death and
+# no lives lost, the stage select on the MM2 page (~3260) with Heat Man's portrait (no beaten bit).
+# LEFT, START: Heat Man again from its start (boss intro, stage ~3700), run right.
+300 START
+305 -
+600 START
+605 -
+900 A
+905 -
+1200 START
+1205 -
+1500 UP
+1505 -
+1530 LEFT
+1535 -
+1600 START
+1605 -
+2400 HOLD 03E5 1B
+2400 RIGHT+B
+2430 RIGHT+A+B
+2460 RIGHT
+2500 -
+2600 START
+2605 -
+2700 DOWN
+2705 -
+2740 DOWN
+2745 -
+2780 DOWN
+2785 -
+2820 UP
+2825 -
+2860 DOWN
+2865 -
+2900 DOWN
+2905 -
+2940 UP
+2945 -
+2980 DOWN
+2985 -
+3020 A
+3025 -
+3060 B
+3065 -
+3100 A
+3105 -
+3140 A
+3145 -
+3450 LEFT
+3455 -
+3480 START
+3485 -
+4200 RIGHT+B
+4230 RIGHT+A+B
+4260 RIGHT
+4300 -
+4320 RIGHT+B
+4350 RIGHT+A+B
+4380 RIGHT
+4420 -

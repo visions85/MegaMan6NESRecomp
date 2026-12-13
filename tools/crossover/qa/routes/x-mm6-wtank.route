@@ -1,0 +1,38 @@
+# args: --frames 3200
+# MM6's own placed W-tank (src/mm6_tanks.c k_w_mm6): Flame Man ($51 = 3), object list 3A:80BF index 50,
+# page 18 (234,151), on the step past the oil pit. QA pokes: restart page 18 ($0684) and a death at 2410;
+# he beams in on the oil at x 128 (~2800); 2810 puts him over the step (x $E0, y $80) so the oil fire
+# (instant death) can't catch him; RIGHT at 2840 touches the tank.
+# Expect: 2820-2840 the tank beside him shows the W plate (the letter frame alternates with the plain body);
+#   ~2850 collected; menu (START 2960, DOWN DOWN to the tank row, RIGHT shows W): E 00 -> W 01 at 3130.
+300 START
+305 -
+600 START
+605 -
+900 A
+905 -
+1200 START
+1205 -
+1500 UP
+1505 -
+1530 RIGHT
+1535 -
+1600 START
+1605 -
+2400 POKE 0684 12
+2400 POKE 0685 00
+2400 POKE 0686 00
+2400 POKE 00A9 09
+2410 POKE 03E5 80
+2810 POKE 0486 E0
+2810 POKE 04CB 80
+2840 RIGHT
+2852 -
+2960 START
+2965 -
+3060 DOWN
+3065 -
+3080 DOWN
+3085 -
+3110 RIGHT
+3115 -

@@ -1,0 +1,65 @@
+# args: --mm2-stage cossack1 --frames 5200
+# env: MM6_WILY4_PAGE=13@700,15@1500
+# [E4] cossack1 (MM4 castle) castle-only enemies: from the stage start walk right to the $13 spring walker
+# (shoots it); MM6_WILY4_PAGE reloads at page 13 ($CE spawner: $BE fliers every 556 frames; the player put on
+# the ledge, POKE) and at page 15 ($C7/$CA ladder jaws; the player lands in the ceiling and dies there).
+300 START
+305 -
+600 START
+605 -
+900 A
+905 -
+1200 START
+1205 -
+1500 UP
+1505 -
+1530 LEFT
+1535 -
+1600 START
+1605 -
+2400 HOLD 03E5 1B
+2400 HOLD 00A9 09
+2900 RIGHT
+3270 -
+3280 B
+3284 -
+3292 B
+3296 -
+3304 B
+3308 -
+3316 B
+3320 -
+3328 B
+3332 -
+3340 B
+3344 -
+3352 B
+3356 -
+3364 B
+3368 -
+3376 B
+3380 -
+3388 B
+3392 -
+3400 B
+3404 -
+3412 B
+3416 -
+3424 B
+3428 -
+3436 B
+3440 -
+3448 B
+3452 -
+3460 B
+3464 -
+3472 B
+3476 -
+3484 B
+3488 -
+3496 B
+3500 -
+3508 B
+3512 -
+3640 POKE 0486 70
+4605 POKE 0486 E0

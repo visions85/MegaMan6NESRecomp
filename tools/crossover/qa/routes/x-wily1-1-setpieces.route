@@ -1,0 +1,23 @@
+# args: --mm2-stage wily1-1 --frames 3200
+# env: MM6_WILY1_PAGE=11@100
+# [H1] Wily 1's Foot Holder pair (mm6_set1.c; MM1 bank 05 ai_teleporter_trigger -> trigger_barriers): reloaded at
+# page 11, the $3B record at ($E4,$AC) makes two $13 with row $CC: one at its x facing right, one at x $4C facing
+# left; both turn and fire on their first tick. The player stands, then walks left under them.
+300 START
+305 -
+600 START
+605 -
+900 A
+905 -
+1200 START
+1205 -
+1500 UP
+1505 -
+1530 LEFT
+1535 -
+1600 START
+1605 -
+1700 HOLD 03E5 1B
+1700 HOLD 00A9 09
+2600 LEFT
+2900 -

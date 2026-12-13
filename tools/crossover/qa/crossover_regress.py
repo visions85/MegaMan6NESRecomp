@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Crossover regression: the 38 crossover stages must stay pixel-identical between two builds.
+"""Crossover regression: the crossover stages (38 + the 6 MM2 Wily stages) must stay pixel-identical between two builds.
 
 usage: crossover_regress.py NEW_BIN REF_BIN OUT_DIR [--rom-dir DIR] [--only STAGE,...] [-j N] [--keep]
 
@@ -26,12 +26,26 @@ def args_of(path):
     return first[8:].split()
 
 
+def env_of(path):
+    """optional second line '# env: NAME=VALUE ...' (QA variables such as MM6_WPN_BEATEN)"""
+    with open(path) as f:
+        f.readline()
+        second = f.readline()
+    env = dict(os.environ)
+    if second.startswith("# env: "):
+        env.update(v.split("=", 1) for v in second[7:].split() if "=" in v)
+    return env
+
+
 def run(binary, rom_dir, route, out):
     name = os.path.basename(route)[:-6]
     os.makedirs(out, exist_ok=True)
+    save = os.path.join(out, name + ".progress")           # '{save}' in '# args:': a fresh save file per run
+    if os.path.exists(save): os.remove(save)
+    args = [x.replace("{save}", save) for x in args_of(route)]
     cmd = [binary, os.path.join(rom_dir, "Mega Man 6 (USA).nes"), "--mm-rom-dir", rom_dir, "--headless",
-           "--input", route, *args_of(route), "--screenshot", os.path.join(out, name + ".png"), "--shot-every", str(EVERY)]
-    subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+           "--input", route, *args, "--screenshot", os.path.join(out, name + ".png"), "--shot-every", str(EVERY)]
+    subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env_of(route))
 
 
 def main():

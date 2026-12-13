@@ -1,0 +1,19 @@
+# args: --mm2-stage needle --frames 2800
+# env: MM6_SCENE3=map:3 MM6_SCENE3_AT=2400
+# MM3's Wily map (mm6_scene3.c) for Wily 4 (index 3), played from Needle Man's stage at 2400 ($F0 = 4: MM6's
+# castle-map screen; MM3 fade 2445, map 2465-2690, markers 0-2 drawn, marker 3 revealed and blinking), then the
+# stage reloads (~2700). Pixel-identical to the MM3 recomp from the map's fade-in (MM3 poke $75=3 $74=$FF).
+300 START
+305 -
+600 START
+605 -
+900 A
+905 -
+1200 START
+1205 -
+1500 UP
+1505 -
+1530 LEFT
+1535 -
+1600 START
+1605 -

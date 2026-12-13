@@ -1,0 +1,23 @@
+# args: --mm2-stage wily4-1 --frames 3700
+# env: MM6_WILY4_PAGE=13@200
+# [H4] Wily 1's beam platforms (mm6_set4.c, MM4 type $C3 at 35:$B3FD): reloaded at page 13 (MM4 screen $0D),
+# the sequencer starts 180 frames after it appears and walks its script (35:$B4C3 / $B4C5): a beam every 61
+# frames ((x $B8, y $88) first, then $B8/$58, $88/$78, $58/$88, $28/$68, looping), each 124 frames, sound $39.
+# At 3215 Mega Man is put above the first one: he stands on it (y $75) until it goes (~3290), then drops.
+300 START
+305 -
+600 START
+605 -
+900 A
+905 -
+1200 START
+1205 -
+1500 UP
+1505 -
+1530 LEFT
+1535 -
+1600 START
+1605 -
+2400 HOLD 03E5 1B
+3215 POKE 0486 B8
+3215 POKE 04CB 60

@@ -21,14 +21,35 @@
  * and that many 16-bit keys, low byte first, before the checksum.
  * Version 8 inserts the MM1 byte after the M-tanks (file byte 18, before the
  * count): bits 0-5 MM1 bosses 32-37 beaten, bit 7 the Magnet Beam picked up.
+ * Version 9 inserts the Wily byte after it (file byte 19, mm6_wily2.c): bits 0-2 the MM2 Wily
+ * stage reached (0-5), bit 7 the castle cleared.
+ * Version 10 adds two bytes after it (file bytes 20-21): the Wily 5 capsules done (mm6_wily2.c's hub
+ * mask) and the MM6 fortress stage reached ($51 8-15 or 0, mm6_exit.c), kept for EXIT STAGE.
+ * Version 11 adds four bytes after them (file bytes 22-25): MM6 Wily 3's capsules done as left by EXIT STAGE
+ * ($0348-$034B, mm6_exit.c).
+ * [S3] Version 12 adds three bytes after them (file bytes 26-28, mm6_wily3.c): MM3's endgame bosses beaten
+ * (bits 0-3 the Doc stages 44-47, bit 4 Break Man 48: mm6_bosses.c bits 44-48), MM3's Wily stage reached
+ * (bits 0-2, 0-5) with bit 7 the castle cleared, Wily 4's refights done.
+ * [S4] Version 13 adds three bytes after them (file bytes 29-31, mm6_wily4.c): MM4's castle stages cleared
+ * (its $AA: Cossack 1-4 bits 0-3, Wily 1-4 bits 4-7), the castle flags (bits 0-2 the stage reached 0-7,
+ * bit 6 the centre's reveal seen, bit 7 the castle cleared), MM4 Wily 3's refights done.
+ * [S1] Version 14 adds one byte after them (file byte 32, mm6_wily1.c): MM1's Wily stage reached (bits 0-1,
+ * Wily 1-4) with bit 7 the castle cleared.
  * Older files still load: version 1 (one mask byte: MM2 bosses only),
  * version 2 (two mask bytes: MM2 + MM3), version 3 (three: + MM4) and
  * version 4 (four, no letters), version 5 (no W / M tanks), version 6 (no collected tanks),
- * version 7 (no MM1 byte). */
+ * version 7 (no MM1 byte), version 8 (no Wily byte), version 9 (no hub / fortress bytes), version 10 (no capsules),
+ * version 11 (no MM3 endgame bytes), version 12 (no MM4 endgame bytes), version 13 (no MM1 Wily byte). */
 #include "mm6_save.h"
 #include "mm6_bosses.h"
 #include "mm6_weapons.h"
 #include "mm6_tanks.h"
+#include "mm6_wily2.h"
+#include "mm6_wily3.h"
+#include "mm6_wily4.h"
+#include "mm6_wily1.h"
+#include "mm6_crossover.h"
+#include "mm6_exit.h"
 #include "cyc_core.h"
 #include "cyc_mod.h"
 #include "mod_function_hooks.h"
@@ -51,14 +72,15 @@
 #define R(a) cyc_mod_peek((uint16_t)(a))
 #define W(a, v) cyc_mod_poke((uint16_t)(a), (uint8_t)(v))
 
-enum { SAVE_BYTES = 14, FILE_MAX = 4 + 1 + SAVE_BYTES + 1 + 2 * MM6_TANKS_GOT_MAX + 1, VERSION = 8 };
-/* the collected-tank count's file byte (versions 7-8) */
-static int got_at(int v) { return v > 7 ? 19 : 18; }
-/* file size of version v (1-8): the mask has v bytes (1-4), version 5 adds the letters, 6 the W / M tanks,
- * 7 the collected tanks (got = their count), 8 the MM1 byte */
+enum { SAVE_BYTES = 28, FILE_MAX = 4 + 1 + SAVE_BYTES + 1 + 2 * MM6_TANKS_GOT_MAX + 1, VERSION = 14 };
+/* the collected-tank count's file byte (versions 7-14) */
+static int got_at(int v) { return v > 13 ? 33 : v > 12 ? 32 : v > 11 ? 29 : v > 10 ? 26 : v > 9 ? 22 : v > 8 ? 20 : v > 7 ? 19 : 18; }
+/* file size of version v (1-11): the mask has v bytes (1-4), version 5 adds the letters, 6 the W / M tanks,
+ * 7 the collected tanks (got = their count), 8 the MM1 byte, 9 the Wily byte, 10 the hub and fortress bytes,
+ * 11 MM6 Wily 3's capsules (4 bytes) */
 static size_t file_bytes(int v, int got)
 {
-    return (size_t)(4 + 1 + 6 + (v > 7 ? 8 : v > 5 ? 7 : v > 4 ? 5 : v) + (v > 6 ? 1 + 2 * got : 0) + 1);
+    return (size_t)(4 + 1 + 6 + (v > 13 ? 22 : v > 12 ? 21 : v > 11 ? 18 : v > 10 ? 15 : v > 9 ? 11 : v > 8 ? 9 : v > 7 ? 8 : v > 5 ? 7 : v > 4 ? 5 : v) + (v > 6 ? 1 + 2 * got : 0) + 1);
 }
 static char s_path[1024];
 static int s_explicit, s_on;
@@ -105,7 +127,7 @@ static uint8_t sum(const uint8_t *b, int n)
     for (int i = 0; i < n; ++i) s = (uint8_t)((s << 1 | s >> 7) + b[i]);
     return s;
 }
-/* the save's 14 bytes into out (older versions: the missing ones 0); its collected tanks into got (if not NULL, MM6_TANKS_GOT_MAX keys), count in *ngot */
+/* the save's SAVE_BYTES bytes into out (older versions: the missing ones 0); its collected tanks into got (if not NULL, MM6_TANKS_GOT_MAX keys), count in *ngot */
 static int read_save(uint8_t out[SAVE_BYTES], uint16_t *got, int *ngot)
 {
     const char *p = path();
@@ -148,12 +170,24 @@ static void write_save(void)
     b[16] = (uint8_t)mm6_tanks_w();
     b[17] = (uint8_t)mm6_tanks_m();
     b[18] = (uint8_t)((beaten >> 32 & 0x3F) | (mm6_weapons_mm1_magnet() ? 0x80 : 0));
+    b[19] = mm6_wily2_progress();
+    b[20] = mm6_wily2_hub_done();
+    b[21] = mm6_exit_fortress();
+    mm6_exit_caps(b + 22);
+    b[26] = (uint8_t)(beaten >> MM6X_DOC3_FIRST & 0x1F);                    /* [S3] Docs, Break Man */
+    b[27] = mm6_wily3_progress();
+    b[28] = mm6_wily3_refights();
+    b[29] = mm6_wily4_beaten(); b[30] = mm6_wily4_flags(); b[31] = mm6_wily4_refights();   /* [S4] */
+    b[32] = mm6_wily1_progress();                                           /* [S1] */
     const int at = got_at(VERSION);
     b[at] = (uint8_t)count;
     for (int i = 0; i < count; ++i) { b[at + 1 + 2 * i] = (uint8_t)got[i]; b[at + 2 + 2 * i] = (uint8_t)(got[i] >> 8); }
     b[len - 1] = sum(b, (int)len - 1);
     if (!recomp_atomic_file_store(p, b, len)) fprintf(stderr, "[save] cannot write %s\n", p);
 }
+
+/* Write the save now (mm6_wily2.c: a Wily stage reached), when saves are on. */
+void mm6_save_write(void) { if (s_on) write_save(); }
 
 /* ---- hooks ---------------------------------------------------------------- */
 static int on_password_shown(uint16_t addr) { (void)addr; write_save(); return 0; }
@@ -205,9 +239,16 @@ static int on_password_entry(uint16_t addr)
     s_wtanks = b[11] > 4 ? 4 : b[11];
     s_mtanks = b[12] > 4 ? 4 : b[12];
     mm6_bosses_set_beaten((uint64_t)b[6] | (uint64_t)b[7] << 8 | (uint64_t)b[8] << 16 | (uint64_t)b[9] << 24 |
-                          (uint64_t)(b[13] & 0x3F) << 32);
+                          (uint64_t)(b[13] & 0x3F) << 32 | (uint64_t)(b[21] & 0x1F) << MM6X_DOC3_FIRST);   /* [S3] version 12 */
     mm6_weapons_mm5_set_letters(b[10]);
     mm6_weapons_mm1_set_magnet(b[13] >> 7);
+    mm6_wily2_set_progress(b[14]);                                         /* version 9; older: 0 */
+    mm6_wily2_set_hub(b[15]);                                              /* version 10; older: 0 */
+    mm6_exit_set_fortress(b[16]);
+    mm6_exit_set_caps(b + 17);                                             /* version 11; older: 0 */
+    mm6_wily3_set_progress(b[22]); mm6_wily3_set_refights(b[23]);         /* [S3] version 12; older: 0 */
+    mm6_wily4_set(b[24], b[25], b[26]);                                     /* [S4] version 13; older: 0 */
+    mm6_wily1_set_progress(b[27]);                                         /* [S1] version 14; older: 0 */
     s_pending = 1;
     return 1;                                                              /* RTS: start from the save */
 }
@@ -216,7 +257,11 @@ static int on_new_game(uint16_t addr)
     (void)addr;
     if (!s_pending) {
         mm6_bosses_set_beaten(0); mm6_weapons_mm5_set_letters(0); mm6_weapons_mm1_set_magnet(0);
-        mm6_tanks_set_counts(0, 0); mm6_tanks_set_collected(NULL, 0);
+        mm6_tanks_set_counts(0, 0); mm6_tanks_set_collected(NULL, 0); mm6_wily2_set_progress(0);
+        mm6_wily2_set_hub(0); mm6_exit_set_fortress(0);
+        mm6_wily3_set_progress(0); mm6_wily3_set_refights(0);               /* [S3] */
+        mm6_wily4_set(0, 0, 0);                                             /* [S4] */
+        mm6_wily1_set_progress(0);                                          /* [S1] */
     }
     return 0;
 }

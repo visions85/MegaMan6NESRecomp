@@ -1,0 +1,26 @@
+# args: --mm2-stage wily1-3 --frames 5800
+# env: MM6_WILY1_PAGE=4@100,22@3000
+# [H1] Wily 3's push (mm6_set1.c, MM1_WILY_STAGES.md 2.3): reloaded at page 4 (MM1 screen $1C), walk right; the
+# $2F wall breaker on page 5 ($1D) repaints the water green->blue, sends its four splashes and from clock $10
+# pushes +1.80 px/f on top of the walk (MM1 3588/3597/3604 = here +-1 frame), all the way into the boss room
+# (page 23 = $2F), where he lands at MM1's x $19.F0 (the $30 on page 22 leaves: one pusher only). At 3000 after
+# the start, reloaded at page 22 (the checkpoint): the $30 sets BG palette 5-7 and becomes a $2F at clock $20,
+# pushing the standing player 1.5 px/f into the boss room, again to x $19.F0.
+300 START
+305 -
+600 START
+605 -
+900 A
+905 -
+1200 START
+1205 -
+1500 UP
+1505 -
+1530 LEFT
+1535 -
+1600 START
+1605 -
+1700 HOLD 03E5 1B
+1700 HOLD 00A9 09
+1800 RIGHT
+4900 -

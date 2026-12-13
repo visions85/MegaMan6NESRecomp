@@ -36,8 +36,9 @@
 #include "mod_function_hooks.h"
 #include <stdio.h>
 #include <string.h>
-/* MM2-MM5's 32 bosses (crossover stages 0-31) and MM1's 6 (32-37) */
-#define INTRO_STAGES MM6X_STAGES
+/* MM2-MM5's 32 bosses (crossover stages 0-31) and MM1's 6 (32-37); the MM2 Wily stages
+ * (38-43) have no intro */
+#define INTRO_STAGES MM6X_WILY2_FIRST
 #define GAMES 5                        /* index 0-3 MM2-MM5, 4 MM1 */
 /* the bosses of game index g: first .. first + count - 1 */
 static unsigned first_of(int g) { return (unsigned)mm6x_game_first(g == 4 ? 1 : g + 2); }
@@ -266,7 +267,7 @@ int mm6_intro_aliases(void)
 
 static int boss(void)
 {
-    int k = cyc_mod_peek(0x51) == 0 ? mm6_crossover_current() : -1;
+    int k = cyc_mod_peek(0x51) == 0 ? mm6x_doc3_rm(mm6_crossover_current()) : -1;   /* [S3] a Doc stage: its Robot Master's intro */
     return k >= 0 && k < INTRO_STAGES && s_built[GAME(k)] ? k : -1;
 }
 
@@ -274,6 +275,7 @@ static int boss(void)
  * an MM4 or MM5 boss also gets its game's sprite bank aliases. */
 void mm6_intro_choose(int k)
 {
+    k = mm6x_doc3_rm(k);                              /* [S3] a Doc stage shows its Robot Master's intro */
     int on = k >= 8 && k < INTRO_STAGES && s_built[GAME(k)];
     if (on && k >= 16 && !alias_game(GAME(k))) fprintf(stderr, "[intro] bank aliases refused\n");
     if (!on && !s_window) return;

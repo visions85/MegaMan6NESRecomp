@@ -18,6 +18,7 @@
  *   MM1 checks half the slots a frame. Not the flame pillars (a gimmick, no AI hit).
  * Hit box 16 x 16 (MM1 half 8 x 8). W_MISC 0-1: the bosses hit this pass. */
 #include "mm6_weapons_ai.h"
+int b2w_slot_boss(int t);   /* [A] mm6_boss2w.c */
 #include "mm6_crossover.h"
 #include "mm6_enemies.h"
 #include "mm6_weak.h"
@@ -47,8 +48,11 @@ static int boss(int t, int *hurts)
     int st = mm6_crossover_current();
     *hurts = 0;
     if (st >= 0 && R(0x51) == 0) {
+        if (mm6x_is_wily1(st) && R(0x0642)) { *hurts = 1; return 1; }   /* [B1a] an MM1 castle fight: no freeze, MM1's 0 hit */
+        int fb = b2w_slot_boss(t);                            /* [A] MM2's fortress bosses: their chart row */
+        if (fb >= 0) { *hurts = mm6_weak_fortress_pick(fb, 1) == K; return 1; }
         if (mm6_enemies_boss_type(st) < 0 || R(O_TYPE + t) != mm6_enemies_boss_type(st)) return 0;
-        *hurts = (st >= 32 && st < 38) || mm6_weak_pick(st, 1) == K;
+        *hurts = mm6x_is_mm1(st) || mm6_weak_pick(st, 1) == K;   /* [S1] */
         return 1;
     }
     if (!R(0x0642)) return 0;
@@ -61,6 +65,7 @@ static void shot(Shot *o)
     o->loop = 1; o->nohit = 1; o->shot = 0;
     o->x += o->vx;
     if (wpn1_off(o)) { o->fate = 2; return; }
+    if (wpn_foe()) { o->shot = 0xE1; return; }               /* [B1b] a foe's slasher hurts by its shot byte, freezes nothing */
     int x = wpx(o->x), y = wpx(o->y), m = R(MASK) | R(MASK + 1) << 8, hurts;
     for (int t = wpn_target_box(x, y, 8, 8, 0x15, 1); t >= 0; t = wpn_target_box(x, y, 8, 8, t - 1, 1)) {
         if (!boss(t, &hurts)) {

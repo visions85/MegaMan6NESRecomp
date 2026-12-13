@@ -1,0 +1,18 @@
+# args: --mm2-stage cut --frames 3200
+# env: MM6_SCENE1=saucer MM6_SCENE1_AT=2400
+# MM1's saucer pick-up alone (wily_map_scene, 680 frames) from Cut Man's stage at 2400 (mm6_scene1.c):
+# the intro's end state built unseen, then the saucer flies in, picks Wily up and leaves.
+300 START
+305 -
+600 START
+605 -
+900 A
+905 -
+1200 START
+1205 -
+1500 UP
+1505 -
+1530 LEFT
+1535 -
+1600 START
+1605 -

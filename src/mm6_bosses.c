@@ -13,6 +13,7 @@
 #include "mm6_bosses.h"
 #include "mm6_crossover.h"
 #include "mm6_weapons.h"
+#include "mm6_wily2.h"
 #include "cyc_mod.h"
 #include "mod_function_hooks.h"
 #include "mod_savestate.h"
@@ -21,7 +22,7 @@
 /* bit k: crossover boss k (MM2 heat..crash 0-7, MM3 needle..shadow 8-15,
  * MM4 bright toad drill pharaoh ring dust dive skull 16-23, MM5 gravity wave
  * stone gyro star charge napalm crystal 24-31, MM1 cut ice bomb fire elec
- * guts 32-37) */
+ * guts 32-37; the MM2 Wily stages 38-43 never set theirs) */
 static uint64_t s_beaten;
 
 /* The weapon boss k gives (mm6_weapons.c numbering), 0 = none yet.
@@ -55,6 +56,8 @@ static int on_record(uint16_t addr)
     (void)addr;
     int k = mm2_stage();
     if (k < 0) return 0;
+    if (mm6x_is_wily2(k)) { cyc_mod_poke(0x06A5, 0x80); return 1; }   /* MM2 Wily: no Robot Master bit, no weapon: $80 = straight to the teleport out (38:9162) [B] */
+    if (mm6_wily2_refight() == k) { cyc_mod_poke(0x06A5, 0); return 1; }   /* Wily 5 refight: no bit, no weapon */
     s_beaten |= 1ull << k;
     if (mm6_bosses_weapon(k)) mm6_weapons_grant(mm6_bosses_weapon(k));
     if (k == 8) mm6_weapons_grant(18);          /* MM3: Needle Man also gives Rush Jet */
@@ -71,7 +74,7 @@ static int on_beaten(uint16_t addr)
     CycModRegs r; cyc_mod_regs(&r);
     uint16_t from = caller(&r);
     if (k < 0 || r.y != 0 || !((addr == 0xF523 && from == 0xF950) || (addr == 0xF52F && from == 0xCDFD))) return 0;
-    r.p = (uint8_t)((r.p & ~1u) | (uint8_t)(s_beaten >> k & 1u));
+    r.p = (uint8_t)((r.p & ~1u) | (uint8_t)(mm6_wily2_refight() == k ? 0 : s_beaten >> k & 1u));   /* refight: never beaten */
     cyc_mod_set_regs(&r);
     return 1;
 }
@@ -101,12 +104,13 @@ static int on_victory_walk(uint16_t addr)
 uint64_t mm6_bosses_beaten(void) { return s_beaten; }
 void mm6_bosses_set_beaten(uint64_t mask) { s_beaten = mask; }
 
-/* Savestate: the mask, 5 bytes (bits 32-37 MM1 in byte 4; older states: 1 to 4). */
+/* Savestate: the mask, 7 bytes (bits 32-37 MM1 in byte 4; [S3] bits 44-48 MM3's Docs and Break Man in
+ * bytes 5-6; older states: 1 to 5). */
 static int ss_get(uint8_t *out, int cap)
 {
-    if (cap < 5) return -1;
-    for (int i = 0; i < 5; ++i) out[i] = (uint8_t)(s_beaten >> (8 * i));
-    return 5;
+    if (cap < 7) return -1;
+    for (int i = 0; i < 7; ++i) out[i] = (uint8_t)(s_beaten >> (8 * i));
+    return 7;
 }
 static int ss_valid(const uint8_t *in, int len) { return !len || (in && len >= 1 && len <= 8); }
 static int ss_set(const uint8_t *in, int len)

@@ -1,0 +1,19 @@
+# args: --frames 3600
+# env: MM6_WPN_BEATEN=FF
+# MM2 Wily Castle unlock (mm6_wily2.c): all 8 MM2 bosses counted as beaten (MM6_WPN_BEATEN=FF),
+# the select's MM2 page (two SELECTs from MM6's page) shows DR.WILY / CASTLE in the centre cell;
+# START there runs MM6's Wily castle map (no boss intro), then Wily 1 from its start.
+300 START
+305 -
+600 START
+605 -
+900 A
+905 -
+1200 START
+1205 -
+1500 SELECT
+1505 -
+1530 SELECT
+1535 -
+1600 START
+1605 -

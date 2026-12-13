@@ -12,6 +12,10 @@ int mm6_select_add_rom(const char *path, int game);
 int mm6_select_add_dir(const char *dir);
 void mm6_select_power(void);
 void mm6_select_register(void);
+/* The next stage select opens on the MM2 page (after MM2's ending, mm6_ending2.c). */
+void mm6_select_show_mm2(void);
+/* The next stage select opens on game g's page (1-5, 6 = MM6; mm6_exit.c). */
+void mm6_select_show_game(int g);
 /* JSON fields (no braces) for the TCP command. */
 int mm6_select_json(char *out, unsigned long cap);
 #endif

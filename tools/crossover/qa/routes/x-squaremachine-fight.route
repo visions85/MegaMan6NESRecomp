@@ -1,0 +1,103 @@
+# args: --mm2-stage cossack2 --frames 7600
+# env: MM6_WILY4_PAGE=16@100
+# Crossover regression [K4a]: Cossack 2 Square Machine. At frame 100 of the stage MM6_WILY4_PAGE reloads it at 
+# page 16, the boss room; the player beams in, MM4's freeze (input locked, boss music, 18 frames), the bar fills 
+# (2947-3171), then the fight with RIGHT held (hp held): three bands of blocks scroll over the 512 px strip (top 
+# / bottom one way, middle the other), the blocks push the player (pinned at the walls), the two lifts see-saw in 
+# the middle band; at strip offset 256 with no laps left the core opens for 255 frames (backdrop flash, aimed 
+# shots at 0 / 90 / 180), then the strip runs back. A charged-buster byte ($13) dropped into the core's inbox 
+# (slot 8) every 50 frames from 3200 tinks outside the windows and drains the bar by 3 inside them; at 0 MM4's 
+# death (black, strobe, pose, teleport), then the Cossack map.
+300 START
+305 -
+600 START
+605 -
+900 A
+905 -
+1200 START
+1205 -
+1500 UP
+1505 -
+1530 LEFT
+1535 -
+1600 START
+1605 -
+2400 HOLD 03E5 1B
+3172 RIGHT
+3200 POKE 0574 13
+3250 POKE 0574 13
+3300 POKE 0574 13
+3350 POKE 0574 13
+3400 POKE 0574 13
+3450 POKE 0574 13
+3500 POKE 0574 13
+3550 POKE 0574 13
+3600 POKE 0574 13
+3650 POKE 0574 13
+3700 POKE 0574 13
+3750 POKE 0574 13
+3800 POKE 0574 13
+3850 POKE 0574 13
+3900 POKE 0574 13
+3950 POKE 0574 13
+4000 POKE 0574 13
+4050 POKE 0574 13
+4100 POKE 0574 13
+4150 POKE 0574 13
+4200 POKE 0574 13
+4250 POKE 0574 13
+4300 POKE 0574 13
+4350 POKE 0574 13
+4400 POKE 0574 13
+4450 POKE 0574 13
+4500 POKE 0574 13
+4550 POKE 0574 13
+4600 POKE 0574 13
+4650 POKE 0574 13
+4700 POKE 0574 13
+4750 POKE 0574 13
+4800 POKE 0574 13
+4850 POKE 0574 13
+4900 POKE 0574 13
+4950 POKE 0574 13
+5000 POKE 0574 13
+5050 POKE 0574 13
+5100 POKE 0574 13
+5150 POKE 0574 13
+5200 POKE 0574 13
+5250 POKE 0574 13
+5300 POKE 0574 13
+5350 POKE 0574 13
+5400 POKE 0574 13
+5450 POKE 0574 13
+5500 POKE 0574 13
+5550 POKE 0574 13
+5600 POKE 0574 13
+5650 POKE 0574 13
+5700 POKE 0574 13
+5750 POKE 0574 13
+5800 POKE 0574 13
+5850 POKE 0574 13
+5900 POKE 0574 13
+5950 POKE 0574 13
+6000 POKE 0574 13
+6050 POKE 0574 13
+6100 POKE 0574 13
+6150 POKE 0574 13
+6200 POKE 0574 13
+6250 POKE 0574 13
+6300 POKE 0574 13
+6350 POKE 0574 13
+6400 POKE 0574 13
+6450 POKE 0574 13
+6500 POKE 0574 13
+6550 POKE 0574 13
+6600 POKE 0574 13
+6650 POKE 0574 13
+6700 POKE 0574 13
+6750 POKE 0574 13
+6800 POKE 0574 13
+6850 POKE 0574 13
+6900 POKE 0574 13
+6950 POKE 0574 13
+7000 POKE 0574 13

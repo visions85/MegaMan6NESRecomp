@@ -1,0 +1,59 @@
+# args: --mm2-stage wily1-2 --frames 7600 --weapon-cycle on
+# env: MM6_WILY1_PAGE=17@1500 MM6_B1W_TRACE=1
+# [B1b] The Copy Robot copies MM6's own weapons (src/mm6_wpnfoe6.c): boss room as x-copyrobot-fight, MM6's nine weapons
+# owned and kept full (HOLD $0689-$0691), the copy's hp held (HOLD 03ED), the pad released at 4645 (Mega Man stands
+# at the right). From the fight start R (weapon cycle) every 300 frames: Yamato 4700, Wind 5000, Blizzard 5300, Flame
+# 5600, Plant 5900, Knight 6200, Tomahawk 6500, Centaur 6800, Beat 7100 (an R before ~4700 is not taken).
+# Mega Man's hp and iframes are held (HOLD 03E5, HOLD 00A2: never hurt, so no R press is lost to a knockback and the
+# shots fly their whole course). To see the shots hurt him ($03E5 falls, the shot vanishes as
+# MM6's on a target, Beat flies off) drop both HOLD lines and put the R presses 12 frames apart from 4700 (5 for
+# Plant). X (buster, a new B) is never pressed: the copy fires from its walk stops.
+# MM6_B1W_TRACE=1 prints "[copy] ... selected" / "fire: weapon 0 ($0699 v) mimic 6 -> fired".
+300 START
+305 X1:-
+600 START
+605 X1:-
+900 A
+905 X1:-
+1200 START
+1205 X1:-
+1500 UP
+1505 X1:-
+1530 LEFT
+1535 X1:-
+1600 START
+1605 X1:-
+2400 RIGHT+B
+2430 RIGHT+A+B
+2400 HOLD 03E5 1B
+2400 HOLD 00A9 09
+2400 HOLD 0689 1B
+2400 HOLD 068A 1B
+2400 HOLD 068B 1B
+2400 HOLD 068C 1B
+2400 HOLD 068D 1B
+2400 HOLD 068E 1B
+2400 HOLD 068F 1B
+2400 HOLD 0690 1B
+2400 HOLD 0691 1B
+4640 HOLD 03ED 1B
+4640 HOLD 00A2 3C
+4645 -
+4700 X1:R
+4702 X1:-
+5000 X1:R
+5002 X1:-
+5300 X1:R
+5302 X1:-
+5600 X1:R
+5602 X1:-
+5900 X1:R
+5902 X1:-
+6200 X1:R
+6202 X1:-
+6500 X1:R
+6502 X1:-
+6800 X1:R
+6802 X1:-
+7100 X1:R
+7102 X1:-

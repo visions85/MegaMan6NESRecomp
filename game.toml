@@ -137,6 +137,20 @@ addr = 0xE41C
 length = 8
 crc32 = 0xC3AB279B
 
+# [D3] mm6_boss3d_door.c: MM3's shutters on the Doc stages freeze the objects while they move
+# (after mm6.tank.freeze, before mm6.enemy.frame); the draw pass's anim timers held at 3F:E221.
+[[mod_function_hook]]
+id = "mm6.boss3d.door-freeze"
+addr = 0xE41C
+length = 8
+crc32 = 0xC3AB279B
+
+[[mod_function_hook]]
+id = "mm6.boss3d.door-anim"
+addr = 0xE221
+length = 8
+crc32 = 0xCC7E74B5
+
 [[mod_function_hook]]
 id = "mm6.coop.actor-end"
 addr = 0xE47A
@@ -738,6 +752,214 @@ length = 8
 crc32 = 0x1891EAA3
 
 [[mod_function_hook]]
+id = "mm6.crossover.beam-floor"
+addr = 0xE0A2
+length = 8
+crc32 = 0x7D7A2E4B
+
+[[mod_function_hook]]
+id = "mm6.wily2.result"
+addr = 0xCD84
+length = 8
+crc32 = 0xE5B24009
+
+[[mod_function_hook]]
+id = "mm6.wily2.new-stage"
+addr = 0xCE58
+length = 8
+crc32 = 0xD847B9E8
+
+[[mod_function_hook]]
+id = "mm6.wily2.loaded"
+addr = 0xCE29
+length = 8
+crc32 = 0x736C8D69
+
+[[mod_function_hook]]
+id = "mm6.wily3.result"
+addr = 0xCD84
+length = 8
+crc32 = 0xE5B24009
+
+[[mod_function_hook]]
+id = "mm6.wily3.new-stage"
+addr = 0xCE58
+length = 8
+crc32 = 0xD847B9E8
+
+[[mod_function_hook]]
+id = "mm6.wily3.loaded"
+addr = 0xCE29
+length = 8
+crc32 = 0x736C8D69
+
+# [S4] MM4's endgame flow (mm6_wily4.c): the same three points as MM2's / MM3's castles
+[[mod_function_hook]]
+id = "mm6.wily4.result"
+addr = 0xCD84
+length = 8
+crc32 = 0xE5B24009
+
+[[mod_function_hook]]
+id = "mm6.wily4.new-stage"
+addr = 0xCE58
+length = 8
+crc32 = 0xD847B9E8
+
+[[mod_function_hook]]
+id = "mm6.wily4.loaded"
+addr = 0xCE29
+length = 8
+crc32 = 0x736C8D69
+
+[[mod_function_hook]]
+id = "mm6.wily3h.sprites"
+addr = 0xE1E1
+length = 8
+crc32 = 0x4A136D57
+
+[[mod_function_hook]]
+id = "mm6.wily3h.boss-show"
+addr = 0x80C5
+length = 8
+crc32 = 0x0EEFD1E5
+
+[[mod_function_hook]]
+id = "mm6.boss3d.boss-show"
+addr = 0x80C5
+length = 8
+crc32 = 0x0EEFD1E5
+
+[[mod_function_hook]]
+id = "mm6.boss3d.sprites"
+addr = 0xE1E1
+length = 8
+crc32 = 0x4A136D57
+
+[[mod_function_hook]]
+id = "mm6.wily2.sprites"
+addr = 0xE1E1
+length = 8
+crc32 = 0x4A136D57
+
+[[mod_function_hook]]
+id = "mm6.wily2.actor"
+addr = 0xE482
+length = 8
+crc32 = 0x36C53FAD
+
+[[mod_function_hook]]
+id = "mm6.wily2.walkin"
+addr = 0xFA03
+length = 8
+crc32 = 0x895561BD
+
+[[mod_function_hook]]
+id = "mm6.wily2.intro"
+addr = 0xFA5F
+length = 8
+crc32 = 0x713E93FB
+
+[[mod_function_hook]]
+id = "mm6.wily2.fade-back"
+addr = 0xDE7A
+length = 8
+crc32 = 0x72FDFECF
+
+[[mod_function_hook]]
+id = "mm6.wily2.exit-fade"
+addr = 0xCA3D
+length = 8
+crc32 = 0x45DB2039
+
+[[mod_function_hook]]
+id = "mm6.wily2.fade-in"
+addr = 0xCA89
+length = 8
+crc32 = 0xDDF95D22
+
+[[mod_function_hook]]
+id = "mm6.wily2.bar-fill"
+addr = 0xEF29
+length = 8
+crc32 = 0x05A51F89
+
+[[mod_function_hook]]
+id = "mm6.wily2.rows"
+addr = 0xDC74
+length = 8
+crc32 = 0x58F6DE5E
+
+[[mod_function_hook]]
+id = "mm6.wily2.flush"
+addr = 0xC7DE
+length = 8
+crc32 = 0xCCE1AC8E
+
+[[mod_function_hook]]
+id = "mm6.wily2.chr"
+addr = 0xCAA4
+length = 8
+crc32 = 0x38722E8E
+
+[[mod_function_hook]]
+id = "mm6.wily2.beam-pose"
+addr = 0xE024
+length = 8
+crc32 = 0xC4FA3D82
+
+[[mod_function_hook]]
+id = "mm6.boss2w.stars"
+addr = 0xE27A
+length = 8
+crc32 = 0x2C864330
+
+# [W4b] MM4 Wily Machine 4 / Wily Capsule: the boss bar drawn with sprite row 2 (mm6_boss4w_capsule.c on_bar)
+[[mod_function_hook]]
+id = "mm6.boss4w.bar"
+addr = 0xCF66
+length = 8
+crc32 = 0x4E24D977
+
+[[mod_function_hook]]
+id = "mm6.boss2w.dragon"
+addr = 0xE27A
+length = 8
+crc32 = 0x2C864330
+
+[[mod_function_hook]]
+id = "mm6.boss2w.dragon-full"
+addr = 0xE283
+length = 8
+crc32 = 0x5B8B7308
+
+# [B2] MM2's lag frame in the Dragon's stream: the object loop skipped (3F:E41C from the stage loop),
+# the draw pass's anim timers held (3F:E221).
+[[mod_function_hook]]
+id = "mm6.boss2w.dragon-lag"
+addr = 0xE41C
+length = 8
+crc32 = 0xC3AB279B
+
+[[mod_function_hook]]
+id = "mm6.boss2w.dragon-anim"
+addr = 0xE221
+length = 8
+crc32 = 0xCC7E74B5
+
+[[mod_function_hook]]
+id = "mm6.boss2w.machine"
+addr = 0xE27A
+length = 8
+crc32 = 0x2C864330
+
+[[mod_function_hook]]
+id = "mm6.boss2w.machine-full"
+addr = 0xE283
+length = 8
+crc32 = 0x5B8B7308
+
+[[mod_function_hook]]
 id = "mm6.x4.split"
 addr = 0xE27A
 length = 8
@@ -1031,6 +1253,86 @@ crc32 = 0xCC7E74B5
 # MM1's 56-frame fill (appended by CS, the game.toml owner)
 [[mod_function_hook]]
 id = "mm6.enemy.wait1"
+addr = 0xC5F6
+length = 8
+crc32 = 0x2C0BE165
+
+# mm6_scene2.c (Wily wave 2, worker C): MM2's castle intro / Wily map in MM6's castle-map screen.
+# 3B:BB4C = the map's common part (JSR CA89); 3E:C5F6 = wait A frames (the scene's frame hold).
+[[mod_function_hook]]
+id = "mm6.scene2.map"
+addr = 0xBB4C
+length = 8
+crc32 = 0x5B5DF268
+
+[[mod_function_hook]]
+id = "mm6.scene2.wait"
+addr = 0xC5F6
+length = 8
+crc32 = 0x2C0BE165
+
+# mm6_ending2.c (Wily wave 3, worker E): after MM2's ending (played in the castle-map screen that
+# CDBD runs), 3E:CDC0 (JMP CD49) goes to CD41, MM6's stage select, instead of loading a stage.
+[[mod_function_hook]]
+id = "mm6.ending2.select"
+addr = 0xCDC0
+length = 8
+crc32 = 0xFB6FA4F6
+
+# mm6_scene1.c (C1): 3E:C081, in MM6's NMI right after its PPUMASK store ($FD & $F9, left 8 px clipped):
+# while an MM1 / MM3 / MM4 crossover scene runs, PPUMASK = $FD as the scene asked (MM1 shows the left
+# column), so it holds from line 0. Nothing otherwise.
+[[mod_function_hook]]
+id = "mm6.scene1.mask"
+addr = 0xC081
+length = 8
+crc32 = 0xFB5756E9
+
+# mm6_exit.c (worker X): EXIT STAGE in the pause menu. 38:9363 (before the fade-in) and 3E:C5F6
+# (its second step, still black) draw it, 38:960E skips the menu
+# close's fade-in when leaving, 3E:CD84 sends MM6 to its stage select (CD41), 3E:CDC3 notes the MM6
+# fortress stage reached and puts a left castle / fortress stage's weapon energy back.
+[[mod_function_hook]]
+id = "mm6.exit.menu-open"
+addr = 0x9363
+length = 8
+crc32 = 0xCE9B6E43
+
+[[mod_function_hook]]
+id = "mm6.exit.fade-wait"
+addr = 0xC5F6
+length = 8
+crc32 = 0x2C0BE165
+
+[[mod_function_hook]]
+id = "mm6.exit.fade-in"
+addr = 0x960E
+length = 8
+crc32 = 0xADE1112A
+
+[[mod_function_hook]]
+id = "mm6.exit.result"
+addr = 0xCD84
+length = 8
+crc32 = 0xE5B24009
+
+[[mod_function_hook]]
+id = "mm6.exit.stage-begin"
+addr = 0xCDC3
+length = 8
+crc32 = 0xD9B03B3C
+
+# mm6_exit.c (worker X): 3E:D1F3, MM6's ending starts (from 39:918E): the MM6 fortress stage reached is cleared.
+[[mod_function_hook]]
+id = "mm6.exit.ending"
+addr = 0xD1F3
+length = 8
+crc32 = 0xC1E094F9
+
+# mm6_select.c (worker X): 3E:C5F6 in the select's fade-in (3F:F103 CA89, second step, still black):
+# the page is drawn there instead of on the first input frame (no flash of MM6's page).
+[[mod_function_hook]]
+id = "mm6.select.fade-wait"
 addr = 0xC5F6
 length = 8
 crc32 = 0x2C0BE165

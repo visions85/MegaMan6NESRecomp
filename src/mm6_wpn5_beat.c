@@ -76,7 +76,7 @@ static void shot(Shot *o)
         if (--o->timer > 0) break;
         o->timer = 10;
         int best = 0x100, bt = -1;
-        for (int t = 0x15; t >= 8; --t) {                       /* 1D:$B783 */
+        for (int t = 0x15; t >= (wpn_foe() ? 0 : 8); --t) {     /* 1D:$B783 ([B1b] a foe's: Mega Man, "slot 0") */
             if (!wpn_hittable(t)) continue;
             int ex = R(0x046F + t) << 8 | R(0x0486 + t);
             if (!wpn_on_screen_x(ex, 0)) continue;

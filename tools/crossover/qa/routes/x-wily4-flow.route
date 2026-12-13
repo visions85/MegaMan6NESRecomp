@@ -1,0 +1,25 @@
+# args: --frames 31500 --progress-file {save}
+# env: MM6_WPN_BEATEN=FF0000 MM6_WILY4_CLEAR=300
+# [S4] MM4 endgame flow (mm6_wily4.c, mm6_select.c, C4's scenes): the 8 MM4 Robot Masters counted as beaten
+# (MM6_WPN_BEATEN=FF0000) open the MM4 page's centre (four SELECTs from MM6's; the reveal plays once). START
+# on the centre: the Cossack map (first visit) and Cossack 1; MM6_WILY4_CLEAR=300 forces each castle stage's
+# clear 300 frames after it starts: Cossack map -> C2 -> C3 -> C4 -> saucer -> Wily map -> W1 ... W4 -> the
+# ending and credits -> the MM4 page with the centre marked cleared (~31000). Save v13 bytes 29-31 FF C0 00.
+300 START
+305 -
+600 START
+605 -
+900 A
+905 -
+1200 START
+1205 -
+1500 SELECT
+1505 -
+1530 SELECT
+1535 -
+1560 SELECT
+1565 -
+1590 SELECT
+1595 -
+2400 START
+2405 -

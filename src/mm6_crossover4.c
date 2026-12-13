@@ -1,5 +1,14 @@
 /* Mega Man 4 stages in the crossover (crossover stages 16-23 = MM4 stage
- * 0-7: bright toad drill pharaoh ring dust dive skull).
+ * 0-7: bright toad drill pharaoh ring dust dive skull; [S4] 55-62 = MM4 stage 8-15, the
+ * endgame: Cossack 1-4, Wily 1-4; internal stage s = mm6x_mm4_stage(k), 0-15).
+ * [S4] Endgame rules (tools/crossover/mm4/MM4_ENDGAME_STAGES.md 6.2): a $00 section ends MM4's
+ * walk; the sections after it get screens only from a warp (its section byte, or its destination
+ * screen at the running total: Cossack 4's detour = screens $15-$16, Wily 3's shaft at 6) or by
+ * following such a section. Wily 3's hub, arenas and Wily Machine room are reached by teleporter
+ * pads, not by the walk: a hand-written page plan (build_stage: approach 0-5, shaft 6-8, hub 9,
+ * arenas $0A / $0D / $0E-$0F, machine room $0B last; no scroll links from the hub on). Stages
+ * without a boss door pair (Wily 3, Wily 4's lone $30 capsule room) get no MM6 doors
+ * (door_page -1); the boss section goes last. Castle BG CHR variants are on the heap.
  *
  * - The ROM: --mm4-rom FILE / --mm-rom-dir, Mega Man 4 (USA) Rev 1 or Rev 0
  *   (the PRG checksum skips the 3 bytes that differ: bank $2C $B74A and
@@ -32,6 +41,9 @@
 #include "mm6_crossover4.h"
 #include "mm6_crossover5.h"
 #include "mm6_layer4.h"
+#include "mm6_set4.h"
+#include "mm6_set1.h"   /* [H1] */
+#include "mm6_wily4h.h"
 #include "cyc_mod.h"
 #include "cyc_core.h"
 #include "mod_savestate.h"
@@ -106,24 +118,43 @@ static int empty_section(int s, const Sections *S, int c)
     return 1;
 }
 
+#define W3_STAGE 14                     /* [S4] MM4 Wily 3 */
 static void sections(int s, Sections *S)
 {
     memset(S, 0, sizeof *S);
     memset(S->sect_of, 0xFF, sizeof S->sect_of);
-    int screen = 0;
-    for (int i = 0; i < 16; ++i) {
-        S->desc[i] = *m4(SB(s), 0xB530 + i);
-        S->first[i] = (uint8_t)screen;
-        int n = nscreens(S->desc[i]);
-        for (int k = 0; k < n && screen + k < 64; ++k) S->sect_of[screen + k] = (uint8_t)i;
-        screen += n;
-        if (screen > 64) break;
-    }
     for (int i = 0; i < 16; ++i) {
         const uint8_t *w = m4(SB(s), 0xB540 + 4 * i);
         if (w[0] >= 0x80) break;
         S->warp[S->nwarp].screen = w[0]; S->warp[S->nwarp].flags = w[1];
         S->warp[S->nwarp].sect = w[2]; S->warp[S->nwarp].dest = w[3]; ++S->nwarp;
+    }
+    int screen = 0;
+    if (s < 8) {                                    /* the Robot Master stages: running total (as before) */
+        for (int i = 0; i < 16; ++i) {
+            S->desc[i] = *m4(SB(s), 0xB530 + i);
+            S->first[i] = (uint8_t)screen;
+            int n = nscreens(S->desc[i]);
+            for (int k = 0; k < n && screen + k < 64; ++k) S->sect_of[screen + k] = (uint8_t)i;
+            screen += n;
+            if (screen > 64) break;
+        }
+    } else {                                        /* [S4] the endgame: $00 ends the walk (see the top) */
+        int walk = 1, prev = 0;
+        for (int i = 0; i < 16; ++i) {
+            uint8_t d = *m4(SB(s), 0xB530 + i);
+            int f = -1;
+            if (!d) { walk = 0; prev = 0; continue; }
+            if (walk) f = screen;
+            for (int w = 0; !walk && f < 0 && w < S->nwarp; ++w) if (S->warp[w].sect == i) f = S->warp[w].dest;
+            if (!walk && f < 0 && prev) f = screen;
+            for (int w = 0; !walk && f < 0 && w < S->nwarp; ++w) if (S->warp[w].dest == screen) f = screen;
+            if (s == W3_STAGE && i == 15) f = 0x0E;    /* the third arena (MM4 3C:$8B8D by pad: screen $0E) */
+            if (f < 0 || f + nscreens(d) > 64) { prev = 0; continue; }
+            S->desc[i] = d; S->first[i] = (uint8_t)f;
+            for (int k = 0; k < nscreens(d); ++k) S->sect_of[f + k] = (uint8_t)i;
+            screen = f + nscreens(d); prev = 1;
+        }
     }
     /* reachable sections from 0 (next section by its entry bits, warps) */
     memset(S->parent, 0xFF, sizeof S->parent);
@@ -135,9 +166,17 @@ static void sections(int s, Sections *S)
         int nx[17], nn = 0;
         if (c + 1 < 16 && dir_in(S->desc[c + 1]) && !(S->desc[c] & 0x10 && !(S->desc[c + 1] & 0x10) && 0)) nx[nn++] = c + 1;
         for (int w = 0; w < S->nwarp; ++w)
-            if (S->warp[w].screen >= S->first[c] && S->warp[w].screen <= last && S->warp[w].sect < 16) nx[nn++] = S->warp[w].sect;
+            if (S->warp[w].screen >= S->first[c] && S->warp[w].screen <= last && S->warp[w].sect < 16)
+                nx[nn++] = s >= 8 && S->warp[w].dest < 64 && S->sect_of[S->warp[w].dest] < 16 ? S->sect_of[S->warp[w].dest] : S->warp[w].sect;   /* [S4] */
         for (int i = 0; i < nn; ++i)
             if (!S->reach[nx[i]] && S->desc[nx[i]] && !empty_section(s, S, nx[i])) { S->reach[nx[i]] = 1; S->parent[nx[i]] = (uint8_t)c; q[qt++] = (uint8_t)nx[i]; }
+    }
+    if (s == W3_STAGE) {                            /* [S4] Wily 3's plan: the pads' places (3C:$8B8D) */
+        static const int8_t k_w3_parent[16] = {-1, 0, 1, 2, 3, 4, -2, 5, 7, 8, 9, 9, -2, 9, -2, 9};
+        for (int i = 0; i < 16; ++i) {
+            S->reach[i] = k_w3_parent[i] != -2 && S->desc[i];
+            S->parent[i] = k_w3_parent[i] < 0 ? 0xFF : (uint8_t)k_w3_parent[i];
+        }
     }
     for (int i = 0; i < 16; ++i) S->keep[i] = S->reach[i];
 }
@@ -155,20 +194,22 @@ static int dead_end(const Sections *S, int c)
     return 1;
 }
 
-static M4Layout s_lay[8];
-static uint8_t s_have[8];
-static uint8_t s_chr[8][8][0x1000];   /* BG CHR variants: [0] the start */
-static int s_nvar[8], s_lo[8], s_hi[8];   /* variant count, differing tile range [lo, hi) */
-static int8_t s_var_of_sect[8][16];
-static uint8_t s_pal0[8][16];
+#define NS4 16                          /* [S4] MM4 stages 0-15 (8-15: the endgame) */
+#define MAXVAR 16
+static M4Layout s_lay[NS4];
+static uint8_t s_have[NS4];
+static uint8_t (*s_chr[NS4])[0x1000];  /* BG CHR variants: [0] the start ([S4] heap, MAXVAR each) */
+static int s_nvar[NS4], s_lo[NS4], s_hi[NS4];   /* variant count, differing tile range [lo, hi) */
+static int8_t s_var_of_sect[NS4][16];
+static uint8_t s_pal0[NS4][16];
 
-const M4Layout *mm6x4_layout(int s) { return s >= 0 && s < 8 && s_have[s] ? &s_lay[s] : NULL; }
+const M4Layout *mm6x4_layout(int s) { return s >= 0 && s < NS4 && s_have[s] ? &s_lay[s] : NULL; }
 const uint8_t *mm6x4_chr(int s) { return s_chr[s][0]; }
 const uint8_t *mm6x4_palette(int s) { return s_pal0[s]; }
 
 int mm6x4_cell(int s, int page, int x16, int y16, uint8_t tiles[4], uint8_t *pal)
 {
-    if (s < 0 || s > 7 || page < 0 || page >= s_lay[s].pages || x16 < 0 || x16 > 15 || y16 < 0 || y16 > 15) return -1;
+    if (s < 0 || s >= NS4 || page < 0 || page >= s_lay[s].pages || x16 < 0 || x16 > 15 || y16 < 0 || y16 > 15) return -1;
     unsigned screen = (unsigned)s_lay[s].screen[page];
     uint8_t layout = *m4(SB(s), 0xB500 + screen);
     uint8_t blk = *m4(SB(s), 0xA900u + layout * 64u + (unsigned)(y16 >> 1) * 8u + (unsigned)(x16 >> 1));
@@ -181,18 +222,25 @@ int mm6x4_cell(int s, int page, int x16, int y16, uint8_t tiles[4], uint8_t *pal
 
 /* CHR-RAM uploads: visual set (bank $28, [bank, pages, src page, PPU page],
  * optional 8 palette bytes first) and stream (bank $29, the count in tiles). */
-static void upload(uint8_t *chr, unsigned table_bank, unsigned lo, unsigned hi, unsigned id, int tiles)
+/* [S4] offs (optional): the PRG offset each 16-byte tile of the 8 KB came from (0 = none);
+ * pal (optional): the 8 sprite colours of the record's header, when it has one */
+static void upload_x(uint8_t *chr, uint32_t *offs, uint8_t *pal, unsigned table_bank, unsigned lo, unsigned hi, unsigned id, int tiles)
 {
     unsigned p = *m4(table_bank, lo + id) | *m4(table_bank, hi + id) << 8;
     if (p < 0xA000) return;
     uint32_t at = table_bank * 0x2000u + (p & 0x1FFFu);
-    if (!(s_mm4[at] & 0x80)) at += 8; else at += 1;
+    if (!(s_mm4[at] & 0x80)) { if (pal) memcpy(pal, s_mm4 + at, 8); at += 8; } else at += 1;
     for (int r = 0; r < 16 && at + 4 <= MM4_PRG_SIZE && s_mm4[at] < 0x80; ++r, at += 4) {
         unsigned bank = s_mm4[at], count = s_mm4[at + 1], src = s_mm4[at + 2], ppu = s_mm4[at + 3];
         uint32_t from = bank * 0x2000u + src * 0x100u - 0x8000u, len = count * (tiles ? 16u : 256u);
         if (src < 0x80 || from + len > MM4_PRG_SIZE || ppu * 0x100u + len > 0x2000u) continue;
-        memcpy(chr + ppu * 0x100u, s_mm4 + from, len);
+        if (chr) memcpy(chr + ppu * 0x100u, s_mm4 + from, len);
+        if (offs) for (uint32_t t = 0; t < len / 16u; ++t) offs[ppu * 16u + t] = from + 16u * t;
     }
+}
+static void upload(uint8_t *chr, unsigned table_bank, unsigned lo, unsigned hi, unsigned id, int tiles)
+{
+    upload_x(chr, NULL, NULL, table_bank, lo, hi, id, tiles);
 }
 static void section_chr(int s, const Sections *S, int c, uint8_t out[0x1000])
 {
@@ -220,6 +268,36 @@ static void exit_to(M4Obj *o, int dir, int ps, int pt)
     else add_exit(o, back, pt + 1);
 }
 
+/* [S4] the sprite half too, with each tile's PRG offset and the sprite colours (palettes 2-3) a
+ * section shows (for mm6_enemies4x.c) */
+static void section_chr_x(int s, const Sections *S, int c, uint8_t *out8k, uint32_t offs[512], uint8_t pal[8])
+{
+    uint8_t chr[0x2000] = {0};
+    if (offs) memset(offs, 0, 512 * sizeof *offs);
+    upload_x(chr, offs, pal, 0x28, 0xB800, 0xB870, (unsigned)s, 0);
+    int chain[16], n = 0;
+    for (int x = c; x != 0 && x != 0xFF && n < 16; x = S->parent[x]) chain[n++] = x;
+    while (n--) upload_x(chr, offs, pal, 0x29, 0xB800, 0xB860, *m4(SB(s), 0xB560 + chain[n]), 1);
+    if (out8k) memcpy(out8k, chr, 0x2000);
+}
+int mm6x4_sections(int s, uint8_t first[16], uint8_t count[16])
+{
+    if (!s_mm4 || s < 0 || s >= NS4) return 0;
+    Sections S; sections(s, &S);
+    for (int i = 0; i < 16; ++i) { first[i] = S.first[i]; count[i] = S.keep[i] ? (uint8_t)nscreens(S.desc[i]) : 0; }
+    return 1;
+}
+int mm6x4_sprite_chr(int s, int sect, uint32_t offs[256], uint8_t pal[8])
+{
+    if (!s_mm4 || s < 0 || s >= NS4 || sect < 0 || sect > 15) return 0;
+    Sections S; sections(s, &S);
+    uint32_t all[512];
+    memset(pal, 0x0F, 8);
+    section_chr_x(s, &S, sect, NULL, all, pal);
+    memcpy(offs, all + 256, 256 * sizeof *offs);   /* MM4's sprites: PPU $1000 */
+    return 1;
+}
+
 static int build_stage(int s)
 {
     Sections S; sections(s, &S);
@@ -227,28 +305,35 @@ static int build_stage(int s)
     memset(L, 0, sizeof *L);
     memset(L->page_of, -1, sizeof L->page_of);
     /* the boss door sections: corridor D1, boss room D2; A = the section before D1 */
-    int d1 = -1;
+    int d1 = -1, boss = -1;
     for (int i = 0; i + 1 < 16; ++i) if (S.reach[i] && (S.desc[i] & 0x10) && (S.desc[i + 1] & 0x10)) { d1 = i; break; }
-    if (d1 < 1 || !S.reach[d1 - 1] || !S.reach[d1 + 1]) return 0;
-    int a = d1 - 1;
+    if (s >= 8 && d1 < 0) {                         /* [S4] no door pair: the lone boss section last, no doors */
+        for (int i = 0; i < 16; ++i) if (S.reach[i] && (S.desc[i] & 0x10)) boss = i;
+        if (s == W3_STAGE) boss = 11;               /* Wily 3: the Wily Machine room ($0B) */
+        if (boss < 0) return 0;
+    } else if (d1 < 1 || !S.reach[d1 - 1] || !S.reach[d1 + 1]) return 0;
+    int a = boss >= 0 ? -1 : d1 - 1;
+    #define LAST(i) ((i) == a || (i) == d1 || (boss < 0 && (i) == d1 + 1) || (i) == boss)
     /* MM6 has 32 pages: drop side rooms that lead nowhere */
     int total = 0;
     for (int i = 0; i < 16; ++i) if (S.keep[i]) total += nscreens(S.desc[i]);
     for (int i = 15; i >= 0 && total > M4_MAX_PAGES; --i)
-        if (S.keep[i] && i != a && i != d1 && i != d1 + 1 && i != 0 && dead_end(&S, i)) {
+        if (S.keep[i] && !LAST(i) && i != 0 && dead_end(&S, i)) {
             S.keep[i] = 0; total -= nscreens(S.desc[i]); L->dropped += nscreens(S.desc[i]);
         }
     if (total > M4_MAX_PAGES) return 0;
     int order[16], no = 0;
-    for (int i = 0; i < 16; ++i) if (S.keep[i] && i != a && i != d1 && i != d1 + 1) order[no++] = i;
-    order[no++] = a; order[no++] = d1; order[no++] = d1 + 1;
+    for (int i = 0; i < 16; ++i) if (S.keep[i] && !LAST(i)) order[no++] = i;
+    if (boss >= 0) order[no++] = boss;
+    else { order[no++] = a; order[no++] = d1; order[no++] = d1 + 1; }
+    #undef LAST
     for (int o = 0; o < no; ++o)
         for (int k = 0; k < nscreens(S.desc[order[o]]); ++k) {
             int sc = S.first[order[o]] + k;
             L->screen[L->pages] = (int8_t)sc; L->section[L->pages] = (int8_t)order[o];
             L->page_of[sc] = (int8_t)L->pages++;
         }
-    L->door_page = L->page_of[sect_last(&S, a)];
+    L->door_page = a < 0 ? -1 : L->page_of[sect_last(&S, a)];
     /* scroll objects: one per page of a vertical section / single screen; first
      * (x $40, may scroll right) and last (x $C0, may scroll left) of a horizontal one */
     int obj_first[64], obj_last[64];
@@ -262,7 +347,7 @@ static int build_stage(int s)
             M4Obj *ob = &L->obj[L->nobj];
             ob->page = (uint8_t)p; ob->x = !horiz ? 0x80 : sc == f ? 0x40 : 0xC0;
             ob->flags = !horiz ? 0 : sc == f ? 1 : 2;
-            ob->door = c == d1 ? 2 : c == d1 + 1 ? 3 : (c == a && sc == l) ? 1 : 0;
+            ob->door = boss >= 0 ? 0 : c == d1 ? 2 : c == d1 + 1 ? 3 : (c == a && sc == l) ? 1 : 0;
             obj_first[sc] = obj_last[sc] = L->nobj++;
         }
     }
@@ -275,7 +360,8 @@ static int build_stage(int s)
                 exit_to(&L->obj[obj_last[sc]], d, L->page_of[sc], L->page_of[sc + 1]);
                 exit_to(&L->obj[obj_first[sc + 1]], d == 'U' ? 'D' : 'U', L->page_of[sc + 1], L->page_of[sc]);
             }
-        if (c + 1 < 16 && S.keep[c + 1] && dir_in(S.desc[c + 1]) && c != a && c != d1 && c != d1 + 1) {
+        if (c + 1 < 16 && S.keep[c + 1] && dir_in(S.desc[c + 1]) && c != a && c != d1 && (boss >= 0 || c != d1 + 1) && c != boss &&
+            !(s == W3_STAGE && c >= 9)) {           /* [S4] Wily 3: pads from the hub on */
             int nd = dir_in(S.desc[c + 1]), nf = S.first[c + 1];
             if (obj_last[l] >= 0) exit_to(&L->obj[obj_last[l]], nd, L->page_of[l], L->page_of[nf]);
             if (nd != 'R' && obj_first[nf] >= 0) exit_to(&L->obj[obj_first[nf]], nd == 'U' ? 'D' : 'U', L->page_of[nf], L->page_of[l]);
@@ -300,6 +386,7 @@ static int build_stage(int s)
     /* BG CHR per section (variants), the start palette */
     s_nvar[s] = 1;
     memset(s_var_of_sect[s], 0, sizeof s_var_of_sect[s]);
+    if (!s_chr[s] && !(s_chr[s] = malloc(MAXVAR * sizeof *s_chr[s]))) return 0;
     section_chr(s, &S, 0, s_chr[s][0]);
     for (int c = 1; c < 16; ++c) {
         if (!S.keep[c]) continue;
@@ -307,7 +394,7 @@ static int build_stage(int s)
         section_chr(s, &S, c, tmp);
         int v = 0;
         while (v < s_nvar[s] && memcmp(s_chr[s][v], tmp, 0x1000)) ++v;
-        if (v == s_nvar[s]) { if (v == 8) return 0; memcpy(s_chr[s][s_nvar[s]++], tmp, 0x1000); }
+        if (v == s_nvar[s]) { if (v == (s < 8 ? 8 : MAXVAR)) return 0; memcpy(s_chr[s][s_nvar[s]++], tmp, 0x1000); }
         s_var_of_sect[s][c] = (int8_t)v;
     }
     s_lo[s] = 256; s_hi[s] = 0;
@@ -322,7 +409,7 @@ int mm6x4_build(void)
 {
     if (!s_mm4) return 0;
     int any = 0;
-    for (int s = 0; s < 8; ++s) {
+    for (int s = 0; s < NS4; ++s) {
         s_have[s] = (uint8_t)build_stage(s);
         if (!s_have[s]) fprintf(stderr, "[crossover] MM4 stage %d: layout does not fit MM6\n", s);
         if (s_have[s] && getenv("MM6X_LAYOUT")) {           /* QA: the page / object plan */
@@ -389,7 +476,21 @@ static uint8_t dim_col(uint8_t c, int a) { int v = (c & 0x3F) - a; return v < 0 
 void mm6x4_bg_dim(int k, int amount) { (void)k; s_dim_req = (uint8_t)amount; }
 void mm6x4_bg_row(int k, int row, const uint8_t c[3])
 {
-    if (s_rt.valid && s_rt.stage == k - 16 && row >= 0 && row < 4) put_row(row, c, 0, 0);
+    if (s_rt.valid && s_rt.stage == mm6x_mm4_stage(k) && row >= 0 && row < 4) put_row(row, c, 0, 0);
+}
+/* [W4b] the Wily Capsule's scenes (mm6_boss4w_capsule.c): the backdrop ($0610 flash / siren), the whole BG
+ * palette (the final scene's fade, MM4 $35:$B924 - level) and a palette program on a row (MM4 pal_anim_prog) */
+void mm6x4_bg_col0(int k, uint8_t c)
+{
+    if (s_rt.valid && s_rt.stage == mm6x_mm4_stage(k) && (s_rt.pal[0] != (c & 0x3F) || (R(0x0360) & 0x3F) != (c & 0x3F))) { W(0x0360, c & 0x3F); s_rt.pal[0] = c & 0x3F; W(0x46, 1); }
+}
+void mm6x4_bg_palette(int k, const uint8_t pal16[16])
+{
+    if (s_rt.valid && s_rt.stage == mm6x_mm4_stage(k)) put_palette(pal16);
+}
+void mm6x4_bg_prog(int k, int row, uint8_t prog)
+{
+    if (s_rt.valid && s_rt.stage == mm6x_mm4_stage(k) && row >= 0 && row < 4) { s_rt.prog[row] = prog; s_rt.frame[row] = 0; s_rt.delay[row] = 0; }
 }
 static int pal_shown(void)                /* $0360 = ours, possibly dimmed by $10-$40 */
 {
@@ -487,7 +588,7 @@ static void commands(int s, int cam_old, int cam_new)
  * Called by the $5B's AI (mm6_enemies4_drill.c). */
 void mm6x4_drill_blocks(int k)
 {
-    int s = k - 16;
+    int s = mm6x_mm4_stage(k);
     if (s != 2 || !s_have[s] || mm6x_group_on(k, 4)) return;   /* already shown (MM6's $0340 bits) */
     mm6_crossover_switch_group(k, 4);
     if (s_rt.valid && s_rt.stage == s) { s_rt.prog[2] = 0x8E; s_rt.frame[2] = 0; s_rt.delay[2] = 0; }
@@ -524,9 +625,9 @@ static void room_chr(int s, int sect)
 
 void mm6x4_frame(int k)
 {
-    int s = k - 16;
+    int s = mm6x_mm4_stage(k);            /* [S4] 0-15 */
     mm6x4_layer_frame(k);                 /* the split layer an AI asked for (mm6_layer4.c) */
-    if (s < 0 || s > 7 || !s_have[s] || cyc_mod_isolated() || R(0x51) != 0) return;
+    if (s < 0 || s >= NS4 || !s_have[s] || cyc_mod_isolated() || R(0x51) != 0) return;
     /* in play: a scroll object, or the player (MM6 types 3 / 4); not from the boss's
      * weapon-get screen on (mm6_weapons.c W_GET $0698, cleared at the next stage entry) */
     if ((R(0x03A0 + 0x16) != 0x80 && R(0x03A0) != 0x03 && R(0x03A0) != 0x04) || R(0x0698)) { s_rt.valid = 0; return; }
@@ -544,12 +645,14 @@ void mm6x4_frame(int k)
          * sets of the sections entered from there up to this page (L_CEE1), so a
          * restart past a section change shows that section's colours */
         int set = 0, from = 0;
-        for (int cp = 1; cp >= 0; --cp)
+        int w3 = s == 14 ? mm6_wily4h_section(page) : -1;   /* [H4] Wily 3 from the hub on: MM4's section (3C:$8BA3) */
+        if (w3 >= 0 && mm6_wily4h_warped() && *m4(SB(s), 0xB550 + (unsigned)w3)) { set = *m4(SB(s), 0xB550 + (unsigned)w3); from = page; }
+        else for (int cp = 1; cp >= 0; --cp)
             if (L->cp_start[cp] >= 0 && R(0x0684) == L->cp_start[cp] && page == L->cp_start[cp]) {
                 set = fixed(0xC8A7 + (unsigned)s * 8 + (unsigned)(cp + 1) * 4 + 3); from = page; break;
             }
         for (int p = from + 1; p <= page; ++p) {
-            int ps = *m4(SB(s), 0xB550 + (unsigned)L->section[p]);
+            int ps = *m4(SB(s), 0xB550 + (unsigned)(s == 14 && mm6_wily4h_section(p) >= 0 ? mm6_wily4h_section(p) : L->section[p]));   /* [H4] */
             if (L->section[p] != L->section[p - 1] && ps) set = ps;
         }
         put_palette(m4(SB(s), 0xB590u + 20u * (unsigned)set));
@@ -559,7 +662,10 @@ void mm6x4_frame(int k)
         s_rt.cam_lo = (uint8_t)cam; s_rt.cam_hi = (uint8_t)(cam >> 8);
         commands(s, -1, cam);
     }
-    if (sect != s_rt.sect) { palette_set(s, *m4(SB(s), 0xB550 + (unsigned)sect)); s_rt.sect = (uint8_t)sect; }
+    if (sect != s_rt.sect) {
+        int ps = s == 14 && mm6_wily4h_section(page) >= 0 ? mm6_wily4h_section(page) : sect;   /* [H4] Wily 3: MM4's section */
+        palette_set(s, *m4(SB(s), 0xB550 + (unsigned)ps)); s_rt.sect = (uint8_t)sect;
+    }
     int cam = L->screen[page] * 256 + R(0x56), old = s_rt.cam_lo | s_rt.cam_hi << 8;
     if (cam != old) { commands(s, old, cam); s_rt.cam_lo = (uint8_t)cam; s_rt.cam_hi = (uint8_t)(cam >> 8); }
     for (int r = 3; r >= 0; --r) if (s_rt.prog[r] & 0x80) pal_anim(r);
@@ -583,7 +689,7 @@ void mm6x4_frame(int k)
  * (3F:E27A, or E283 when OAM is full). Every other stage: no line. */
 static int split_y(void)
 {
-    if (!s_rt.valid || mm6_crossover_current() != 16 + s_rt.stage) return 0;
+    if (!s_rt.valid || mm6x_mm4_stage(mm6_crossover_current()) != s_rt.stage) return 0;
     int s = s_rt.stage, page = page_now(s);
     if (page < 0) return 0;
     int sect = s_lay[s].section[page];
@@ -595,6 +701,8 @@ static int on_split(uint16_t addr)
 {
     (void)addr;
     if (cyc_mod_isolated() || R(0x51) != 0) return 0;
+    if (mm6x_is_mm4x(mm6_crossover_current())) { mm6_set4_sprites(addr); return 0; }   /* [H4] the castle: mm6_set4.c */
+    if (mm6x_is_mm1(mm6_crossover_current())) { mm6_set1_sprites(); return 0; }   /* [H1] MM1 zone_priority_override (mm6_set1.c) */
     if (mm6_crossover_current() >= 32) return 0;                       /* MM1: no sprite split / foreground cells (step 7 may add one) */
     if (mm6_crossover_current() >= 24) { mm6x5_sprites(); return 0; }   /* MM5's foreground cells (mm6_crossover5.c) */
     int y = split_y();

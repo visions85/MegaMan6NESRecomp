@@ -1,0 +1,55 @@
+# args: --mm2-stage wily5 --frames 4700
+# env: MM6_WILY2_CLEAR=400
+# Wily 5's teleporter hub (mm6_wily2.c): the 8 capsules' lights (MM2 type $7C, blinking every 8 frames);
+# from the hub's start, walk left off the centre platform onto capsule 2 (Wood Man, MM2 wily_gate tables
+# 0E:8268/8270, contact as MM2's check_player_collision): beam out (in place, the hub held as MM2's
+# wait_screen_fade), MM2's shared refight arena (Wily 5 page 4 = MM2 screen $19, green, palette_color_data
+# 0E:849A) as wily_gate_enter_boss: no door, no READY, Mega Man lands on the pedestal at x $20 while
+# Wood Man drops in at x $C8 (no white flashes, landing ~15 frames after the arena shows), music $0B,
+# he poses, the bar fills (96 frames after the arena shows). HP poked to $0A in the hub (2500,
+# carried into the arena) and held 3000-3150 while he walks right; MM6_WILY2_CLEAR=400 removes the boss
+# 400 frames after the load: death rings, no victory jingle, MM2's large health drops at the boss's place
+# (lies $FA frames, picked up here), the $7D return capsule's light blinks above the pedestal; walk back
+# left into it: a short beam out and the hub 10 frames after the touch (its rows and CHR put in at
+# once), in capsule 2, capsule 2 spent (no light). On along the floor onto capsule 3: Bubble Man's
+# refight in the same room, blue (palette_color_data X=2) and under water as MM2's boss_id 3 (high,
+# slow jumps, air bubbles); won the same way (he is poked to x $60 as the boss goes, 4226, so the
+# return capsule is not touched at once), walks right for the health, then left into the return
+# capsule: hub mask $0C, Mega Man in capsule 3. Every boss stands 14 frames after the arena shows.
+# Expected log (MM6_WILY2_TRACE=1, frames from MM6_POS_LOG): capsule 2 2679, arena 2737 (shown 2738),
+# boss beaten 3138, return capsule 3387, hub 3396 (shown 3397); capsule 3 3771, arena 3829, beaten 4230,
+# return capsule 4455, hub 4464 (the stage loads 2250 after the castle map).
+300 START
+305 -
+600 START
+605 -
+900 A
+905 -
+1200 START
+1205 -
+1500 UP
+1505 -
+1530 LEFT
+1535 -
+1600 START
+1605 -
+2500 POKE 03E5 0A
+2600 LEFT
+2700 -
+3000 HOLD 03E5 0A
+3070 RIGHT
+3110 -
+3150 UNHOLD 03E5
+3160 RIGHT
+3260 -
+3280 LEFT
+3420 -
+3700 RIGHT
+3800 -
+4150 RIGHT
+4190 -
+4226 POKE 0486 60
+4240 RIGHT
+4300 -
+4310 LEFT
+4460 -

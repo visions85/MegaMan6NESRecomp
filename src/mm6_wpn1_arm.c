@@ -38,7 +38,7 @@ enum { HELD, THROWN, QUARTER };
 static int mm1_stage(void)
 {
     int k = mm6_crossover_current();
-    return k >= 32 && k < 38 && R(0x51) == 0 ? k : -1;
+    return mm6x_is_mm1(k) && R(0x51) == 0 ? k : -1;   /* [S1] Wily 1 / 3 / 4 have Guts blocks too */
 }
 int wpn1_guts_stage(void) { return mm6_crossover_current() == 37 && R(0x51) == 0; }
 /* the cells are CS's (mm6_crossover1.c: override type 2, switch group 7) */

@@ -7,7 +7,10 @@
  * bit5 deflects, low 5 bits the shape (MM3's weapon range table, read from the
  * ROM). Children are spawned as their parent's type with phase >= $80. */
 #include "mm6_enemies_ai.h"
+#include "mm6_enemies3x.h"
 #include "mm6_music.h"
+#include "mm6_weapons.h"
+#include <stdio.h>
 #include <stddef.h>
 #include <stdlib.h>
 
@@ -171,7 +174,29 @@ static void peterchy(Obj *o)
  * player stands on the ground (MM3 player state 0; MM6 $94 <= 2) he is stunned
  * (state $0F) until it ends; then the stage track (stage + 1) starts again.
  * timer: whistle / attack cooldown; aux: frames into the anim (during the
- * whistle: 1 = the player is stunned); vx: the anim shown (speed is constant). */
+ * whistle: 1 = the player is stunned); vx: the anim shown (speed is constant).
+ * [H3] Routine $53, Break Man (MM6_EN3X_BREAK, the Break Man stage, MM3_ENDGAME_BOSSES.md 3): the same
+ * code with main_proto_man's variant tables (bank $1D $A176-$A17F, index 1): post-beam anim $8A, walk
+ * $8C, the attack's falling jump $8F, shot anim $73; the ROM's `lda ent_timer,x / tya` (where tay was
+ * meant) at the wall jump and the shot reads index 0, so those stay $52's $86 / $85. He is made when the
+ * stage loads (wily_gate_init 18:2402): the whistle waits for the player to stand after READY and the
+ * beam (cutscene_init skips while his anim is $13), then music $0C. Only the buster hurts him (row $53:
+ * every special weapon tinks: shots bounce while one is selected). Defeated: he flies off, then Mega
+ * Man beams out (player state $13, PW:307): MM6's teleport out (38:923A; in the air first its wait for
+ * a floor, 38:9208), whose $F0 = 1 is the Break Man clear (mm6_wily3.c: all ammo, the Gamma cutscene). */
+static int is_break(const Obj *o) { return o->kd->type == MM6_EN3X_BREAK; }
+/* main_proto_man's variant tables [$52, $53] (and the two tya reads) */
+static int pm_id(const Obj *o, int id)
+{
+    if (!is_break(o)) return id;
+    switch (id) {
+    case 0x88: return 0x8A;       /* beam done */
+    case 0x83: return 0x8C;       /* walk */
+    case 0x18: return 0x73;       /* shot */
+    case 0x8F: return 0x8F;       /* the attack's falling jump (tay: $53's own) */
+    default: return id;           /* $86 wall jump, $85 shoot (tya: index 0), $99 beam */
+    }
+}
 /* MM3 player state $0F: no input reaches the player this frame. MM6's object
  * loop runs slot 0 (the player) last, so clearing the pads here hides them from
  * his code: held $40/$41 and new $42/$43, and what 3F:E41C derived from them
@@ -188,16 +213,23 @@ static int player_grounded(void)
 {
     return R(O_TYPE) && !(R(O_HP) & 0x80) && R(0x94) <= 2;
 }
-enum { PM_WHISTLE, PM_DROP, PM_WALK, PM_ATTACK, PM_DOWN, PM_BEAM, PM_RISE, PM_SHOT = 0x80 };
+/* [H3] READY is over: the player object is beaming in (type 3, past its READY routines 3F:8DFD / 8DE2) or in play */
+static int player_ready_done(void)
+{
+    unsigned c = (unsigned)R(0x0413) << 8 | R(0x042A);
+    return R(O_TYPE) == 0x04 || (R(O_TYPE) == 0x03 && c != 0x8DFD && c != 0x8DE2);
+}
+enum { PM_WHISTLE, PM_DROP, PM_WALK, PM_ATTACK, PM_DOWN, PM_BEAM, PM_RISE, PM_GONE, PM_SHOT = 0x80 };
 static int pm_anim(Obj *o, int id)               /* switch anim (restart its counter) */
 {
+    id = pm_id(o, id);
     if ((o->phase & 0x80) == 0 && o->vx != id) { o->vx = id; o->aux = 0; }
     return id;
 }
 static void proto_shot(Obj *o)
 {
     hb3(o, 0x8B, 2);
-    en_anim(o, 0x18, 0, 1);
+    en_anim(o, pm_id(o, 0x18), 0, 1);
     o->x += o->vx;                                            /* routine $1B, 4.00 */
 }
 static void proto_walk(Obj *o, int landed, int sx)
@@ -210,21 +242,49 @@ static void proto_walk(Obj *o, int landed, int sx)
     }
     en_anim(o, o->vx, o->aux++, 1);
 }
+/* [H3] Break Man gone: Mega Man beams out (MM3 player state $13): MM6's teleport out on slot 0, as
+ * mm6_wily2.c's beam_out (its rise ends with $F0 = 1); in the air its floor wait first */
+static void break_beam_out(void)
+{
+    int air = R(0x05C8) != 0 || R(0x05B1) != 0 || R(0x94) > 2;
+    W(0x060D, 0); W(0x0624, 0);
+    W(0x05DF, 0); W(0x05F6, 0); W(0x05B1, 0); W(0x05C8, 0);
+    W(O_CONT_HI, 0x92); W(O_CONT_LO, air ? 0x08 : 0x3A);
+    if (en_trace()) fprintf(stderr, "[break3] Break Man gone: Mega Man beams out%s\n", air ? " (after landing)" : "");
+}
+/* [H3] Break Man: only the buster hurts (row $53); a special weapon's shot tinks */
+static void break_guard(Obj *o)
+{
+    int k = mm6_weapons_selected();
+    if (R(0x0699) != 0 || (k && k != 18 && k != 19)) en_shield(o);   /* (Rush Jet / Marine: the buster) */
+    uint8_t v = R(O_INBOX + o->slot);
+    if (v && (v >> 4) != 1 && v != 0x20 && v != 0x30 && v != 0x40) W(O_INBOX + o->slot, 0);
+}
 static void proto_man(Obj *o)
 {
     if (o->phase == PM_SHOT) { proto_shot(o); return; }
+    const int brk = is_break(o);
     int sx = px(o->x) & 0xFF;
     if (o->phase == PM_WHISTLE) {
         o->hidden = 1; o->cls = 0;
-        if (!o->timer) { o->timer = 180; o->vx = 0x99; o->right = 0; o->aux = 0; mm6_music_mm3(0x11); }
+        /* cutscene_init: from the beam's start (MM3 runs it while the player state is non-zero); MM6
+         * runs no objects (nor its frame count $F3) during the beam (after its first frame), so the
+         * beam's 34 frames (in this arena, measured) count as whistled */
+        if (brk && !o->timer && !player_ready_done()) { o->vy = 1; return; }
+        if (!o->timer) {
+            o->timer = 180;
+            if (brk && o->vy == 1) o->timer = 180 - 34;
+            if (brk) { o->x = (o->x & ~0xFFFF) | 0xC000; o->y = 0; }   /* wily_gate_init: x $C0, y 0 */
+        }
         if (!o->aux && player_grounded()) o->aux = 1;
         if (--o->timer > 0) { if (o->aux) stun_input(0); return; }
         if (o->aux) stun_input(1);
-        mm6_music_mm3((uint8_t)(1 + o->stage - 8));
+        mm6_music_mm3(brk ? 0x0C : (uint8_t)(1 + o->stage - 8));
         o->phase = PM_DROP; o->vy = 0x55; o->aux = 0;
     }
     if (o->phase >= PM_DOWN) {                                /* defeated */
         o->cls = 0;
+        if (o->phase == PM_GONE) { o->hidden = 1; return; }
         if (o->phase == PM_DOWN) {
             if (!fall3(o, 12, k_x0, 3)) { en_anim(o, o->vx, o->aux++, 1); return; }
             o->phase = PM_BEAM; o->aux = 3; o->vy = 0;        /* $99 from its state 1 */
@@ -238,11 +298,16 @@ static void proto_man(Obj *o)
         o->vy -= 0x55;                                        /* up, + 0.332 / f, cap 12 */
         if (o->vy <= -0xC00) o->vy = -0xC00;
         o->y += o->vy;
-        if (px(o->y) < 8) { en_open_proto_walls(o->stage); o->fate = 2; }
+        if (px(o->y) < 8) {
+            if (!brk) { en_open_proto_walls(o->stage); o->fate = 2; return; }
+            o->phase = PM_GONE; o->hidden = 1;                /* (kept: no respawn from the list) */
+            break_beam_out();
+        }
         return;
     }
     o->hidden = 0;
     hb3(o, 0xC2, o->kd->contact);
+    if (brk) break_guard(o);
     if (en_take_hits(o) == 2 || o->hp <= 0) {                 /* no normal death */
         o->fate = 0; o->hp = 0; o->flash = 1;
         o->phase = PM_DOWN; o->cls = 0;
@@ -280,7 +345,7 @@ static void proto_man(Obj *o)
                 if (s >= 0) { W(O_PHASE + s, PM_SHOT); en_set_speed(s, o->right ? 0x400 : -0x400, 0); }
                 o->aux = 0;
             }
-        } else pm_anim(o, 0x86);
+        } else pm_anim(o, brk ? 0x8F : 0x86);
         en_anim(o, o->vx, o->aux++, 1);
         return;
     }
@@ -503,7 +568,7 @@ AiFn mm6_ai3_magnet(uint8_t mm3)
     case 0x16: case 0x3D: return magnet_force;
     case 0x25: case 0x31: return wall_magnet;
     case 0x36: return peterchy;
-    case 0x3E: return proto_man;
+    case 0x3E: case MM6_EN3X_BREAK: return proto_man;   /* [H3] Break Man: the $53 variant */
     case 0x5C: return giant_springer;
     case 0xA2: return magnet_block;
     default: return NULL;

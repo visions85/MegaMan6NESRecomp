@@ -1,0 +1,57 @@
+# args: --mm2-stage wily5 --frames 8200
+# env: MM6_WILY2_CLEAR=400
+# Wily 5's eight refights in MM2's shared arena (mm6_wily2.c; page 4 = MM2 screen $19): from the hub,
+# Mega Man is poked onto capsule 0..7 in turn (x, capsule y + 9) every 700 frames from 2400, HP held.
+# Each capsule beams him into the arena (no READY, lands at x $20 on the pedestal), the Robot Master
+# drops in at x $C8 with its own AI and colours, music $0B; Bubble Man's arena is blue with water
+# physics. MM6_WILY2_CLEAR=400 removes the boss 400 frames after the arena loads (~poke + 450): the
+# large health drops and the $7D return capsule stands over the pedestal; at poke + 520 he is poked
+# into it (20,B4): back to his capsule in the hub; after the 8th, the gate room.
+# Screenshots at poke + 100 .. + 400 show each boss fighting there.
+300 START
+305 -
+600 START
+605 -
+900 A
+905 -
+1200 START
+1205 -
+1500 UP
+1505 -
+1530 LEFT
+1535 -
+1600 START
+1605 -
+2300 HOLD 03E5 1B
+2400 POKE 0486 20
+2400 POKE 04CB 44
+2920 POKE 0486 20
+2920 POKE 04CB B4
+3100 POKE 0486 20
+3100 POKE 04CB 84
+3620 POKE 0486 20
+3620 POKE 04CB B4
+3800 POKE 0486 20
+3800 POKE 04CB C4
+4320 POKE 0486 20
+4320 POKE 04CB B4
+4500 POKE 0486 70
+4500 POKE 04CB C4
+5020 POKE 0486 20
+5020 POKE 04CB B4
+5200 POKE 0486 90
+5200 POKE 04CB C4
+5720 POKE 0486 20
+5720 POKE 04CB B4
+5900 POKE 0486 E0
+5900 POKE 04CB 44
+6420 POKE 0486 20
+6420 POKE 04CB B4
+6600 POKE 0486 E0
+6600 POKE 04CB 84
+7120 POKE 0486 20
+7120 POKE 04CB B4
+7300 POKE 0486 E0
+7300 POKE 04CB C4
+7820 POKE 0486 20
+7820 POKE 04CB B4

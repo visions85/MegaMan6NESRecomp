@@ -1,0 +1,21 @@
+# args: --mm2-stage cossack3 --frames 4200
+# env: MM6_WILY4_PAGE=3@100,7@690
+# [E4] cossack3 castle-only enemies: reloads at page 3 ($78 crawlers around the blocks) and page 7 ($CE
+# spawner / $BE fliers; the player put on a platform, POKE).
+300 START
+305 -
+600 START
+605 -
+900 A
+905 -
+1200 START
+1205 -
+1500 UP
+1505 -
+1530 LEFT
+1535 -
+1600 START
+1605 -
+2400 HOLD 03E5 1B
+2400 HOLD 00A9 09
+3565 POKE 0486 60

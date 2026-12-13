@@ -23,6 +23,7 @@ static int charging(void) { return R(W_CHARGE) == CHARGING && R(W_COUNTER) != 0;
 static int level_of(int c) { return c < 0x7D ? 1 : c < 0xBB ? 2 : 3; }
 static void colours(int lvl)            /* palette_sprite+1 / +3 = Mega Man's $0371 / $0373 */
 {
+    if (wpn_foe()) return;                                    /* [B1b] a foe's charge leaves his colours alone */
     uint8_t o = lvl ? k_flash[lvl][0] : k_wpn[0].pal[0], d = lvl ? k_flash[lvl][1] : k_wpn[0].pal[2];
     if (R(0x0371) == o && R(0x0373) == d) return;
     W(0x0371, o); W(0x0373, d); W(0x46, 1);

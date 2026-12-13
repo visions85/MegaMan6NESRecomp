@@ -30,15 +30,15 @@ static void shot(Shot *o)
 {
     o->nohit = 1; o->shot = 0xE3; o->anim = 0;
     o->x = (int32_t)(wpn_cam_x() + 0x80) << 8;
-    int flash = mm6_crossover_current() < 16;                /* not in MM4 / MM5 stages: their palette runtimes own $0360 */
+    int flash = mm6_crossover_current() < 16 || mm6x_is_wily2(mm6_crossover_current());   /* not in MM4 / MM5 / MM1 stages: their palette runtimes own $0360 */
     if (o->timer == 0) { o->aux = R(BG0); if (flash) { W(BG0, 0x20); W(0x46, R(0x46) + 1); } }
     if (o->timer < LIFE) {
-        for (int t = 0x15; t >= 8; --t) {                   /* the whole screen, once each */
-            int m = R(W_MISC) | R(W_MISC + 1) << 8;
-            if ((m >> (t - 8) & 1) || !wpn_hittable(t)) continue;
+        for (int t = 0x15; t >= (wpn_foe() ? 0 : 8); --t) {   /* the whole screen, once each ([B1b] a foe's: Mega Man, "slot 0") */
+            int m = R(W_MISC) | R(W_MISC + 1) << 8, b = t >= 8 ? t - 8 : 15;
+            if ((m >> b & 1) || !wpn_hittable(t)) continue;
             int x = R(0x046F + t) << 8 | R(0x0486 + t);
             if (!wpn_on_screen_x(x, 0)) continue;
-            m |= 1 << (t - 8);
+            m |= 1 << b;
             W(W_MISC, m); W(W_MISC + 1, m >> 8);
             wpn_hit(t, 0xE3);
         }

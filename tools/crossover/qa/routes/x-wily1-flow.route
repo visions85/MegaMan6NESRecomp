@@ -1,0 +1,21 @@
+# args: --frames 13600 --progress-file {save}
+# env: MM6_WPN_BEATEN=3F00000000 MM6_WILY1_CLEAR=300
+# [S1] MM1 Wily castle flow (mm6_wily1.c, mm6_select.c, C1's scenes): the 6 MM1 Robot Masters counted as beaten
+# (MM6_WPN_BEATEN=3F00000000) open the MM1 page's centre (one SELECT from MM6's). START on the centre: Dr. Wily's
+# intro and the saucer (C1), Wily 1; MM6_WILY1_CLEAR=300 forces each stage's clear 300 frames after it starts:
+# W1 -> W2 -> W3 -> W4 directly (no map, no weapon get) -> the ending (C1) -> the MM1 page with the centre
+# marked cleared (START at 12500 ends the "PRESENTED BY" page). Save v14 byte 32 = $80.
+300 START
+305 -
+600 START
+605 -
+900 A
+905 -
+1200 START
+1205 -
+1500 SELECT
+1505 -
+2400 START
+2405 -
+12500 START
+12505 -

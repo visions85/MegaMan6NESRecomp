@@ -1,0 +1,56 @@
+# args: --frames 13200
+# env: MM6_WPN_BEATEN=FF00 MM6_WILY3_CLEAR=300
+# [S3] MM3 endgame flow (mm6_wily3.c, mm6_select.c): the 8 MM3 Robot Masters counted as beaten
+# (MM6_WPN_BEATEN=FF00) put the MM3 page (three SELECTs from MM6's) in the Doc tier: Doc Robot faces in the
+# corners. MM6_WILY3_CLEAR=300 forces each MM3 endgame stage's clear ($F0 = 1) 300 frames after it loads.
+# Doc Spark (UP LEFT), Doc Needle (UP RIGHT), Doc Gemini (DOWN LEFT), Doc Shadow (DOWN RIGHT), each cleared,
+# STAGE SELECT on the password screen; then the centre reads BREAK MAN: START -> [H3] straight into Break
+# Man (cleared) -> MM3's Gamma scene (mm6_scene3.c) -> Wily 1 from its start (~12950; the run ends in it).
+300 START
+305 -
+600 START
+605 -
+900 A
+905 -
+1200 START
+1205 -
+1500 SELECT
+1505 -
+1530 SELECT
+1535 -
+1560 SELECT
+1565 -
+1600 UP
+1605 -
+1630 LEFT
+1635 -
+1700 START
+1705 -
+3000 START
+3005 -
+3600 UP
+3605 -
+3630 RIGHT
+3635 -
+3700 START
+3705 -
+5000 START
+5005 -
+5600 DOWN
+5605 -
+5630 LEFT
+5635 -
+5700 START
+5705 -
+7000 START
+7005 -
+7600 DOWN
+7605 -
+7630 RIGHT
+7635 -
+7700 START
+7705 -
+9000 START
+9005 -
+9700 START
+9705 -

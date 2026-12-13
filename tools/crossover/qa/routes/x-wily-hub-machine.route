@@ -1,0 +1,44 @@
+# args: --mm2-stage wily5 --frames 4600
+# env: MM6_WILY2_CLEAR=300 MM6_WILY2_HUB=7F
+# Wily 5 after the 8 refights (mm6_wily2.c): MM6_WILY2_HUB=7F starts the hub with capsules 0-6 done
+# (only capsule 7's light shows); walk right off the centre platform onto capsule 7 (Crash Man, E0,BB):
+# beam out, Crash Man's arena (no READY: he beams down at x $20), the boss removed (MM6_WILY2_CLEAR=300):
+# the large health drops and the $7D return capsule appears where he stands, so it takes him at once ->
+# all 8 done: the gate room (page 1 = MM2 screen $28, wily_gate_mark_beaten), beamed into capsule 7, the
+# $7E gate's light at (80,3B) top centre; up through the gap onto the step at C0, a short jump into
+# capsule 6's niche (E8,84), left and up onto the block at A0 (AA,64), a short jump left into the gate
+# (8A,44): beam out, the Wily Machine room (page 2 = screen $29, wily_gate_enter_final): Mega Man beams
+# in at x $28 without READY, MM2's boss music $0B; the forced clear there goes black at once (MM2: no
+# beam-out, no fade) and chains to the castle map and Wily 6. Expected log (MM6_WILY2_TRACE=1,
+# frames from MM6_POS_LOG): capsule 7 2680, arena 2753, boss beaten 3053, return capsule 3054, gate
+# room 3125, gate 3502, Machine room 3559, Wily 5 clear 3859, Wily 6 4516.
+300 START
+305 -
+600 START
+605 -
+900 A
+905 -
+1200 START
+1205 -
+1500 UP
+1505 -
+1530 LEFT
+1535 -
+1600 START
+1605 -
+2600 RIGHT
+2720 -
+3250 LEFT
+3287 LEFT A
+3289 A
+3302 RIGHT A
+3312 -
+3330 RIGHT A
+3336 RIGHT
+3380 LEFT
+3402 LEFT A
+3428 A
+3440 -
+3470 LEFT A
+3482 LEFT
+3510 -

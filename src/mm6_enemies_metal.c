@@ -6,12 +6,14 @@
  * (timer or vx), so a link is valid only while that slot still holds the same
  * kind and points back (a dead object's slot becomes an explosion or item). */
 #include "mm6_enemies_ai.h"
+#include "mm6_crossover.h"
 #include <stdlib.h>
 
 /* MM2 PRG offsets (bank 0E) of tables read at runtime */
 #define MM2_RAIL_OFFSETS 0x39B25u      /* rail_platform_path_offset_table[3] */
 #define MM2_RAIL_LENS    0x39B3Cu      /* rail_platform_path_len_table[3] */
 #define MM2_RAIL_TARGET  0x39B43u      /* rail_platform_path_data: (target, dir) pairs */
+#define MM2_RAIL_WILY    0x39BBBu      /* rail_platform_wily_path_data: the same for paths 3-6 */
 #define MM2_SKY_PALETTES 0x3B629u      /* stage_palette_entries: 8 bytes per screen $0A-$0C */
 
 static int type_of(int slot) { return R(O_TYPE + slot); }
@@ -315,8 +317,10 @@ static void ai_mole_despawner(Obj *o)
 /* ---- Crash Man ---------------------------------------------------------- */
 /* $34 Neo Metall: hides (shielded) until the player is near, rises and fires
  * 3 shots, walks 20 frames, hides again. */
+void b2w_guts_met(Obj *o);
 static void ai_met(Obj *o)
 {
+    if (o->stage == MM6X_WILY2_FIRST + 2) { b2w_guts_met(o); return; }   /* [B2] MM2's Wily 3 branch: Guts-Dozer's Mets */
     uint8_t dmg = o->cls & 0x0F;
     o->cls = (uint8_t)(0x10 | dmg);
     if (o->phase == 0) en_shield(o);                          /* helmet: MM2 shield (flags bit 3), every side */
@@ -367,24 +371,26 @@ static void ai_met(Obj *o)
 
 /* $12 Rail lift: follows MM2's waypoint loop for its screen (4-6) at 0.895
  * px/f; phase = byte index of the current (target, dir) pair. Solid platform;
- * carries the player standing on it. */
+ * carries the player standing on it. Outside Crash Man's stage (Wily 4) MM2 takes
+ * path screen - $1B (3-6) from its Wily path table (rail_platform_ai). */
 static void ai_rail_lift(Obj *o)
 {
     o->cls = 0x50; o->hitbox = 0x4F;                          /* 24x8 box: MM2's 40-px landing range */
     en_loop_all(o);
     const uint8_t *m = en_mm2();
-    int idx = px(o->x) >> 8 & 0xFF;
-    idx -= 4;
-    if (!m || idx < 0 || idx > 2) { o->vx = o->vy = 0; return; }
-    unsigned off = m[MM2_RAIL_OFFSETS + idx], len = m[MM2_RAIL_LENS + idx];
+    int wily = mm6x_is_wily2(o->stage);
+    int idx = en_mm2_screen(o->stage, px(o->x) >> 8 & 0xFF);
+    idx -= wily ? 0x1B : 4;
+    if (!m || (wily ? idx < 3 || idx > 6 : idx < 0 || idx > 2)) { o->vx = o->vy = 0; return; }
+    unsigned off = m[MM2_RAIL_OFFSETS + idx], len = m[MM2_RAIL_LENS + idx], path = wily ? MM2_RAIL_WILY : MM2_RAIL_TARGET;
     if (o->phase >= (int)len) o->phase = 0;
-    int target = m[MM2_RAIL_TARGET + off + o->phase], dir = m[MM2_RAIL_TARGET + off + o->phase + 1] & 3;
+    int target = m[path + off + o->phase], dir = m[path + off + o->phase + 1] & 3;
     int at = (dir & 1) ? (px(o->x) & 0xFF) == target : px(o->y) == target;
     if (at) {
         o->x &= ~0xFF; o->y &= ~0xFF;
         o->phase += 2;
         if (o->phase >= (int)len) o->phase = 0;
-        dir = m[MM2_RAIL_TARGET + off + o->phase + 1] & 3;
+        dir = m[path + off + o->phase + 1] & 3;
     }
     o->vx = dir == 1 ? -0xE5 : dir == 3 ? 0xE5 : 0;
     o->vy = dir == 0 ? 0xE5 : dir == 2 ? -0xE5 : 0;
@@ -399,14 +405,19 @@ static void ai_rail_lift(Obj *o)
     W(O_INBOX + o->slot, 0);
 }
 
-/* $56 Palette changer: darkens the sky (BG palettes 2-3) for its screen 10-12. */
+/* $56 Palette changer: darkens the sky (BG palettes 2-3) for its screen 10-12; in Wily 3
+ * (MM2 stage $0A) BG palette 3's colours 1-3 go black (neo_metall_flip_ai). */
 static void ai_palette_changer(Obj *o)
 {
     o->hidden = 1; o->cls = 0;
     ignore_hits(o);
     const uint8_t *m = en_mm2();
     int scr = (px(o->x) >> 8) - 10;
-    if (m && scr >= 0 && scr <= 2) {
+    if (mm6x_mm2_stage(o->stage) == 0x0A) {
+        for (int i = 0x0D; i <= 0x0F; ++i) W(0x0360 + i, 0x0F);
+        W(0x46, 1);
+    } else if (mm6x_is_wily2(o->stage)) {
+    } else if (m && scr >= 0 && scr <= 2) {
         for (int i = 0; i < 8; ++i) W(0x0368 + i, m[MM2_SKY_PALETTES + scr * 8 + i]);
         W(0x46, 1);
     }

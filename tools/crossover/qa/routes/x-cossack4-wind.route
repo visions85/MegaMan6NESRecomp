@@ -1,0 +1,29 @@
+# args: --mm2-stage cossack1 --frames 3300
+# env: 
+# [H4] Cossack 1's snowfield (mm6_set4.c, MM4 bank $3C L_82C8 / L_92E7 / L_938F / L_93DB / L_946E): he stands
+# in the deep snow (y $94, legs behind the snow line $90) and walks at 0.5 px/f ($97.80 at 3000, $C9.80 at
+# 3100); at 3200 he is put above the snow mound of page 1 (top cells 6-7, $B0, solid), lands on it holding
+# Right (momentum = MM4 walk speed $014C, speed $1A; the 0.5 px/f snow and these mounds are what MM4 calls "wind": L_92CF pushes only on stage $01), walks, and from 3246 slides on with the momentum decaying every
+# 4th frame (by $1A, $19, ...) until he drops off the top's edge (x $87.78) onto the next step.
+300 START
+305 -
+600 START
+605 -
+900 A
+905 -
+1200 START
+1205 -
+1500 UP
+1505 -
+1530 LEFT
+1535 -
+1600 START
+1605 -
+2400 HOLD 03E5 1B
+2400 HOLD 00A9 09
+2900 RIGHT
+3200 POKE 046F 01
+3200 POKE 0486 62
+3200 POKE 04CB 40
+3230 RIGHT
+3246 -

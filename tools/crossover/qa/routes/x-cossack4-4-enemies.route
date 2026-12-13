@@ -1,0 +1,20 @@
+# args: --mm2-stage cossack4 --frames 4600
+# env: MM6_WILY4_PAGE=4@100,17@650,18@1200
+# [E4] cossack4 castle-only enemies: reloads at page 4 ($78 crawlers round the pipes), page 17 ($13 spring
+# walkers) and page 18 ($B9 hatches and critters).
+300 START
+305 -
+600 START
+605 -
+900 A
+905 -
+1200 START
+1205 -
+1500 UP
+1505 -
+1530 LEFT
+1535 -
+1600 START
+1605 -
+2400 HOLD 03E5 1B
+2400 HOLD 00A9 09

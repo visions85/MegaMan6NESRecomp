@@ -8,7 +8,7 @@
 /* one 8x8 sprite of a frame: offset of its top-left from the object (MM2 draws facing
  * left), MM2 tile number, OAM attribute (palette, $40 hflip, $80 vflip) */
 typedef struct { int8_t x, y; uint8_t chr, attr; } Mm2Spr;
-typedef struct { uint16_t spr; uint8_t n, dur; } Mm2Frame;      /* one anim id */
+typedef struct { uint32_t spr; uint8_t n, dur; } Mm2Frame;      /* one anim id ([S4] 32-bit: MM4 castle sprites from 0x10000) */
 /* hit_w/h: object box in px; contact: damage to the player; buster: MM2 base damage (x2 on Normal) */
 /* game 2: MM2 kind (one frame per MM2 anim id); game 3: MM3 kind of one stage, hp = MM3 hp,
  * anims = its MM3 animations (k_mm2_anim[anim..anim+nanims-1]) as runs of its frames */

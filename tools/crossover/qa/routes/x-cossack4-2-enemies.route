@@ -1,0 +1,20 @@
+# args: --mm2-stage cossack2 --frames 4600
+# env: MM6_WILY4_PAGE=1@100,3@700,7@1300
+# [E4] cossack2 castle-only enemies: reloads at page 1 ($C7/$CA ladder jaws), page 3 ($B9 hatch, $BA critters,
+# puffs) and page 7 ($B5 blinking blocks, their touch hurts).
+300 START
+305 -
+600 START
+605 -
+900 A
+905 -
+1200 START
+1205 -
+1500 UP
+1505 -
+1530 LEFT
+1535 -
+1600 START
+1605 -
+2400 HOLD 03E5 1B
+2400 HOLD 00A9 09

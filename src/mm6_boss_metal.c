@@ -12,6 +12,7 @@
  * object with phase CTRL) keeps MM2's 16-bit flip counter and pushes the
  * player 1 px/f while he stands on the belt row. */
 #include "mm6_enemies_ai.h"
+#include "mm6_wily2.h"
 #include <stdlib.h>
 
 enum { BODY = 0x86, BLADE = 0xA8 };
@@ -138,6 +139,7 @@ static void ai_belt(Obj *o)
     int x, y; en_player_pos(&x, &y);
     int room = px(o->x) & ~0xFF;
     if (x < room || x > room + 255 || R(O_HP + 0) & 0x80) return;
+    if (mm6_wily2_guest() >= 0) return;                     /* MM2's Wily 5 refight: the arena has no belt */
     if (y + PLAYER_FEET != BELT_Y || !en_solid(en_tile(o->stage, x, BELT_Y + 1))) return;
     if ((int8_t)R(O_VY + 0) < 0) return;                     /* leaving the floor */
     int dir = o->phase == CTRL_RIGHT ? 1 : -1;

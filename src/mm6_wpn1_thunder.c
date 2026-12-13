@@ -95,7 +95,7 @@ static void shot(Shot *o)
     } else o->loop = 1;
     o->x += o->vx; o->y += o->vy;
     if (wpn1_off(o)) { o->fate = 2; return; }
-    if (block_break(o)) return;
+    if (!wpn_foe() && block_break(o)) return;                      /* [B1b] a foe's beam breaks no block */
     wpn_hit_once(o, 0xE2, MASK);
 }
 

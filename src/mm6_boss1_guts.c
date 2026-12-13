@@ -32,6 +32,7 @@
  * stuns a grounded player (MM1 player state 2: 48 frames without control, a 0.E0 hop at its
  * start, drifting 0.125 px/f along his facing). */
 #include "mm6_boss1_shots.h"
+#include "mm6_crossover.h"   /* [B1c] mm6x_mm1_stage */
 
 static const uint8_t k_anims[] = {0x25, 0x2D, 0x2E, 0x30};
 #define NANIMS ((int)sizeof k_anims)
@@ -107,7 +108,7 @@ static void react(Obj *o, int reason)
     b1_dec44();
     o->fate = 2;
     if (o->phase & F1_ONESHOT) return;                        /* the ceiling rock: caught */
-    int x = px(o->x), y = px(o->y) & 0xFF, anim = en1_rd(7, 0xF836u + (unsigned)(o->stage - 32));
+    int x = px(o->x), y = px(o->y) & 0xFF, anim = en1_rd(7, 0xF836u + (unsigned)mm6x_mm1_stage(o->stage))   /* [B1c] by current_stage (refights) */;
     for (unsigned i = 0; i < 4; ++i) {                        /* place_block_quarter 7:F826 */
         int fx = x + en1_rd(7, 0xF826u + i), fy = (y + en1_rd(7, 0xF82Au + i)) & 0xFF;
         int s = en_spawn(o->stage, o->kd->type, fx, fy, o->right);

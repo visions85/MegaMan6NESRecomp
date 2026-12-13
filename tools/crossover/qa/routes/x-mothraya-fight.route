@@ -1,0 +1,58 @@
+# args: --mm2-stage cossack1 --frames 6200
+# env: MM6_WILY4_PAGE=18@100
+# Crossover regression [K4a]: Cossack 1 Mothraya. At frame 100 of the stage MM6_WILY4_PAGE reloads it at page
+# 18, the boss room; the player beams in, MM4's freeze (input locked, boss music), the body fades in on the
+# split layer in 4 steps, the bar fills (3150-3374), then the fight with RIGHT held (the player waits at the
+# right wall, hp held): walk / bob, aimed orbs, a crouch, slams on the right floor column (debris, the stamped
+# hole). A buster byte ($11) dropped into the core's inbox (slot 8) every 50 frames from 3400 drains the bar by
+# MM4's buster damage; at 0 MM4's death (black body, backdrop strobe 144 frames, the pose, teleport), then the
+# Cossack map.
+300 START
+305 -
+600 START
+605 -
+900 A
+905 -
+1200 START
+1205 -
+1500 UP
+1505 -
+1530 LEFT
+1535 -
+1600 START
+1605 -
+2400 HOLD 03E5 1B
+3375 RIGHT
+3400 POKE 0574 11
+3450 POKE 0574 11
+3500 POKE 0574 11
+3550 POKE 0574 11
+3600 POKE 0574 11
+3650 POKE 0574 11
+3700 POKE 0574 11
+3750 POKE 0574 11
+3800 POKE 0574 11
+3850 POKE 0574 11
+3900 POKE 0574 11
+3950 POKE 0574 11
+4000 POKE 0574 11
+4050 POKE 0574 11
+4100 POKE 0574 11
+4150 POKE 0574 11
+4200 POKE 0574 11
+4250 POKE 0574 11
+4300 POKE 0574 11
+4350 POKE 0574 11
+4400 POKE 0574 11
+4450 POKE 0574 11
+4500 POKE 0574 11
+4550 POKE 0574 11
+4600 POKE 0574 11
+4650 POKE 0574 11
+4700 POKE 0574 11
+4750 POKE 0574 11
+4800 POKE 0574 11
+4850 POKE 0574 11
+4900 POKE 0574 11
+4950 POKE 0574 11
+5000 POKE 0574 11

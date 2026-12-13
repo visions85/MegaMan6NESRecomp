@@ -114,6 +114,22 @@ int mm6x4_layer_shown(void);
  * of stage k is shown or it has no rule. */
 int mm6x4_layer_y(int k, int x, int y);
 
+/* [C3] splits for an outside owner while no layer is shown (mm6_scene3.c: MM3's ending in MM6's
+ * castle-map screen). The owner sets $F4 = 1, $0677 = MM6_IRQ_A_ROW24, $0672 = line of split 0 - 1 at
+ * frame_end; each IRQ then runs as a mod-written split of the [S] chain: from screen line `line` on,
+ * nametable nt (0-3), pixel row y, x. fn returns the splits in effect (n = 0: none), from state the
+ * owner keeps (its savestate record). */
+typedef struct { uint8_t line, nt, y, x; } Mm6x4ExtSplit;
+typedef const Mm6x4ExtSplit *(*Mm6x4ExtSplits)(int *n);
+void mm6x4_layer_ext(Mm6x4ExtSplits fn);
+/* [H3] a second outside owner, asked when the first returns none (MM3 Wily 3's conveyor strips, Doc
+ * Needle's Giant Met: mm6_set3.c); an outside chain may have up to MM6X4_EXT_SPLITS splits. While its
+ * splits are in play ($F4 set by the owner) MM6's terrain probe skips Blizzard Man's split offset. */
+#define MM6X4_EXT_SPLITS 8
+void mm6x4_layer_ext2(Mm6x4ExtSplits fn);
+/* [C4] a third outside owner, asked when the first two return none (mm6_scene4.c: MM4's ending) */
+void mm6x4_layer_ext3(Mm6x4ExtSplits fn);
+
 /* mm6_crossover4.c */
 void mm6x4_layer_frame(int k);   /* frame_end, crossover stage k chosen */
 void mm6x4_layer_register(void);

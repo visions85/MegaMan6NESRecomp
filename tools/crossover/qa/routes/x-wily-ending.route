@@ -1,0 +1,26 @@
+# args: --mm2-stage wily6 --frames 14000
+# env: MM6_WPN_BEATEN=FF MM6_WILY2_CLEAR=300
+# MM2's ending (mm6_ending2.c): Wily 6 starts from the select (as x-wily6-start), MM6_WILY2_CLEAR=300
+# forces its stage clear ~300 frames after the load (~2680): the castle is marked cleared, MM6's
+# castle-map screen runs (CDBD) and MM2's ending plays in it from ~2696: 187 black frames, the
+# seasons (sky / ground cross-fades, ~3140-6860), 9 black frames, STAFF and the 8 robot masters
+# (~6874-9534), the staff roll, "PRESENTED BY CAPCOM U.S.A." waiting for START from ~13260
+# (10564 frames after the start). START at 13400 -> back to the stage select's MM2 page (~13409)
+# with the centre cell reading "DR. WILY CLEAR". Frame-identical to MM2's own ending (x >= 8) with
+# MM6_ENDING2_FC=BD (MM2's frame counter in that comparison run), see the report of 2026-12-11.
+300 START
+305 -
+600 START
+605 -
+900 A
+905 -
+1200 START
+1205 -
+1500 UP
+1505 -
+1530 LEFT
+1535 -
+1600 START
+1605 -
+13400 START
+13405 -

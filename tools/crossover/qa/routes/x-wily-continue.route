@@ -1,0 +1,28 @@
+# args: --frames 6500
+# env: MM6_WPN_BEATEN=FF
+# MM2 Wily Castle game over (mm6_wily2.c): enter Wily 1 from the MM2 centre cell (castle intro and
+# map, Wily 1 loads ~3229), chain to Wily 2 (POKE $F0 = 1 at 3400; Wily 2 loads ~4045), $06B0 (Atomic Fire) poked to 05, then the last life lost (lives 0, HP $80): password screen,
+# continue menu, CONTINUE (DOWN, START) restarts Wily 2 from its start with no map, weapons refilled
+# ($06B0 back to $1B). Menu ~4900, CONTINUE chosen at 5160 (DOWN, START), Wily 2 again ~5250.
+300 START
+305 -
+600 START
+605 -
+900 A
+905 -
+1200 START
+1205 -
+1500 SELECT
+1505 -
+1530 SELECT
+1535 -
+1600 START
+1605 -
+3400 POKE 00F0 01
+4300 POKE 06B0 05
+4300 POKE 00A9 00
+4310 POKE 03E5 80
+5100 DOWN
+5105 -
+5160 START
+5165 -

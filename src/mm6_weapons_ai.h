@@ -107,6 +107,10 @@ enum {
     W_MISC = 0x06F9,          /* weapon use: 7 bytes */
 };
 
+/* [B1b] a foe call runs now (mm6_weapons.h "foe": an enemy owns the weapon; its only target is Mega Man
+ * as "slot 0"); wpn_mine(s): shot slot s is the caller's side's (the player's outside a foe call) */
+int wpn_foe(void);
+int wpn_mine(int s);
 /* Platform objects (Rush, MM2 Items 1-3): a solid MM6 object (class 5) in an
  * enemy slot 8-$15, where MM6's player collision (38:8F96) finds it. Its AI
  * is the weapon's WpnDef.platform(slot), run every frame from the object loop
@@ -229,8 +233,9 @@ static inline int wpn_hit_once(const Shot *o, uint8_t shot, uint16_t mask)
 {
     int m = R(mask) | R(mask + 1) << 8, n = 0;
     for (int t = wpn_target(o, 0x15); t >= 0; t = wpn_target(o, t - 1)) {
-        if (m >> (t - 8) & 1) continue;
-        m |= 1 << (t - 8);
+        int b = t >= 8 ? t - 8 : 15;                  /* [B1b] t = 0: Mega Man in a foe call */
+        if (m >> b & 1) continue;
+        m |= 1 << b;
         n += wpn_hit(t, shot);
     }
     W(mask, m); W(mask + 1, m >> 8);

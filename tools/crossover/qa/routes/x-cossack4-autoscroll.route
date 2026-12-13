@@ -1,0 +1,23 @@
+# args: --mm2-stage cossack3 --frames 3460
+# env: 
+# [H4] Cossack 3's autoscroll (mm6_set4.c, MM4 fixed L_C98F): from the stage start (hp held) Mega Man walks right
+# a step (the camera leaves the section start), then stands still: the camera moves on 1 px every other frame
+# (0.5 px/f: $56 $1A at 2950, $33 at 3000) and from ~3150 the left wall (camera + $10) pushes him (x = cam + $10).
+300 START
+305 -
+600 START
+605 -
+900 A
+905 -
+1200 START
+1205 -
+1500 UP
+1505 -
+1530 LEFT
+1535 -
+1600 START
+1605 -
+2400 HOLD 03E5 1B
+2400 HOLD 00A9 09
+2900 RIGHT
+2905 -

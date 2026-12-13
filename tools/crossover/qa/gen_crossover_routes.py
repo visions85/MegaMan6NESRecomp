@@ -25,6 +25,13 @@ STAGES = ["heat", "air", "wood", "bubble", "quick", "flash", "metal", "crash",
           "bright", "toad", "drill", "pharaoh", "ring", "dust", "dive", "skull",
           "gravity", "wave", "stone", "gyro", "star", "charge", "napalm", "crystal",
           "cut", "ice", "bomb", "fire", "elec", "guts"]
+WILY = ["wily1", "wily2", "wily3", "wily4", "wily5", "wily6"]   # MM2 Wily 1-6: start routes only (no bosses yet)
+# [S3] MM3's endgame: the Doc stages' boss routes start in the corridor (stage pages - 2: the last three
+# rooms are door A's room, the corridor, the boss room) without the hit check (the second Doc Robot is MM6's
+# stock boss, which the enemy trace does not count); Break Man (x-break3: one room, the fight) and Wily 1-6:
+# start routes only (their bosses are stand-ins).
+DOC3 = ["docneedle", "docgemini", "docspark", "docshadow"]
+MM3X = ["break3", "wily3-1", "wily3-2", "wily3-3", "wily3-4", "wily3-5", "wily3-6"]
 SELECT = ["300 START", "305 -", "600 START", "605 -", "900 A", "905 -", "1200 START", "1205 -",
           "1500 UP", "1505 -", "1530 LEFT", "1535 -", "1600 START", "1605 -"]
 FRAMES = 5000
@@ -94,11 +101,19 @@ def main():
     a.add_argument("--only", default="")
     a.add_argument("--last", default="", help="STAGE=PAGE,...: the last page to try (default: the stage's last page)")
     o = a.parse_args()
-    stages = o.only.split(",") if o.only else STAGES
+    stages = o.only.split(",") if o.only else STAGES + WILY + DOC3 + MM3X
     last = dict(kv.split("=") for kv in o.last.split(",") if kv)
     routes = os.path.join(HERE, "routes")
     def job(stage):
-        write(os.path.join(routes, f"x-{stage}-start.route"), start_route(stage))
+        write(os.path.join(routes, f"x-{stage}.route" if stage == "break3" else f"x-{stage}-start.route"), start_route(stage))
+        if stage in WILY or stage in MM3X:
+            return stage, 0, None, 0
+        if stage in DOC3:
+            tmp = os.path.join(routes, f".pages-{stage}.tmp")
+            page = int(last[stage]) if stage in last else pages_of(o.bin, o.rom_dir, stage, tmp) - 2
+            if stage not in last: os.remove(tmp)
+            write(os.path.join(routes, f"x-{stage}-boss.route"), boss_route(stage, page))
+            return stage, page, page, 0
         guess = int(last[stage]) if stage in last else pages_of(o.bin, o.rom_dir, stage, os.path.join(routes, f".pages-{stage}.tmp")) - 1
         if stage not in last: os.remove(os.path.join(routes, f".pages-{stage}.tmp"))
         page, hits = pick_boss_page(o.bin, o.rom_dir, stage, guess, os.path.join(routes, f"x-{stage}-boss.route"))

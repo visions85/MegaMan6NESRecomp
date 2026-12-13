@@ -213,7 +213,7 @@ static inline int b1_proj(Obj *o, B1React react)
     if (reason >= 0) react(o, reason);
     if (o->fate) return 0;
     flags = o->phase & 0x1F;
-    o->cls = (flags & F1_CONTACT) ? (uint8_t)(0xD0 | en1_rd(7, 0xFEBBu + (unsigned)(o->stage - 32))) : 0;
+    o->cls = (flags & F1_CONTACT) ? (uint8_t)(0xD0 | en1_rd(7, 0xFEBBu + (unsigned)(o->kd->type - 0x80))   /* [B1c] $FEBB[game_mode] (refights) */) : 0;
     o->hitbox = (uint8_t)en_hitbox(2 * b1_hw(o->aux), 2 * b1_hh(o->aux));
     o->hp = 0;
     b1_proj_draw(o);

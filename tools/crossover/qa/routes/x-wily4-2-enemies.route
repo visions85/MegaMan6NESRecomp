@@ -1,0 +1,21 @@
+# args: --mm2-stage wily4-2 --frames 4100
+# env: MM6_WILY4_PAGE=8@100,15@700
+# [E4] wily4-2 castle-only enemies: reloads at page 8 ($43 Eddie: the player put near him (POKE), he rears,
+# tosses an item ($44, an MM6 item when it lands) and flies off) and page 15 ($B9 hatches).
+300 START
+305 -
+600 START
+605 -
+900 A
+905 -
+1200 START
+1205 -
+1500 UP
+1505 -
+1530 LEFT
+1535 -
+1600 START
+1605 -
+2400 HOLD 03E5 1B
+2400 HOLD 00A9 09
+2915 POKE 0486 50

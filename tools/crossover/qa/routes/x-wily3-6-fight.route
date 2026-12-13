@@ -1,0 +1,28 @@
+# args: --mm2-stage wily3-6 --mm2-checkpoint 2400:2 --frames 6600
+# env: MM6_WPN_BEATEN=1000 MM6_WPN_EQUIP=13
+# [W3b] Wily 6 Gamma (restart on page 2), player hp held: CHR $6C/$6E, the fade, bar, phase 1 (bombs, shot pairs), hp poked to 13 at 3600 -> the explosion and the 27-frame slide into the phase-2 split (head band, static body, the hand / spike strip at x = $6A with the kill zones), phase 2 killed by real Top Spin contact (player placed under the head at 4170, x $80 y $88, a spin jump, then y $50 into the head box: 7 contact hits of 2 from hp 13, MM3's row $E9 = 2 for Top Spin), Wily falls, the debris scene with string 10, $F0 = 1 -> MM3's ending.
+
+300 START
+305 -
+600 START
+605 -
+900 A
+905 -
+1200 START
+1205 -
+1500 UP
+1505 -
+1530 LEFT
+1535 -
+1600 START
+1605 -
+2410 POKE 03E5 80
+2800 HOLD 03E5 1B
+3600 POKE 03ED 0D
+4170 POKE 0486 80
+4170 POKE 04CB 88
+4170 A
+4174 A+B
+4178 A
+4178 POKE 04CB 50
+4200 -

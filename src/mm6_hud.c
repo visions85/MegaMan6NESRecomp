@@ -9,6 +9,7 @@
 #define R(a) cyc_mod_peek((uint16_t)(a))
 #define P(a,v) cyc_mod_poke((uint16_t)(a),(uint8_t)(v))
 enum { BAR=8*56 };
+int mm6_boss4w_bar_row(void) __attribute__((weak));
 typedef struct {char magic[4];uint8_t valid,boss_on,character[2],colors[2][8],boss_colors[4],meters[2][2][BAR],boss[BAR];} Hud;
 static Hud B,F;
 void mm6_hud_power(void){memset(&B,0,sizeof B);memset(&F,0,sizeof F);}
@@ -40,7 +41,8 @@ void mm6_hud_capture(void){
         else if(form==1 || form==2)ok=ok && meter(next.meters[seat][1],mm6_coop_read(seat,form==1?0x9C:0xA5),form==1?32:40,0);
     }
     next.boss_on=R(0x642)!=0;
-    if(next.boss_on){for(int i=0;i<4;i++)next.boss_colors[i]=R(0x37C+i);ok=ok && meter(next.boss,R(0x3ED),16,3);}
+    if(next.boss_on){int row=mm6_boss4w_bar_row?mm6_boss4w_bar_row():3;   /* MM4 WM4 / capsule: row 2 (mm6_boss4w_capsule.c) */
+        for(int i=0;i<4;i++)next.boss_colors[i]=R(0x370+row*4+i);ok=ok && meter(next.boss,R(0x3ED),16,row);}
     if(ok){next.valid=1;B=next;}
 }
 void mm6_hud_latch(void){F=B;}

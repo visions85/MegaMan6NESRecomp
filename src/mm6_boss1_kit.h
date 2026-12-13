@@ -12,7 +12,7 @@
  *   timer = anim_frame $0441 (hi nibble the anim state, lo nibble its tick), exactly as MM1's
  *   aux   = anim_ctrl $0641 (hi nibble: the variant added to the anim id; lo: frames left)
  *   vx    = x speed $04C1/$04E1 (8.8 magnitude), vy = y speed (MM1 yvel negated)
- *   en_stage_ram() bytes 10-13 (K_ANIM, K_44, K_3F, K_43): the anim id $0401 and the boss
+ *   en_stage_ram() bytes 8-11 (K_ANIM, K_44, K_3F, K_43): the anim id $0401 and the boss
  *   globals $44 / $3F / $43 bits 0-3 (MM1 zero page; set on the body's first frame).
  * Projectiles (every other slot of the boss's kind, MM1 slots $10+):
  *   phase = $80 | MM1 flags bits 0-4 (bit 0 tile collision, bit 1 contact, bit 3 one-shot anim,
@@ -23,12 +23,13 @@
 #define MM6_BOSS1_KIT_H
 #include "mm6_enemies_ai.h"
 #include "mm6_music.h"
+#include "mm6_crossover.h"   /* [B1c] mm6x_mm1_stage */
 #include <stdint.h>
 
 #define K_DIR 0x40
 #define K_NOGRAV 0x20
 #define K_PROJ 0x80
-enum { K_ANIM = 10, K_44 = 11, K_3F = 12, K_43 = 13 };
+enum { K_ANIM = 8, K_44 = 9, K_3F = 10, K_43 = 11 };   /* [B1c] were 10-13: 12-13 are mm6_boss1w.c's on the Wily stages (refights) */
 enum { KF_TILE = 0x01, KF_CONTACT = 0x02, KF_ONESHOT = 0x08, KF_GRAVITY = 0x10 };
 enum { KR_DONE = 0, KR_OFFSCREEN = 1, KR_WALL = 3, KR_VERT = 4 };   /* entity_reaction reasons ($53) */
 
@@ -202,7 +203,9 @@ static inline int k_spawn(const Obj *o, int rec)
  * velocity row 8 then yvel sub $08, flags $08 (one-shot, facing left), anim_frame 1 */
 static inline void k_spark(const Obj *o)
 {
-    int y = (k_y(o) - en1_rd(7, 0xC989u + (unsigned)(o->stage - 32))) & 0xFF;
+    int st = mm6x_mm1_stage(o->stage);                 /* [B1c] by current_stage (refights: 7 / 9) */
+    if (st == 6 || st == 9) return;                    /* [B1c] MM1: no spark on Wily 1 / Wily 4 */
+    int y = (k_y(o) - en1_rd(7, 0xC989u + (unsigned)st)) & 0xFF;
     int s = en_spawn(o->stage, o->kd->type, px(o->x), y, 0);
     if (s < 0) return;
     int yv, xv;
@@ -265,7 +268,7 @@ static inline int k_proj(Obj *o, KReact react)
     }
     if (o->fate) return 0;
     flags = o->phase & 0x1F;
-    o->cls = (flags & KF_CONTACT) ? (uint8_t)(0xD0 | (en1_rd(7, 0xFEBBu + (unsigned)(o->stage - 32)) & 0x0F)) : 0;
+    o->cls = (flags & KF_CONTACT) ? (uint8_t)(0xD0 | (en1_rd(7, 0xFEBBu + (unsigned)(o->kd->type - 0x80)) & 0x0F)) : 0;
     o->hitbox = (uint8_t)en_hitbox(2 * k_hw(o->aux), 2 * k_hh(o->aux));
     en_anim_hold(o, o->aux, o->timer >> 4);
     o->timer = k_anim_step(o->timer, o->aux);

@@ -26,8 +26,8 @@ static int fire(int k)
 
 static int gravity(void)
 {
-    int stage = mm6_crossover_mm2_current(), x, y;
-    if (stage < 0 || R(0x51) != 0) return 0x41;
+    int stage = mm6_crossover_current(), x, y;      /* an MM2 stage (Wily 3's water too) */
+    if (stage < 0 || !mm6x_is_game(stage, 2) || R(0x51) != 0) return 0x41;
     wpn_player_pos(&x, &y);
     return mm6_crossover_mm2_tile(stage, x, y) == 8 ? 0x1F : 0x41;
 }

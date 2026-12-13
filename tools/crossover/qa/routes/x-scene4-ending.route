@@ -1,0 +1,24 @@
+# args: --mm2-stage bright --frames 17400
+# env: MM6_SCENE4=ending MM6_SCENE4_AT=2400
+# MM4's ending (bank $1B, mm6_ending4.c) from Bright Man's stage at 2400: the launch from Wily's castle
+# (fade-in 2480), the credits flight with MM4's IRQ split at line $60 and the teletype credits (4145), the
+# sunrise (~9900), the boss recap (10387), the staff crawl (14677), the finale (~16400; fireworks ~16490).
+# START at 16700 returns (fade out), then MM6's stage select on the MM4 page (~16730). Without the press
+# the finale returns by itself 600 frames after the fireworks start (17092). Frame-identical to the MM4
+# recomp from the launch's fade-in except scanline 96 in the credits flight (MM4's mid-line fine-X write).
+300 START
+305 -
+600 START
+605 -
+900 A
+905 -
+1200 START
+1205 -
+1500 UP
+1505 -
+1530 LEFT
+1535 -
+1600 START
+1605 -
+16700 START
+16705 -

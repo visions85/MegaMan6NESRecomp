@@ -1,0 +1,21 @@
+# args: --mm2-stage cut --frames 9000
+# env: MM6_SCENE1=ending MM6_SCENE1_AT=2400
+# MM1's ending (bank 6 ending_main, stage $0B: mm6_ending1.c) from Cut Man's stage at 2400: the text pages,
+# the walk home with the cast and the staff lines, the leap, the closing card; START at 8600 returns to
+# MM6's stage select on the MM1 page.
+300 START
+305 -
+600 START
+605 -
+900 A
+905 -
+1200 START
+1205 -
+1500 UP
+1505 -
+1530 LEFT
+1535 -
+1600 START
+1605 -
+8600 START
+8605 -

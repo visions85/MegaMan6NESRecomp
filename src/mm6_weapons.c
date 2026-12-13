@@ -43,6 +43,8 @@
 #include "mm6_enemies.h"
 #include "mm6_proto.h"
 #include "mm6_world.h"
+#include "mm6_wily2.h"
+#include "mm6_wily3.h"
 #include "mod_function_hooks.h"
 #include "mod_savestate.h"
 #include <stdio.h>
@@ -92,6 +94,17 @@ static uint8_t s5_cur, s5_en[SHARED_N], s5_letters, s_stash, s1_magnet;
  * the object type it was frozen as (a new object in the slot is not frozen) */
 #define FRZ_N 14
 static uint8_t s1_frz[FRZ_N], s1_frz_type[FRZ_N];
+/* [B1b] hostile owner (mm6_weapons.h "foe"; the Copy Robot, mm6_boss1w_copy.c). Savestate record
+ * "mm6.wpnfoe": f_mask bit s = shot slot s (1-7) belongs to the foe; f_owner = its enemy slot (0 none);
+ * f_proxy = the enemy slot MM6's contact check meets when a foe shot touches Mega Man; f_dmg its damage;
+ * f_new / f_held = the foe's pad this frame (wpn_buttons_new / _held in a foe call); f_bank = the foe's
+ * copy of the weapon-wide RAM $06F2-$06FF (W_TIMER .. W_MISC), swapped in for a foe call so the player's
+ * own weapon state is never touched. s_foe (frame-local, 0 between calls) = a foe call runs now; s_foe_x
+ * = the x of the foe shot being run (the knockback side). With f_mask = 0 nothing below changes. */
+#define F_BANK 0x06F2
+#define F_BANK_N 14
+static uint8_t f_mask, f_owner, f_proxy, f_dmg, f_new, f_held, f_bank[F_BANK_N];
+static int s_foe, s_foe_x;
 /* menu: page shown (0 MM6, 1 MM2, 2 MM3, 3 Rush, 4 MM2 items, 5 MM4, 6 MM5, 7 MM1), weapon chosen
  * there (applied after the close), page 1's $0689-$0691 while another page
  * shows (savestate) */
@@ -243,13 +256,20 @@ static int kind_index(int k, int kind) { return k_wpn[k - 1].kind + kind; }
 int wpn_frames(int k, int kind) { return k_wpn_kind[kind_index(k, kind)].frames; }
 int wpn_dur(int k, int kind, int anim) { const WpnKind *kd = &k_wpn_kind[kind_index(k, kind)]; return k_wpn_frame[kd->frame + anim].dur; }
 
-void wpn_player_pos(int *x, int *y) { *x = R(O_XPAGE) << 8 | R(O_X); *y = R(O_Y); }
-int wpn_player_right(void) { return (R(O_FLAGS) & 0x40) != 0; }
-int wpn_buttons_new(void) { return R(0x42); }
-int wpn_buttons_held(void) { return R(0x40); }
+/* [B1b] in a foe call "the player" is the foe: its slot's position / facing, its pad */
+void wpn_player_pos(int *x, int *y)
+{
+    int s = s_foe && f_owner ? f_owner : 0;
+    *x = R(O_XPAGE + s) << 8 | R(O_X + s); *y = R(O_Y + s);
+}
+int wpn_player_right(void) { return (R(O_FLAGS + (s_foe && f_owner ? f_owner : 0)) & 0x40) != 0; }
+int wpn_buttons_new(void) { return s_foe ? f_new : R(0x42); }
+int wpn_buttons_held(void) { return s_foe ? f_held : R(0x40); }
+int wpn_foe(void) { return s_foe; }
 /* 38:8605: $96 = E12C[$9B*8 | $94] (the player's shooting frameset), negative = cannot shoot */
 int wpn_can_shoot(void)
 {
+    if (s_foe) return 1;                                        /* [B1b] the foe's own AI decides */
     uint8_t v = (uint8_t)mm6_controls_prg(0x3F, 0xE12C + ((R(0x9B) << 3 | R(0x94)) & 0xFF));
     W(0x96, v);
     return v < 0x80;
@@ -258,7 +278,7 @@ int wpn_energy(int k) { uint8_t e = en_get(k); return e >= 0x80 ? -1 : e; }
 void wpn_use(int k, int units)
 {
     int e = wpn_energy(k);
-    if (e < 0) return;
+    if (e < 0 || s_foe) return;                                 /* [B1b] the foe never spends the player's energy */
     e -= units;
     en_set(k, e < 0 ? 0xFF : e);   /* MM6: negative = empty (9E8E) */
 }
@@ -285,11 +305,22 @@ static int is_ours(int s)
     return R(O_TYPE + s) == CARRIER && (b == BANK_ALIAS || b == BANK4_ALIAS || b == BANK5_ALIAS || b == BANK1_ALIAS || b == EXPL_BANK) &&
            R(S_KIND + s - 1);
 }
+/* [B1b] a foe shot / a shot of the caller's side (the player's outside a foe call, the foe's in one) */
+static int foe_slot(int s) { return s >= 1 && s <= 7 && (f_mask >> s & 1) && is_ours(s); }
+static int mine(int s) { return is_ours(s) && foe_slot(s) == s_foe; }
+int wpn_mine(int s) { return s >= 1 && s <= 7 && mine(s); }
+static void foe_swap(void)
+{
+    for (int i = 0; i < F_BANK_N; ++i) { uint8_t t = R(F_BANK + i); W(F_BANK + i, f_bank[i]); f_bank[i] = t; }
+}
+static void foe_enter(void) { foe_swap(); s_foe = 1; }
+static void foe_leave(void) { s_foe = 0; foe_swap(); }
+static int shot_run(int s);
 int wpn_count(int k, int kind)
 {
     int n = 0;
     for (int s = 1; s <= 7; ++s) {
-        if (!is_ours(s) || R(S_AUX + s - 1) == EXPL_MARK) continue;   /* wpn_explosion_at's are not shots */
+        if (!mine(s) || R(S_AUX + s - 1) == EXPL_MARK) continue;   /* wpn_explosion_at's are not shots */
         int ki = R(S_KIND + s - 1) - 1;
         n += kind < 0 ? ki >= k_wpn[k - 1].kind && ki < k_wpn[k - 1].kind + k_wpn[k - 1].nkinds : ki == kind_index(k, kind);
     }
@@ -314,7 +345,7 @@ void wpn_set_speed(int s, int vx, int vy)
 int wpn_spawn(int k, int kind, int x, int y, int right, uint8_t shot, int hitbox, int first, int last)
 {
     for (int s = last; s >= first && s >= 1; --s) {
-        if (s > 7 || R(O_TYPE + s)) continue;
+        if (s > 7 || (R(O_TYPE + s) && (s_foe || !foe_slot(s)))) continue;   /* [B1b] the player's shot takes a foe shot's slot */
         int ki = kind_index(k, kind);
         W(O_TYPE + s, CARRIER); W(O_CONT_LO + s, 0xF7); W(O_CONT_HI + s, 0x9A); W(O_BANK + s, 0x38);
         W(O_SPRBANK + s, alias_of(ki)); W(O_FLAGS + s, right ? 0x40 : 0); W(0x03FC + s, 0xFF);
@@ -326,6 +357,7 @@ int wpn_spawn(int k, int kind, int x, int y, int right, uint8_t shot, int hitbox
         wpn_set_speed(s, 0, 0);
         W(0x03E5 + s, 0);
         set_frameset(s, ki, s_fs_base[ki]);
+        f_mask = (uint8_t)(s_foe ? f_mask | 1 << s : f_mask & ~(1 << s));   /* [B1b] whose shot */
         return s;
     }
     return -1;
@@ -342,7 +374,7 @@ int wpn_solid(int x, int y)
     int c = t.flags >> 4;
     return c == 1 || c == 5;
 }
-void wpn_set_frozen(int on) { W(W_FROZEN, on ? (on == 2 ? 2 : 1) : 0); }
+void wpn_set_frozen(int on) { if (s_foe) return; W(W_FROZEN, on ? (on == 2 ? 2 : 1) : 0); }
 int wpn_frozen(void) { return R(W_FROZEN) != 0; }
 /* MM2: Flash Man is immune to his own weapon (the only object not stopped).
  * MM3 Spark Shock: a shock of its second sprite kind ($9D) holds the slot
@@ -421,9 +453,28 @@ int mm6_weapons_freezes(int slot)
 }
 
 /* ---- MM4 helpers ------------------------------------------------------------ */
+/* [B1b] a foe call's only target is Mega Man, as "slot 0": wpn_target / wpn_target_box return 0 when the box
+ * touches him (from >= 0), wpn_hittable(0) is 1, wpn_hit(0, ..) hurts him through the foe's proxy object */
+static int foe_touch(int x, int y, int hw, int hh)
+{
+    if (R(O_TYPE) != 0x04 || y < 0 || y > 0xEF) return 0;
+    int h = R(O_HITBOX) < 0x69 ? R(O_HITBOX) : 0x05;
+    int dx = (R(O_XPAGE) << 8 | R(O_X)) - x, dy = R(O_Y) - y;
+    return abs(dx) <= hw + s_hbw[h] && abs(dy) <= hh + s_hbh[h];
+}
+static void foe_hurt(void)
+{
+    int s = f_proxy;
+    if (s < 8 || s > 0x15 || !R(O_TYPE + s)) return;
+    int px = R(O_XPAGE) << 8 | R(O_X), x = px + (s_foe_x < px ? -3 : 3);   /* knocked away from the shot */
+    W(O_XPAGE + s, x >> 8); W(O_X + s, x); W(O_YPAGE + s, R(O_YPAGE)); W(O_Y + s, R(O_Y));
+    W(O_CLASS + s, 0xD0 | (f_dmg & 0x0F)); W(O_HITBOX + s, 0x05);
+    W(O_TIMER + s, 2);                                          /* (the proxy keeps the class 2 of its frames) */
+}
 int wpn_target(const Shot *o, int from)
 {
     int h0 = o->hitbox < 0x69 ? o->hitbox : 0x05, bw = s_hbw[h0], bh = s_hbh[h0], x = wpx(o->x), y = wpx(o->y);
+    if (s_foe) return from >= 0 && foe_touch(x, y, bw, bh) ? 0 : -1;
     for (int t = from > 0x15 ? 0x15 : from; t >= 8; --t) {
         if (!hittable(t)) continue;
         int h = R(O_HITBOX + t), dx = (R(O_XPAGE + t) << 8 | R(O_X + t)) - x, dy = R(O_Y + t) - (y & 0xFF);
@@ -433,6 +484,7 @@ int wpn_target(const Shot *o, int from)
 }
 int wpn_hit(int t, uint8_t shot)
 {
+    if (s_foe) { if (t == 0 && shot) foe_hurt(); return t == 0 && shot; }
     int c = R(O_CLASS + t) >> 4;
     if (c == 2 || c == 3 || c == 6 || c == 8) { SOUND(0x27); return 0; }   /* shields: MM4's tink */
     W(O_INBOX + t, shot);
@@ -441,7 +493,7 @@ int wpn_hit(int t, uint8_t shot)
 int wpn_find(int k, int kind, int phase)
 {
     for (int s = 1; s <= 7; ++s) {
-        if (!is_ours(s) || R(S_AUX + s - 1) == EXPL_MARK) continue;
+        if (!mine(s) || R(S_AUX + s - 1) == EXPL_MARK) continue;
         int ki = R(S_KIND + s - 1) - 1;
         if (ki < k_wpn[k - 1].kind || ki >= k_wpn[k - 1].kind + k_wpn[k - 1].nkinds) continue;
         if ((kind < 0 || ki == kind_index(k, kind)) && (phase < 0 || R(O_PHASE + s) == phase)) return s;
@@ -453,11 +505,12 @@ void wpn_kill(int s)
     if (s < 1 || s > 7) return;
     W(O_TYPE + s, 0); W(0x03FC + s, 0xFF); W(S_KIND + s - 1, 0); W(S_AUX + s - 1, 0);
 }
-int wpn_hittable(int t) { return t >= 8 && t <= 0x15 && hittable(t); }
+int wpn_hittable(int t) { if (s_foe) return t == 0 && R(O_TYPE) == 0x04; return t >= 8 && t <= 0x15 && hittable(t); }
 int wpn_hb_w(int id) { return id >= 0 && id < 0x69 ? s_hbw[id] : 0; }
 int wpn_hb_h(int id) { return id >= 0 && id < 0x69 ? s_hbh[id] : 0; }
 int wpn_target_box(int x, int y, int hw, int hh, int from, int any)
 {
+    if (s_foe) return from >= 0 && foe_touch(x, y, hw, hh) ? 0 : -1;
     for (int t = from > 0x15 ? 0x15 : from; t >= 8; --t) {
         int c = R(O_CLASS + t) >> 4, h = R(O_HITBOX + t);
         if (any ? !R(O_TYPE + t) || !R(O_CLASS + t) || c == 5 || c == 7 || h >= 0x69 || is_plat(t) : !hittable(t)) continue;
@@ -489,7 +542,7 @@ static const uint8_t k_mm4_boss_shot[8] = {0x8C, 0x00, 0x83, 0x85, 0x76, 0x7A, 0
 int wpn4_barrier_boss_shot(const Shot *o, int *destroy)
 {
     int st = mm6_crossover_current();
-    if (st < 16 || st > 23 || R(0x51) || !k_mm4_boss_shot[st - 16] || mm6_enemies_boss_type(st) < 0) return -1;
+    if (s_foe || st < 16 || st > 23 || R(0x51) || !k_mm4_boss_shot[st - 16] || mm6_enemies_boss_type(st) < 0) return -1;
     int h0 = o->hitbox < 0x69 ? o->hitbox : 0x05, x = wpx(o->x), y = wpx(o->y);
     for (int t = 0x15; t >= 9; --t) {
         if (R(O_TYPE + t) != mm6_enemies_boss_type(st) || (R(O_CLASS + t) >> 4) != 0xD) continue;
@@ -625,10 +678,18 @@ static int on_fire(uint16_t addr)
 {
     (void)addr;
     int k = sel();
-    if (!k) return 0;
+    if (!k) {                                                   /* [B1b] MM6's own fire code sees no foe shot */
+        for (int s = 1; s <= 7; ++s) if (foe_slot(s)) wpn_kill(s);
+        return 0;
+    }
     if (src_of(k) && R(0x07F8) == R(0x07F9)) poke_tiles(k);
     const WpnDef *d = def_of(k);
-    if (d && d->fire && d->fire(k)) {                          /* 38:8615 + E55D */
+    int hid = 0;                                                /* [B1b] foe shots are hidden from the player's */
+    for (int s = 1; s <= 7; ++s) if (foe_slot(s)) { hid |= 1 << s; W(O_TYPE + s, 0); }   /* fire(): his limits as before */
+    int fired = d && d->fire && d->fire(k);
+    for (int s = 1; s <= 7; ++s)                                /* a slot he took (or killed) stays his */
+        if ((hid >> s & 1) && !R(O_TYPE + s) && R(S_KIND + s - 1) && (f_mask >> s & 1)) W(O_TYPE + s, CARRIER);
+    if (fired) {                                                /* 38:8615 + E55D */
         wpn_can_shoot();
         W(0x97, 0x10); W(0x98, 0x18); W(0x9E, 0);
         if (R(0x96) < 0x80) player_frameset(R(0x96));
@@ -649,6 +710,8 @@ static int on_fire(uint16_t addr)
  * 8FDF would test is checked here: an MM2 enemy immune to the weapon gets
  * MM6's own deflect (38:90D6) instead, as with a buster shot on a shield.
  * Crash Bomber is left alone (MM2 attaches it; mm6_wpn_crash.c). */
+int mm6_boss3w_routine(int slot);   /* [D3] mm6_boss3w.h */
+int b3w_row(int table, int routine);
 static int mm2_deflect(int s, int k, const Shot *o)
 {
     if (!o->shot || o->nohit || k == 8 || k == 30 || mm6_crossover_current() < 0) return 0;   /* (MM4 Skull Barrier: deleted, not deflected) */
@@ -669,8 +732,12 @@ static int mm2_deflect(int s, int k, const Shot *o)
             int m = mm6_enemies_mm2_type(t);
             if (m < 0 || mm6_weapons_mm2_damage(m, -1, o->shot) != 0) return 0;   /* 8FDF hits it normally */
         } else {                                                /* MM3: 0 = tink; $58 (freeze) is Spark's */
-            int m = mm6_enemies_mm3_type(t);
-            if (m < 0 || wpn3_damage(k, m) != 0) return 0;
+            int rt = mm6_boss3w_routine(t);                     /* [D3] an MM3 endgame boss: its live routine */
+            if (rt >= 0) { if (k > 16 || b3w_row(2 + k - 9, rt) != 0) return 0; }   /* (b3w tables 2-9: Needle-Shadow) */
+            else {
+                int m = mm6_enemies_mm3_type(t);
+                if (m < 0 || wpn3_damage(k, m) != 0) return 0;
+            }
         }
         int sp = abs(o->vx) >> 8;
         W(O_CLASS + s, 0); W(S_KIND + s - 1, 0);                /* MM6 owns it from now on */
@@ -699,6 +766,27 @@ static int on_object(uint16_t addr)
     }
     if (s >= 8 && s <= 0x15) return mm6_weapons_freezes(s);    /* Time Stopper */
     if (s < 1 || s > 7 || !is_ours(s)) return 0;
+    if (foe_slot(s)) {                                          /* [B1b] a foe shot: run in a foe call */
+        foe_enter();
+        int r = shot_run(s);
+        foe_leave();
+        return r;
+    }
+    return shot_run(s);
+}
+/* [B1b] after a foe shot's shot(): no MM6 hit test (it never hits enemies); a live shot byte touching Mega
+ * Man hurts him (the foe's proxy, MM1's in-fight contact damage); off the screen it goes as 9AF7 / E485
+ * would delete it (screen x < 4 or > 255, y off the screen) unless the shot asked for nohit */
+static int foe_after(int s, const Shot *o)
+{
+    int x = wpx(o->x), y = wpx(o->y), h = o->hitbox < 0x69 ? o->hitbox : 0x05, sx = x - wpn_cam_x();
+    s_foe_x = x;
+    if (o->shot && !o->hidden && foe_touch(x, y, s_hbw[h], s_hbh[h])) foe_hurt();
+    if (!o->nohit && (sx < 4 || sx > 255 || y < 0 || y >= 0xF8)) { W(O_TYPE + s, 0); W(0x03FC + s, 0xFF); W(S_KIND + s - 1, 0); W(S_AUX + s - 1, 0); }
+    return 1;
+}
+static int shot_run(int s)
+{
     int i = s - 1, ki = R(S_KIND + i) - 1, k = 0;
     for (int w = 1; w <= WPN_COUNT; ++w) if (k_wpn[w - 1].nkinds && ki >= k_wpn[w - 1].kind && ki < k_wpn[w - 1].kind + k_wpn[w - 1].nkinds) k = w;
     if (!R(O_CLASS + s) && R(O_VYSUB + s) == 0xFC && R(S_AUX + i) != EXPL_MARK) {   /* 8FDF deflected it (90D6 sets $05DF = $FC): MM6 moves it away */
@@ -712,7 +800,7 @@ static int on_object(uint16_t addr)
         return 1;
     }
     const WpnDef *d = def_of(k);
-    if (!k || !d || !d->shot) { W(O_TYPE + s, 0); W(0x03FC + s, 0xFF); return 1; }
+    if (!k || !d || !d->shot || (s_foe && (!f_owner || sel() != k))) { W(O_TYPE + s, 0); W(0x03FC + s, 0xFF); return 1; }   /* [B1b] a foe shot goes with its owner / the player's choice */
     Shot o;
     memset(&o, 0, sizeof o);
     o.slot = s; o.k = k; o.kind = ki - k_wpn[k - 1].kind;
@@ -723,6 +811,7 @@ static int on_object(uint16_t addr)
     o.right = (R(O_FLAGS + s) & 0x40) != 0;
     o.shot = R(O_CLASS + s); o.hitbox = R(O_HITBOX + s); o.anim = -1;
     int kind0 = o.kind;
+    if (s_foe) s_foe_x = wpx(o.x);                              /* [B1b] */
     d->shot(&o);
     if (o.fate == 2) { W(O_TYPE + s, 0); W(0x03FC + s, 0xFF); W(S_KIND + i, 0); W(S_AUX + i, 0); return 1; }
     if (o.kind != kind0 && o.kind >= 0 && o.kind < k_wpn[k - 1].nkinds) {   /* shot() switched sprite kind */
@@ -742,6 +831,7 @@ static int on_object(uint16_t addr)
     if (fs >= 0) set_frameset(s, ki, fs);
     int empty = fs >= 0 && s_fs_empty[bank_of(ki)][fs];
     W(O_FLAGS + s, (R(O_FLAGS + s) & 0x20) | (o.right ? 0x40 : 0) | (o.hidden || empty ? 1 : 0));
+    if (s_foe) return foe_after(s, &o);                         /* [B1b] */
     if (mm2_deflect(s, k, &o)) return 0;
     return o.nohit;                                             /* 0: MM6's 9AF7 hit test and off-screen check */
 }
@@ -829,6 +919,8 @@ static int on_frame(uint16_t addr)
         if (qk >= 1 && qk <= WPN_COUNT && sel() != qk && R(0x03A0) == 0x04 && en_get(qk) != 0x80)
             mm6_weapons_equip(is_shared(qk) ? 0xA0 + qk - 33 : val_of(qk), 1);   /* VIRT5 (below) */
     }
+    if (s_on && getenv("MM6_WPN_FULL") && R(0x03A0) == 0x04)    /* QA: owned weapons kept full (routes that fire all fight) */
+        for (int qk = 1; qk <= WPN_COUNT; ++qk) if (src_of(qk) && !is_shared(qk) && en_get(qk) != 0x80) en_set(qk, 0x1B);
     int k = sel();
     if (k && src_of(k) && R(0x07F8) == R(0x07F9)) poke_tiles(k);
     if (s_on && k != s_tbl_k) boss_tables(1);
@@ -871,11 +963,13 @@ static int on_stage_entry(uint16_t addr)
     if (qa) beaten |= (uint64_t)strtoull(qa, NULL, 16);
     if ((qa = getenv("MM6_WPN_LETTERS")) != NULL) s5_letters |= (uint8_t)strtoul(qa, NULL, 16);   /* QA: Beat plates */
     if (getenv("MM6_WPN_MAGNET")) s1_magnet = 1;                 /* QA: MM1's Magnet Beam picked up */
-    for (int k = 1; k <= WPN_COUNT; ++k) en_set(k, owned_by(beaten, k) ? 0x1B : 0x80);
+    const int keep = mm6_wily2_keep_ammo() || mm6_wily3_keep_ammo();   /* MM2 / [S3] MM3 Wily chained: energy carried over */
+    for (int k = 1; k <= WPN_COUNT && !keep; ++k) en_set(k, owned_by(beaten, k) ? 0x1B : 0x80);
     W(W_FROZEN, 0); s_stash = 0; W(W_GET, 0); W(W4_RAIN_HIT, 0); W(W4_RAIN_HIT + 1, 0); W(W4_RAIN_SHOW, 0);
     s_page = 0; s_pending = 0;
     memset(s1_frz, 0, sizeof s1_frz);
-    return 0;
+    f_mask = f_owner = f_proxy = f_new = f_held = 0; memset(f_bank, 0, sizeof f_bank);   /* [B1b] */
+    return keep;                                                 /* keep: RTS, MM6's own refill skipped too */
 }
 const char *mm6_weapons_name(int k) { return k >= 1 && k <= WPN_COUNT && src_of(k) ? k_wpn[k - 1].name : NULL; }
 
@@ -1080,6 +1174,7 @@ static int on_draw(uint16_t addr)
         const WpnDef *d = def_of(sel());
         if (d && d->tileset && R(0x07F8) == R(0x07F9)) poke_tiles(sel());   /* MM5 tile sets: as the objects left them */
         if (d && d->draw) d->draw();
+        if (d && d->draw && mm6_weapons_foe_shots(sel()) > 0) { foe_enter(); d->draw(); foe_leave(); }   /* [B1b] the foe's */
         mm6_wpn4_rain_show_draw();
     }
     return 0;
@@ -1329,6 +1424,17 @@ int mm6_weapons_equip(int value, int fresh)
 int mm6_weapons_page(void) { return s_on ? s_page : 0; }
 /* one capsule unit (MM6 3B:94F6: + 1, $FF empty -> 0, stop at $1B), -1 = not owned / full */
 static int unit_of(int v) { if (v == 0x80) return -1; int n = (v + 1) & 0xFF; return n >= 0x1C ? -1 : n; }
+/* mm6_exit.c: the energies of weapons 1-n ($80 not owned), and putting them back on weapons
+ * owned now (a weapon not owned then keeps its energy) */
+void mm6_weapons_energies(uint8_t *out, int n)
+{
+    for (int k = 1; k <= n; ++k) out[k - 1] = k <= WPN_COUNT && s_on && src_of(k) ? en_get(k) : 0x80;
+}
+void mm6_weapons_set_energies(const uint8_t *in, int n)
+{
+    for (int k = 1; k <= n && k <= WPN_COUNT; ++k)
+        if (s_on && src_of(k) && in[k - 1] != 0x80 && en_get(k) != 0x80) en_set(k, in[k - 1]);
+}
 int mm6_weapons_refill_all(int dry)
 {
     if (!s_on) return 0;
@@ -1350,6 +1456,73 @@ int mm6_weapons_refill_all(int dry)
             if (!dry) s_saved[i] = (uint8_t)n;
         }
     return any;
+}
+
+/* ---- [B1b] the hostile owner (mm6_weapons.h) ---------------------------------- */
+void mm6_weapons_foe_set(int owner, int proxy, int dmg)
+{
+    if (!owner) {
+        for (int s = 1; s <= 7; ++s) if (foe_slot(s)) wpn_kill(s);
+        f_mask = 0; f_new = f_held = 0; memset(f_bank, 0, sizeof f_bank);
+    }
+    f_owner = (uint8_t)(owner >= 8 && owner <= 0x15 ? owner : 0);
+    f_proxy = (uint8_t)(proxy >= 8 && proxy <= 0x15 ? proxy : 0);
+    f_dmg = (uint8_t)(dmg & 0x0F);
+}
+int mm6_weapons_foe_can(int k)
+{
+    const WpnDef *d = s_on ? def_of(k) : NULL;
+    return d && d->fire && d->shot;
+}
+int mm6_weapons_foe_fire(int k, int pad_new, int pad_held)
+{
+    const WpnDef *d = s_on && f_owner && !s_foe ? def_of(k) : NULL;
+    if (!d || !d->fire) return 0;
+    f_new = (uint8_t)pad_new; f_held = (uint8_t)pad_held;
+    s_foe_x = R(O_XPAGE + f_owner) << 8 | R(O_X + f_owner);
+    int n0 = mm6_weapons_foe_shots(-1);
+    foe_enter();
+    int r = d->fire(k);
+    foe_leave();
+    if (r && !d->silent) SOUND(0x23);
+    return r || mm6_weapons_foe_shots(-1) > n0;                 /* (shields etc. fire with no pose: 0) */
+}
+int mm6_weapons_foe_energy(int k)
+{
+    if (k >= 1 && k <= WPN_COUNT) return wpn_energy(k);
+    if (k) return -1;
+    int v = R(0x0699);                                          /* MM6's own: the buster gates on Mega Man's hp (MM1) */
+    if (!v) return R(0x03E5) && !(R(0x03E5) & 0x80) ? R(0x03E5) : -1;
+    uint8_t e = v <= 9 ? R(0x0688 + v) : 0xFF;
+    return e >= 0x80 ? -1 : e;
+}
+int mm6_weapons_foe_shots(int k)
+{
+    int n = 0;
+    for (int s = 1; s <= 7; ++s) {
+        if (!foe_slot(s) || R(S_AUX + s - 1) == EXPL_MARK) continue;
+        int ki = R(S_KIND + s - 1) - 1;
+        n += k < 1 || k > WPN_COUNT || (ki >= k_wpn[k - 1].kind && ki < k_wpn[k - 1].kind + k_wpn[k - 1].nkinds);
+    }
+    return n;
+}
+#define FOE_SS_LEN (6 + F_BANK_N)
+static int foe_ss_get(uint8_t *out, int cap)
+{
+    if (cap < FOE_SS_LEN) return -1;
+    out[0] = f_mask; out[1] = f_owner; out[2] = f_proxy; out[3] = f_dmg; out[4] = f_new; out[5] = f_held;
+    memcpy(out + 6, f_bank, F_BANK_N);
+    return FOE_SS_LEN;
+}
+static int foe_ss_valid(const uint8_t *in, int len) { return !len || (in && len == FOE_SS_LEN && !(in[0] & 1)); }
+static int foe_ss_set(const uint8_t *in, int len)
+{
+    if (!foe_ss_valid(in, len)) return 0;
+    f_mask = f_owner = f_proxy = f_dmg = f_new = f_held = 0; memset(f_bank, 0, sizeof f_bank);
+    if (!len) return 1;
+    f_mask = in[0]; f_owner = in[1]; f_proxy = in[2]; f_dmg = in[3]; f_new = in[4]; f_held = in[5];
+    memcpy(f_bank, in + 6, F_BANK_N);
+    return 1;
 }
 
 /* ---- savestate: the menu state ------------------------------------------------ */
@@ -1415,6 +1588,7 @@ static void boss_tables(int on)
 }
 void mm6_weapons_enable(int on)
 {
+    f_mask = f_owner = f_proxy = f_new = f_held = 0; memset(f_bank, 0, sizeof f_bank);   /* [B1b] */
     s_on = on && s_built;
     s_page = s_pending = 0;
     reset5();
@@ -1443,4 +1617,6 @@ void mm6_weapons_register(void)
     nes_mod_register_function_entry_plugin("mm6.wpn.scene-end", 0x9AE5, on_scene);
     nes_mod_register_savestate_hook("mm6.weapons", ss_get, ss_set);
     nes_mod_register_savestate_validator("mm6.weapons", ss_valid);
+    nes_mod_register_savestate_hook("mm6.wpnfoe", foe_ss_get, foe_ss_set);   /* [B1b] */
+    nes_mod_register_savestate_validator("mm6.wpnfoe", foe_ss_valid);
 }

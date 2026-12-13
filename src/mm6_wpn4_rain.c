@@ -68,7 +68,11 @@ static void shot(Shot *o)
         break;
     case WAIT:
         o->hidden = 1;
-        if (--o->timer <= 0) { o->phase = RAIN; o->timer = RAIN_FRAMES; wpn_mask_clear(W4_RAIN_HIT); }
+        if (--o->timer <= 0) {
+            o->phase = RAIN; o->timer = RAIN_FRAMES;
+            if (wpn_foe()) wpn_hit(0, 0xE2);              /* [B1b] a foe's rain: one hit on Mega Man (none on enemies) */
+            else wpn_mask_clear(W4_RAIN_HIT);
+        }
         break;
     default:
         o->hidden = 1;

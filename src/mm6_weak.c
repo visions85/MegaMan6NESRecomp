@@ -116,3 +116,141 @@ int mm6_weak_flash_freezes(int stage)
 {
     return stage >= 0 && stage < MM6_WEAK_MM6 && own_game(stage) != 4 && k_weak[stage].pick[3] == 23;
 }
+
+/* [A] MM2's Wily Castle bosses (boss_id 8-13: Mecha Dragon, Picopico-kun, Guts-Dozer, Boobeam
+ * Trap, Wily Machine 2, Alien), the same idea: the MM2 column is the original (MM2's own tables,
+ * read at run time, keep their damage: mm6_boss2w.c b2w_hits / b2w_part_themed), the other five
+ * are themed on what the boss is and on that original. `dmg` is the chart's themed damage to the
+ * boss bar; mm6_boss2w.c keeps it above the buster and below the boss's best MM2 entry. */
+static const Weak k_fort[6] = {
+    {{45,  1, 13, 24, 34, 0x7}, 3},   /* Mecha Dragon  Ice *Atomic Top Rain Water Blizzard (fire breather) */
+    {{46,  1, 12, 25, 35, 0xA}, 0},   /* Picopico-kun  Bomb *Atomic/Bubble Hard Drill Stone Knight (blocks: hits, b2w_part_themed) */
+    {{46,  1, 10, 25, 39, 0x5}, 4},   /* Guts-Dozer    Bomb *Atomic Magnet Drill Napalm Yamato (tank) */
+    {{46,  8, 14, 25, 39, 0xA}, 0},   /* Boobeam Trap  Bomb *Crash Snake Drill Napalm Knight (turrets in a wall: hits) */
+    {{48,  1, 15, 26, 39, 0x8}, 4},   /* Wily Machine  Thunder *Atomic Spark Pharaoh Napalm Flame (machine) */
+    {{45,  4, 11, 24, 40, 0x7}, 1},   /* Alien         Ice *Bubble Gemini Rain Crystal Blizzard (hologram) */
+};
+int mm6_weak_fortress_pick(int boss_id, int g)
+{
+    return boss_id >= 8 && boss_id <= 13 && g >= 1 && g <= 6 ? k_fort[boss_id - 8].pick[g - 1] : 0;
+}
+int mm6_weak_fortress_dmg(int boss_id) { return boss_id >= 8 && boss_id <= 13 ? k_fort[boss_id - 8].dmg : 0; }
+int mm6_weak_fortress_hit(int boss_id, uint8_t v)
+{
+    if (boss_id < 8 || boss_id > 13) return 0;
+    const Weak *b = &k_fort[boss_id - 8];
+    int w = v >> 4;
+    if (w == 0xE) {
+        int k = mm6_weapons_selected(), g = game_of(k);
+        return g && g != 2 && b->pick[g - 1] == k;
+    }
+    return w >= 5 && w <= 0xC && b->pick[5] == w;
+}
+
+/* [W3a] Mega Man 3's endgame bosses (mm6_boss3w.h B3W_*: 0-7 the Doc Robots by MM3 type - $68, rows for
+ * D3 to fill; 8-13 the castle), the same idea as MM2's castle: the MM3 column is the original (MM3's
+ * bank $0A rows, read at run time, keep their damage: mm6_boss3w.c b3w_shot_dmg), the other five are
+ * themed picks (MM3_ENDGAME_BOSSES.md 6.1, pending the user's approval); `dmg` is kept above the
+ * routine's buster entry and below its best MM3 entry. Kamegoro's picks act on the turtles (hp 3:
+ * one hit), as Picopico-kun's on its robots. */
+static const Weak k_mm3x[14] = {
+    /* [D3] Doc Robots (by MM3 type - $68): the mimicked MM2 Robot Master's row, MM3 column = the Doc's best
+     * MM3 weapon (MM3's rows, kept), MM2 column = that master's own MM2 weakness; no Time / Flash Stopper
+     * (Doc Quick: Crash Bomber and Dive Missile instead) */
+    [0]  = {{43,  7,  9, 25, 35, 0x5}, 3},   /* Doc Flash   Cutter Metal *Needle/Gemini Drill Stone Yamato */
+    [1]  = {{48,  7, 15, 27, 36, 0xB}, 3},   /* Doc Bubble  Thunder Metal *Spark/Shadow Ring Gyro Tomahawk */
+    [2]  = {{45,  8, 11, 29, 33, 0xC}, 3},   /* Doc Quick   Ice Crash *Gemini/Snake Dive Gravity Centaur */
+    [3]  = {{47,  1,  9, 26, 39, 0x8}, 3},   /* Doc Wood    Fire Atomic *Needle/Snake Pharaoh Napalm Flame */
+    [4]  = {{43,  2, 12, 24, 36, 0x6}, 4},   /* Doc Crash   Cutter Air *Hard Rain Gyro Wind */
+    [5]  = {{44,  3, 10, 30, 37, 0x9}, 3},   /* Doc Air     Arm Leaf *Magnet/Spark Skull Star Plant */
+    [6]  = {{43,  7, 10, 28, 33, 0xA}, 3},   /* Doc Metal   Cutter Metal *Magnet/Hard Dust Gravity Knight */
+    [7]  = {{45,  4, 13, 24, 34, 0x7}, 4},   /* Doc Heat    Ice Bubble *Top Rain Water Blizzard */
+    [8]  = {{48,  8, 12, 25, 35, 0xA}, 3},   /* Kamegoro Maker   Thunder Crash *Hard/Top/Snake Drill Stone Knight (turtles in water) */
+    [9]  = {{48,  8, 12, 28, 35, 0xA}, 3},   /* Yellow Devil MK-II Thunder Crash *Hard Dust Stone Knight (blocks) */
+    [10] = {{48,  5, 13, 29, 40, 0xC}, 4},   /* Holograph        Thunder Quick *Top/Snake Dive Crystal Centaur (copies) */
+    [11] = {{48,  1, 12, 26, 39, 0x8}, 4},   /* Wily Machine 3   Thunder Atomic *Hard Pharaoh Napalm Flame */
+    [12] = {{44,  8, 12, 25, 35, 0xA}, 2},   /* Gamma phase 1    Arm Crash *Hard Drill Stone Knight */
+    [13] = {{43,  3, 13, 30, 37, 0x9}, 1},   /* Gamma phase 2    Cutter Leaf *Top/Snake Skull Star Plant (contact; Charge Kick cannot reach the head) */
+};
+int mm6_weak_mm3x_pick(int boss, int g)
+{
+    return boss >= 0 && boss < 14 && g >= 1 && g <= 6 ? k_mm3x[boss].pick[g - 1] : 0;
+}
+int mm6_weak_mm3x_dmg(int boss) { return boss >= 0 && boss < 14 ? k_mm3x[boss].dmg : 0; }
+int mm6_weak_mm3x_hit(int boss, uint8_t v)
+{
+    if (boss < 0 || boss >= 14) return 0;
+    const Weak *b = &k_mm3x[boss];
+    int w = v >> 4;
+    if (w == 0xE) {
+        int k = mm6_weapons_selected(), g = game_of(k);
+        return g && g != 3 && b->pick[g - 1] == k;
+    }
+    return w >= 5 && w <= 0xC && b->pick[5] == w;
+}
+
+/* [K4a] Mega Man 4's endgame bosses (mm6_boss4w.h B4W_*: 0 Mothraya, 1 Square Machine, 2 Cockroach Twin,
+ * 3 Cossack Catcher, 4 Metall Daddy, 5 Tako Trash, 6 / 7 Wily Machine 4 phase 1 / 2, 8 Wily Capsule), the
+ * same idea as MM3's castle: the MM4 column is the first bold (best) MM4 weapon; every MM4 weapon keeps
+ * MM4's own damage (bank ($20|w) $B700 rows, read at run time: mm6_boss4w.c b4w_shot_dmg). The other five
+ * are themed picks (MM4_ENDGAME_BOSSES.md 6.1, approved by the user 2026-12-12); `dmg` is kept above the
+ * target's buster entry and below its best MM4 entry (b4w_shot_dmg). Each boss worker checks its row
+ * reaches the weak point in the room and reports a swap. */
+static const Weak k_mm4x[9] = {
+    [0] = {{48, 7, 16, 27, 36, 0xB}, 3},   /* Mothraya         Thunder Metal Shadow *Ring Gyro Tomahawk */
+    [1] = {{46, 8, 12, 28, 35, 0xA}, 3},   /* Square Machine   Bomb Crash Hard *Dust Stone Knight */
+    [2] = {{48, 7, 14, 27, 40, 0xB}, 2},   /* Cockroach Twin   Thunder Metal Snake *Ring/Drill Crystal Tomahawk */
+    [3] = {{48, 7, 10, 28, 35, 0xA}, 2},   /* Cossack Catcher  Thunder Metal Magnet *Dust Stone Knight */
+    [4] = {{46, 8, 12, 27, 35, 0x5}, 2},   /* Metall Daddy     Bomb Crash Hard *Ring/Dust Stone Yamato */
+    [5] = {{48, 7, 15, 27, 36, 0xB}, 3},   /* Tako Trash       Thunder Metal Spark *Ring Gyro Tomahawk */
+    [6] = {{48, 5, 16, 27, 36, 0xB}, 2},   /* Wily Machine 4-1 Thunder Quick Shadow *Ring Gyro Tomahawk */
+    [7] = {{46, 8, 10, 25, 35, 0xA}, 3},   /* Wily Machine 4-2 Bomb Crash Magnet *Drill Stone Knight */
+    [8] = {{48, 1, 11, 26, 40, 0xC}, 1},   /* Wily Capsule     Thunder Atomic Gemini *Pharaoh Crystal Centaur */
+};
+int mm6_weak_mm4x_pick(int boss, int g)
+{
+    return boss >= 0 && boss < 9 && g >= 1 && g <= 6 ? k_mm4x[boss].pick[g - 1] : 0;
+}
+int mm6_weak_mm4x_dmg(int boss) { return boss >= 0 && boss < 9 ? k_mm4x[boss].dmg : 0; }
+int mm6_weak_mm4x_hit(int boss, uint8_t v)
+{
+    if (boss < 0 || boss >= 9) return 0;
+    const Weak *b = &k_mm4x[boss];
+    int w = v >> 4;
+    if (w == 0xE) {
+        int k = mm6_weapons_selected(), g = game_of(k);
+        return g && g != 4 && b->pick[g - 1] == k;
+    }
+    return w >= 5 && w <= 0xC && b->pick[5] == w;
+}
+
+/* [B1a] Mega Man 1's Wily castle bosses (mm6_boss1w.h B1W_*: 0 Yellow Devil, 1 Copy Robot, 2 CWU-01P's
+ * bubbles, 3 / 4 Wily Machine 1 phase 1 / 2), the same idea as MM4's castle: the MM1 column is the first bold
+ * (best) MM1 weapon (0 = none: phase 2's row is flat); every MM1 weapon keeps MM1's own damage (F:$FDEE +
+ * mode * 8 rows, CWU's bubbles the type-$3A enemy rows, read at run time: mm6_boss1w.c b1w_shot_dmg /
+ * b1w_enemy_dmg). The other five are themed picks (MM1_WILY_BOSSES.md 6.1, approved by the user 2026-12-12,
+ * with 2 for the Wily Machine phase-2 picks); `dmg` is kept above the target's buster entry and below its best
+ * MM1 entry (phase 2: the user's exception, 2). Each boss worker checks its row reaches the weak point. */
+static const Weak k_mm1x[5] = {
+    [0] = {{48, 8, 12, 28, 35, 0xA}, 3},   /* Yellow Devil    *Thunder Crash Hard Dust Stone Knight (blocks; eye) */
+    [1] = {{46, 5, 14, 29, 40, 0xC}, 2},   /* Copy Robot      *Bomb/Fire/Thunder Quick Snake Dive Crystal Centaur */
+    [2] = {{44, 7,  9, 27, 36, 0x5}, 10},  /* CWU-01P bubble  *Arm Metal Needle Ring Gyro Yamato (sharp things) */
+    [3] = {{47, 1, 15, 26, 35, 0x8}, 3},   /* Wily Machine 1-1 *Fire Atomic Spark Pharaoh Stone Flame */
+    [4] = {{ 0, 7, 10, 29, 36, 0xA}, 2},   /* Wily Machine 1-2 (flat) Metal Magnet Dive Gyro Knight */
+};
+int mm6_weak_mm1x_pick(int boss, int g)
+{
+    return boss >= 0 && boss < 5 && g >= 1 && g <= 6 ? k_mm1x[boss].pick[g - 1] : 0;
+}
+int mm6_weak_mm1x_dmg(int boss) { return boss >= 0 && boss < 5 ? k_mm1x[boss].dmg : 0; }
+int mm6_weak_mm1x_hit(int boss, uint8_t v)
+{
+    if (boss < 0 || boss >= 5) return 0;
+    const Weak *b = &k_mm1x[boss];
+    int w = v >> 4;
+    if (w == 0xE) {
+        int k = mm6_weapons_selected(), g = game_of(k);
+        return g && g != 1 && b->pick[g - 1] == k;
+    }
+    return w >= 5 && w <= 0xC && b->pick[5] == w;
+}

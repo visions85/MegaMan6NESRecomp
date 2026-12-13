@@ -55,8 +55,8 @@ static void shot(Shot *o)
     if (o->kind == 0) {                                        /* horizontal */
         o->x += o->vx;
         int mx = wpx(o->x), my = wpx(o->y) & 0xFF;
-        for (int t = 0x15; t >= 8; --t) {
-            if (!target(t)) continue;
+        for (int t = 0x15; t >= (wpn_foe() ? 0 : 8); --t) {   /* [B1b] a foe's turns on Mega Man ("slot 0") */
+            if (wpn_foe() ? t != 0 || !wpn_hittable(0) : !target(t)) continue;
             int dx = mx - (R(O_XPAGE + t) << 8 | R(O_X + t));
             if (dx <= -8 || dx >= 8) continue;
             int up = my >= R(O_Y + t), sp = o->vx < 0 ? -o->vx : o->vx;

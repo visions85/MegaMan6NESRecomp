@@ -1,0 +1,25 @@
+# args: --frames 9000
+# env: MM6_WPN_BEATEN=FF MM6_WILY2_CLEAR=300
+# MM2 Wily Castle chaining (mm6_wily2.c): enter from the MM2 page's centre cell (as x-wily-unlock),
+# MM6_WILY2_CLEAR=300 forces each Wily stage's clear ($F0 = 1, what the boss's teleport-out sets)
+# 300 frames after it loads: the castle map (worker C's MM2 scene), then the next Wily stage directly
+# (no weapon get, password or select): Wily 1 (starts ~3229, castle intro first) -> 2 (~4174) -> 3
+# (~5115) -> 4 (~6068) -> 5 (~7017, the hub: not forced) -> POKE $F0 = 1 at 7300 -> Wily 6 (~7950).
+# Weapon energy: $06B0 (Atomic Fire) poked to 05 in Wily 1 stays 05 to Wily 6 (refilled only entering
+# Wily 1 and on continue). Frames depend on the map scene's length.
+300 START
+305 -
+600 START
+605 -
+900 A
+905 -
+1200 START
+1205 -
+1500 SELECT
+1505 -
+1530 SELECT
+1535 -
+1600 START
+1605 -
+3400 POKE 06B0 05
+7300 POKE 00F0 01
