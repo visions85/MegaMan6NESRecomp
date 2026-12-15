@@ -272,6 +272,8 @@ int mm6_crossover_set_dump(const char *path);
  * k - 32, 38-43 MM2 Wily 1-6) or stock Blizzard Man (-1). The select page calls this. */
 int mm6_crossover_choose(int k);
 int mm6_crossover_current(void);
+/* 1 while MM6's stage slot holds an MM1 or MM2 crossover stage: those games show the left 8 px, MM3-MM6 clip them */
+int mm6_crossover_left_column(void);
 void mm6x2_air_sprites(void);   /* the object pass ended: the player behind Air Man's clouds */
 int mm6_crossover_tsa_bank(int k);       /* [H2] physical TSA bank of stage k (the map is the next) */
 void mm6_crossover_guest_boss(int g);   /* [H2] the stage slot's boss bytes as stage g's (-1: the current's) */

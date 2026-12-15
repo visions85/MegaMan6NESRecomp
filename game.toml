@@ -129,6 +129,15 @@ addr = 0xE55D
 length = 8
 crc32 = 0x4CC86818
 
+# mm6_scene1.c: 3F:E41C from the stage loop (return 3E:CD58) notes the frame, so the NMI mask hook
+# (mm6.scene1.mask) shows the left 8 px only while an MM1/MM2 stage is playing (not on MM6's screens).
+# First at E41C: an earlier site that handles the call would skip it. Observes only.
+[[mod_function_hook]]
+id = "mm6.left.stage-frame"
+addr = 0xE41C
+length = 8
+crc32 = 0xC3AB279B
+
 [[mod_function_hook]]
 id = "mm6.coop.begin"
 addr = 0xE41C

@@ -1001,16 +1001,31 @@ static int ss_set(const uint8_t *in, int len)
     return 1;
 }
 
+/* 3F:E41C from MM6's stage loop (return 3E:CD58): $F3 of the last stage frame. Not saved: only the
+ * picture's left column depends on it, for at most the 2 frames after a load. */
+static uint8_t s_stage_frame, s_stage_seen;
+static int on_stage_frame(uint16_t addr)
+{
+    (void)addr;
+    if (cyc_mod_isolated()) return 0;
+    CycModRegs r; cyc_mod_regs(&r);
+    if (R(0x0101 + r.s) == 0x58 && R(0x0102 + r.s) == 0xCD) { s_stage_frame = R(0xF3); s_stage_seen = 1; }
+    return 0;
+}
+
 /* 3E:C081, in MM6's NMI just after its PPUMASK store ($FD & $F9: the left 8 px clipped). While an MM1 /
  * MM2 / MM3 / MM4 scene runs (MM2's ending too), PPUMASK = $FD, the scene's own mask (present() wrote it), so it holds from line 0
  * (from the frame wait it would land ~5 lines into the picture). The last intro frame: MM1 turns the
- * screen off before the picture (select_exit), so 0. Nothing when no scene runs. */
+ * screen off before the picture (select_exit), so 0. In an MM1 or MM2 crossover stage, the left
+ * column shown too (mm6_crossover_left_column: those games never clipped it). Nothing otherwise. */
 static int on_nmi_mask(uint16_t addr)
 {
     (void)addr;
     if (cyc_mod_isolated()) return 0;
     if (Q1.phase == M1_RUN) cyc_mod_io_write(0x2001, Q1.dark ? 0 : R(M_FD));
     else if (mm6_scene2_active()) cyc_mod_io_write(0x2001, R(M_FD));   /* MM2 (scenes, ending), MM3, MM4 */
+    else if ((R(M_FD) & 0x18) && s_stage_seen && (uint8_t)(R(0xF3) - s_stage_frame) <= 2 && mm6_crossover_left_column())
+        cyc_mod_io_write(0x2001, R(M_FD) | 0x06);   /* the stage loop ran this frame or just before */
     return 0;
 }
 
@@ -1026,6 +1041,8 @@ void mm6_scene1_register(void)
     done = 1;
     nes_mod_register_function_entry_plugin("mm6.scene1.mask", 0xC081, on_nmi_mask);
     nes_mod_set_function_hook_enabled("mm6.scene1.mask", 1);   /* a no-op unless a crossover scene runs */
+    nes_mod_register_function_entry_plugin("mm6.left.stage-frame", 0xE41C, on_stage_frame);
+    nes_mod_set_function_hook_enabled("mm6.left.stage-frame", 1);
     nes_mod_register_savestate_hook("mm6.scene1", ss_get, ss_set);
     nes_mod_register_savestate_validator("mm6.scene1", ss_valid);
 }

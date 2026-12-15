@@ -1441,6 +1441,13 @@ int mm6_crossover_choose(int k)
     return 1;
 }
 int mm6_crossover_current(void) { return s_current; }
+int mm6_crossover_left_column(void)
+{
+    static int clip = -1;   /* QA: MM6_LEFT_CLIP=1 keeps MM6's clipping (regressions against the old look) */
+    if (clip < 0) clip = getenv("MM6_LEFT_CLIP") && *getenv("MM6_LEFT_CLIP") == '1';
+    int g = !clip && s_current >= 0 && cyc_mod_peek(0x51) == 0 ? mm6x_game_of(s_current) : 0;
+    return g == 1 || g == 2;
+}
 /* [H2] the physical 8 KB bank of stage k's TSA ($6E: metatiles and flags; its map is the next) */
 int mm6_crossover_tsa_bank(int k) { return k >= 0 && k < MM6X_STAGES ? (int)tsa_bank(k) : -1; }
 /* [H2] Wily 5's refight arena: the boss bytes of the stage slot (the type made after the intro,
