@@ -215,6 +215,60 @@ static int mm1_track_for(uint8_t id, int stage)
     default: return -1;
     }
 }
+/* [SEL] Stage select: each page plays its game's own stage-select theme (MM1 05:$B6DA $01, MM2 $0C,
+ * MM3 $10, MM4 39:$8879[2] $10, MM5 17:$812C $0D); MM6's page and the rematch page keep MM6's ($0F).
+ * mm6_select's F100 hook names the page the screen opens on; MM6's $0F request that follows plays that
+ * page's track. A page flip switches between them: to a foreign theme, MM6's driver gets its silent
+ * track $1A; back to MM6, its $0F is pushed into MM6's sound queue ($B0,$D9 as 3E:C8B2 does). */
+static const uint8_t k_sel_track[6] = {0, 0x01, 0x0C, 0x10, 0x10, 0x0D};
+static int s_sel_open;          /* page named at F100, for the next $0F (0 none) */
+static int sel_driver(int page) { return page == 1 ? MM1_DRV : page >= 2 && page <= 5 ? page - 2 : -1; }
+static int sel_ready(int page) { int g = sel_driver(page); return g >= 0 && s_ready[g]; }
+static void start_track(int game, uint8_t t)
+{
+    if (game != S.game) { memset(S.shadow, 0, sizeof S.shadow); S.nq = 0; S.game = (uint8_t)game; }
+    queue(k_drv[game].stop);
+    queue(t);
+    S.track = t;
+    S.paused = 0;
+}
+static void mm6_push(uint8_t id)
+{
+    uint8_t i = (uint8_t)(R(0xD9) & 0x0F);
+    cyc_mod_poke((uint16_t)(0xB0 + i), id);
+    cyc_mod_poke(0xD9, (uint8_t)((i + 1) & 0x0F));
+}
+void mm6_music_select_open(int page) { s_sel_open = s_on ? page : 0; }
+void mm6_music_select_page(int old_page, int page)
+{
+    if (!s_on || cyc_mod_isolated()) return;
+    int was = sel_ready(old_page), now = sel_ready(page);
+    if (getenv("MM6_MUSIC_DEBUG")) fprintf(stderr, "[music] frame %u select page %d -> %d\n", (unsigned)cyc_ring_frame, old_page, page);
+    if (now) {
+        if (!was) mm6_push(0x1A);                     /* MM6's select theme off */
+        start_track(sel_driver(page), k_sel_track[page]);
+    } else if (was) {
+        if (S.track != 0xFF) queue(k_drv[S.game].stop);
+        S.track = 0xFF;
+        S.paused = 0;
+        mm6_push(0x0F);                               /* MM6's select theme again */
+    }
+}
+/* [CONT] The screen after a boss or a game over (SAVE / RETRY STAGE, 3F:F2B4) requests MM6's password
+ * theme $15. Each time it shows, one of the six games' songs for that screen is picked at random: MM1's
+ * continue screen (its game over tune $03, F:$FAAD), MM2's password $10, MM3's $0E, MM4's $0D, MM5's $13
+ * or MM6's own $15. Presentation only: the pick hashes the frame number (deterministic per run, no game
+ * RAM). QA: MM6_CONT_MUSIC=1..6 forces that game. */
+static const int8_t k_cont_drv[6] = {MM1_DRV, 0, 1, 2, 3, -1};
+static const uint8_t k_cont_track[6] = {0x03, 0x10, 0x0E, 0x0D, 0x13, 0x15};
+static int cont_pick(void)
+{
+    const char *e = getenv("MM6_CONT_MUSIC");
+    if (e && *e >= '1' && *e <= '6') return *e - '1';
+    uint32_t h = (uint32_t)cyc_ring_frame * 0x9E3779B1u;
+    h ^= h >> 15; h *= 0x85EBCA6Bu; h ^= h >> 13;
+    return (int)(h % 6u);
+}
 static int on_request(uint16_t addr)
 {
     (void)addr;
@@ -226,6 +280,31 @@ static int on_request(uint16_t addr)
     if (getenv("MM6_MUSIC_DEBUG") && (id < 0x23 || id >= 0xF0)) fprintf(stderr, "[music] frame %u request %02X stage %d\n", (unsigned)cyc_ring_frame, id, k);
     const Driver *d = &k_drv[S.game];
     if (id >= 0x23 && id < 0xF0) return 0;            /* MM6 sound effect */
+    if (id == 0x0F && s_sel_open) {                   /* [SEL] the select opens on another game's page */
+        int page = s_sel_open;
+        s_sel_open = 0;
+        if (sel_ready(page)) {
+            start_track(sel_driver(page), k_sel_track[page]);
+            if (getenv("MM6_MUSIC_DEBUG")) fprintf(stderr, "[music] frame %u select page %d track %02X\n", (unsigned)cyc_ring_frame, page, k_sel_track[page]);
+            r.a = 0x1A;
+            cyc_mod_set_regs(&r);
+            return 0;
+        }
+    }
+    if (id == 0x15) {                                 /* [CONT] the SAVE / RETRY STAGE screen */
+        int pick = cont_pick(), g = k_cont_drv[pick];
+        if (getenv("MM6_MUSIC_DEBUG")) fprintf(stderr, "[music] frame %u continue screen: game %d track %02X\n", (unsigned)cyc_ring_frame, pick + 1, k_cont_track[pick]);
+        if (g >= 0 && s_ready[g]) {
+            start_track(g, k_cont_track[pick]);
+            r.a = 0x1A;
+            cyc_mod_set_regs(&r);
+        } else {                                      /* MM6's own: ours stops */
+            if (S.track != 0xFF) queue(d->stop);
+            S.track = 0xFF;
+            S.paused = 0;
+        }
+        return 0;
+    }
     if (id >= 0xF0) {                                 /* MM6 driver commands */
         if (id == 0xF0 || id == 0xF2) { if (S.track != 0xFF) queue(d->stop); S.track = 0xFF; S.paused = 0; }
         else if (id == 0xF3) S.paused = 1;

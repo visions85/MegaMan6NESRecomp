@@ -17,6 +17,7 @@
 #include "cyc_mod.h"
 #include "mod_function_hooks.h"
 #include "mod_savestate.h"
+#include "mm6_hub.h"   /* [HUB] */
 #include <string.h>
 
 /* bit k: crossover boss k (MM2 heat..crash 0-7, MM3 needle..shadow 8-15,
@@ -73,6 +74,11 @@ static int on_beaten(uint16_t addr)
     int k = mm2_stage();
     CycModRegs r; cyc_mod_regs(&r);
     uint16_t from = caller(&r);
+    if (addr == 0xF523 && from == 0xF950 && mm6_hub_rematch()) {   /* [HUB] a rematch (MM6's own stages too): fight */
+        r.p = (uint8_t)(r.p & ~1u);
+        cyc_mod_set_regs(&r);
+        return 1;
+    }
     if (k < 0 || r.y != 0 || !((addr == 0xF523 && from == 0xF950) || (addr == 0xF52F && from == 0xCDFD))) return 0;
     r.p = (uint8_t)((r.p & ~1u) | (uint8_t)(mm6_wily2_refight() == k ? 0 : s_beaten >> k & 1u));   /* refight: never beaten */
     cyc_mod_set_regs(&r);

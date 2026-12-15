@@ -1,0 +1,20 @@
+# args: --frames 2300
+# env: MM6_HUB_OPEN=1 MM6_HUB_TRACE=1 MM6_SELECT_PAGE=1
+# [HUB] The select's BOSS REMATCH page (LEFT from MM1's left column, the select's opening page; the cursor wraps to the right column),
+# its centre ("0 OF 46" / "REMATCH") starts the room without an intro screen: the hall at page 0.
+300 START
+305 -
+600 START
+605 -
+900 A
+905 -
+1200 START
+1205 -
+1500 LEFT
+1505 -
+1530 LEFT
+1535 -
+1560 LEFT
+1565 -
+1600 START
+1605 -

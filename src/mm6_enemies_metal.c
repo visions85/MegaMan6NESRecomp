@@ -7,6 +7,7 @@
  * kind and points back (a dead object's slot becomes an explosion or item). */
 #include "mm6_enemies_ai.h"
 #include "mm6_crossover.h"
+#include "mm6_music.h"
 #include <stdlib.h>
 
 /* MM2 PRG offsets (bank 0E) of tables read at runtime */
@@ -100,6 +101,7 @@ static void ai_pierobot(Obj *o)
  * shaft collider $52), rises back to the ceiling. */
 static void ai_press(Obj *o)
 {
+    en_shield(o);                                             /* MM2 flags $83, every weapon 0: shots bounce off */
     ignore_hits(o);
     en_hold(o, 0);
     switch (o->phase) {
@@ -113,6 +115,7 @@ static void ai_press(Obj *o)
         en_gravity(o);
         if (en_move_terrain(o, 8, 8)) {
             o->timer = 43; o->phase = 2;
+            mm6_music_mm2(0x21);                              /* MM2's landing thud */
             int j = en_spawn(o->stage, 0x52, px(o->x), px(o->y) - 40, 0);
             if (j >= 0) W(O_TIMER + j, 43);
         }

@@ -2,7 +2,7 @@
 
 Sources: `mm6-rl` (addresses from its `; $BBAAAA` comments; all code below is `bank38_3F.asm`
 unless noted), lsmmega `constants/objects.asm` (type names), the USA ROM (table dumps), and headless
-runs of `build/MegaMan6Recomp` (section 9). Conventions as in `../enemies/MM6_OBJECT_NOTES.md` and
+runs of `build/MegaManNESRemix` (section 9). Conventions as in `../enemies/MM6_OBJECT_NOTES.md` and
 `../bosses/MM6_BOSS_NOTES.md`: `BB:AAAA`, **PRG offset = bank*$2000 + (addr & $1FFF)**, slot arrays
 `$03A0+slot`. "Verified" = seen in RAM / screenshots; the rest is from reading code.
 

@@ -2,7 +2,7 @@
 
 Sources: `mm6-rl/bank38_3F.asm` (routine at `$3C80C5`), `mm6-lsmmega` (`data/boss_show/*`,
 `sprites/*`, `constants/charmap/common.asm`, `constants/oam.asm`), the USA ROM, and headless runs of
-`build/MegaMan6Recomp` with the Blizzard route from `MM6_SELECT_NOTES.md` (screenshots every 4
+`build/MegaManNESRemix` with the Blizzard route from `MM6_SELECT_NOTES.md` (screenshots every 4
 frames, memory dump at frame 1900). Addresses are CPU addresses `BB:AAAA`.
 **PRG offset** = bank*$2000 + (addr & $1FFF) (no iNES header; this is what
 `cyc_mod_set_prg_read_override` and `s_slot_off` in `src/mm6_crossover.c` use); file offset = PRG + $10.

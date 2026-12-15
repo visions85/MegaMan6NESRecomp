@@ -32,6 +32,7 @@ def env_of(path):
         f.readline()
         second = f.readline()
     env = dict(os.environ)
+    env.setdefault("MM6_SELECT_PAGE", "6")   # routes pick from MM6's select page (the select opens on MM1's)
     if second.startswith("# env: "):
         env.update(v.split("=", 1) for v in second[7:].split() if "=" in v)
     return env

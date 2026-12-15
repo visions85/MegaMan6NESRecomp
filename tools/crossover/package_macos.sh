@@ -1,16 +1,16 @@
 #!/bin/bash
-# Wrap a macOS build of the crossover into a self-contained "Mega Man 6 Crossover.app".
+# Wrap a macOS build of the crossover into a self-contained "Mega Man NES Remix.app".
 # Run on the Mac:  tools/crossover/package_macos.sh [--dmg] [BUILD_DIR] [DEST_DIR]
 #   BUILD_DIR  default build-mac (must already be built)
 #   DEST_DIR   default ~/Applications
-#   --dmg      also write BUILD_DIR/Mega Man 6 Crossover.dmg (the app + an Applications link)
+#   --dmg      also write BUILD_DIR/Mega Man NES Remix.dmg (the app + an Applications link)
 #
 # The bundle carries every non-system library it needs (Contents/Frameworks, found by walking
 # otool -L from the executable; sdl2-compat's dlopen'd SDL3 included) and is ad-hoc signed, so
 # it runs from anywhere without Homebrew. It holds no ROM data and never writes into itself:
 # the launcher points the engine's base folder (MM6_BASE_DIR, src/mm6_macos.c) and its
 # diagnostics (NESRECOMP_DIAGNOSTICS_DIR) at
-#   ~/Library/Application Support/Mega Man 6 Crossover
+#   ~/Library/Application Support/Mega Man NES Remix
 # which keeps config.ini, mods/state.toml, saves/, diagnostics/, the crossover progress and
 # last-run.log, with assets/ and mods/packages/ linked back into the bundle (relinked each
 # launch, so the app can be moved). ROMs: MM6_ROM_DIR, else the folder remembered in
@@ -24,8 +24,8 @@ if [ "${1:-}" = --dmg ]; then DMG=1; shift; fi
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 BUILD="$(cd "${1:-$ROOT/build-mac}" && pwd)"
 DEST="${2:-$HOME/Applications}"
-NAME="Mega Man 6 Crossover"
-EXE=MegaMan6Recomp
+NAME="Mega Man NES Remix"
+EXE=MegaManNESRemix
 SUPPORT="$HOME/Library/Application Support/$NAME"
 [ "$(uname -s)" = Darwin ] || { echo "run this on macOS" >&2; exit 1; }
 [ -x "$BUILD/$EXE" ] || { echo "no $BUILD/$EXE: build first" >&2; exit 1; }
@@ -111,12 +111,14 @@ done
 # ---- launcher -------------------------------------------------------------------------
 cat > "$C/MacOS/launch" <<'EOF'
 #!/bin/sh
-# Mega Man 6 Crossover launcher: finds the ROMs, prepares the per-user base folder, runs the game.
+# Mega Man NES Remix launcher: finds the ROMs, prepares the per-user base folder, runs the game.
 DIR="$(cd "$(dirname "$0")" && pwd)"
 RES="$(cd "$DIR/../Resources" && pwd)"
-NAME="Mega Man 6 Crossover"
+NAME="Mega Man NES Remix"
 SUPPORT="$HOME/Library/Application Support/$NAME"
 MM6="Mega Man 6 (USA).nes"
+OLD="$HOME/Library/Application Support/Mega Man 6 Crossover"   # name before the rename
+[ -d "$OLD" ] && [ ! -e "$SUPPORT" ] && mv "$OLD" "$SUPPORT"
 mkdir -p "$SUPPORT/saves" "$SUPPORT/mods" || exit 1
 alert() { osascript -e "display alert \"$NAME\" message \"$1\"" >/dev/null 2>&1; }
 
@@ -125,7 +127,7 @@ for d in "$MM6_ROM_DIR" "$(cat "$SUPPORT/rom-dir" 2>/dev/null)" "$SUPPORT/ROMs" 
     [ -n "$d" ] && [ -f "$d/$MM6" ] && { ROMS="$d"; break; }
 done
 if [ -z "$ROMS" ]; then
-    ROMS="$(osascript -e "POSIX path of (choose folder with prompt \"Choose the folder with your Mega Man 1-6 (USA) ROMs ($MM6 is required).\")" 2>/dev/null)"
+    ROMS="$(osascript -e "POSIX path of (choose folder with prompt \"Choose the folder with your six Mega Man 1-6 (USA) ROMs (all six are required).\")" 2>/dev/null)"
     ROMS="${ROMS%/}"
     [ -n "$ROMS" ] || exit 0
     if [ ! -f "$ROMS/$MM6" ]; then
@@ -142,8 +144,13 @@ export MM6_BASE_DIR="$SUPPORT"
 export NESRECOMP_DIAGNOSTICS_DIR="$SUPPORT/diagnostics"   # startup / crash logs (else beside the executable)
 export SDL_JOYSTICK_HIDAPI_STEAM=1
 cd "$SUPPORT" || exit 1
-exec "$DIR/MegaMan6Recomp" "$ROMS/$MM6" --mm-rom-dir "$ROMS" --config "$SUPPORT/config.ini" \
+"$DIR/MegaManNESRemix" "$ROMS/$MM6" --mm-rom-dir "$ROMS" --config "$SUPPORT/config.ini" \
     --mods-root "$SUPPORT/mods" "$@" >"$SUPPORT/last-run.log" 2>&1
+STATUS=$?
+# The game refuses to start without all six games ([remix] in the log; it showed which are missing):
+# forget the folder, so the next launch asks for one again.
+[ "$STATUS" -eq 1 ] && grep -q '^\[remix\]' "$SUPPORT/last-run.log" && rm -f "$SUPPORT/rom-dir"
+exit "$STATUS"
 EOF
 chmod +x "$C/MacOS/launch"
 
@@ -154,7 +161,7 @@ cat > "$C/Info.plist" <<EOF
 <plist version="1.0"><dict>
   <key>CFBundleName</key><string>$NAME</string>
   <key>CFBundleDisplayName</key><string>$NAME</string>
-  <key>CFBundleIdentifier</key><string>local.megamanrecomp.mm6crossover</string>
+  <key>CFBundleIdentifier</key><string>local.megamanrecomp.nesremix</string>
   <key>CFBundleExecutable</key><string>launch</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
@@ -185,6 +192,9 @@ for f in "$FW"/*.dylib "$C/MacOS/$EXE" "$APP"; do codesign --force --sign - "$f"
 codesign --verify --deep --strict "$APP"
 
 # ---- per-user data on this Mac (first run of this layout) -----------------------------
+OLD="$HOME/Library/Application Support/Mega Man 6 Crossover"   # name before the rename
+[ -d "$OLD" ] && [ ! -e "$SUPPORT" ] && mv "$OLD" "$SUPPORT"
+rm -rf "$DEST/Mega Man 6 Crossover.app"
 mkdir -p "$SUPPORT/saves" "$SUPPORT/mods"
 [ -f "$SUPPORT/config.ini" ] || { [ -f "$BUILD/config.ini" ] && cp "$BUILD/config.ini" "$SUPPORT/config.ini"; } || true
 TARGET="$DEST/$NAME.app"
@@ -202,7 +212,7 @@ if [ "$DMG" = 1 ]; then
 $NAME (macOS $MINOS or later, $(uname -m))
 
 Drag the app to Applications. The first launch asks for the folder that holds your
-Mega Man 1-6 (USA) .nes ROMs (only Mega Man 6 is required; the others add their stages).
+Mega Man 1-6 (USA) .nes ROMs (all six are required).
 No ROM data is included.
 
 The app is not notarized: the first time, right-click it and choose Open (or allow it in

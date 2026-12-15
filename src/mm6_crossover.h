@@ -7,7 +7,8 @@
 /* The expanded cartridge: MM6's 512 KB stock PRG plus 4.5 MB appended = 5 MB
  * (640 8 KB banks). Physical bank layout of the appended region: */
 #define MM6X_STOCK_BANKS 64u
-#define MM6X_TOTAL_BANKS 700u   /* [S4] was 640: banks 640-676 the MM4 castle (below), 677-679 free; [S1] 680-698 the MM1 castle, 699 free */
+#define MM6X_TOTAL_BANKS 704u   /* [S4] was 640: banks 640-676 the MM4 castle (below), 677-679 free; [S1] 680-698 the MM1 castle, 699 free;
+                                   [HUB] 700-703 the boss rematch room */
 #define MM6X_MM2_FIRST   64u   /* MM2 (USA) PRG, 32 banks: MM2 16 KB bank n = 64+2n, 65+2n */
 #define MM6X_MM2_BANKS   32u
 #define MM6X_MM3_FIRST   160u  /* MM3 (USA) PRG (32 banks) then CHR-ROM (16 banks): 160-207 */
@@ -121,8 +122,15 @@
 #define MM6X_WILY1_ENEMIES 688u
 #define MM6X_WILY1_LISTS 696u
 #define MM6X_WILY1_CHR   697u
-#define MM6X_STAGES      67    /* crossover stages: 0-7 MM2, 8-15 MM3, 16-23 MM4, 24-31 MM5, 32-37 MM1, 38-43 MM2 Wily 1-6,
-                                  44-54 MM3 Doc 1-4, Break Man, Wily 1-6, 55-62 MM4 Cossack 1-4, Wily 1-4, 63-66 MM1 Wily 1-4 */
+/* [HUB] The boss rematch room (mm6_hub.c): a tower of one-page floors built from MM6's own Wily 3 art, with a
+ * teleporter capsule per Robot Master of all six games. TSA / map, scroll configs + object list, BG CHR. */
+#define MM6X_HUB         67
+#define MM6X_HUB_TSA     700u
+#define MM6X_HUB_LISTS   702u
+#define MM6X_HUB_CHR     703u
+#define MM6X_STAGES      68    /* crossover stages: 0-7 MM2, 8-15 MM3, 16-23 MM4, 24-31 MM5, 32-37 MM1, 38-43 MM2 Wily 1-6,
+                                  44-54 MM3 Doc 1-4, Break Man, Wily 1-6, 55-62 MM4 Cossack 1-4, Wily 1-4, 63-66 MM1 Wily 1-4,
+                                  67 the boss rematch room */
 /* Mega Man 5 (USA) (worker P's side of the MM5 API, agreed with worker S):
  * - PRG: MM5 8 KB bank n = physical MM6X_MM5_FIRST + n (381-412);
  * - aliases $7C ($18 code), $7D ($19 data), $7E ($1A extra): MM5's sound
@@ -164,7 +172,9 @@ static inline int mm6x_is_wily1(int k) { return k >= MM6X_WILY1_FIRST && k < MM6
 static inline int mm6x_is_mm1(int k) { return (k >= 32 && k < 38) || mm6x_is_wily1(k); }
 static inline int mm6x_mm1_stage(int k) { return k >= 32 && k < 38 ? k - 32 : mm6x_is_wily1(k) ? 6 + k - MM6X_WILY1_FIRST : -1; }
 static inline int mm6x_mm1_k(int s) { return s >= 0 && s < 6 ? 32 + s : s >= 6 && s < 10 ? MM6X_WILY1_FIRST + s - 6 : -1; }
-static inline int mm6x_game_of(int k) { return mm6x_is_wily2(k) ? 2 : mm6x_is_mm3x(k) ? 3 : mm6x_is_mm4x(k) ? 4 : mm6x_is_mm1(k) ? 1 : k >= 32 ? 1 : 2 + k / 8; }
+/* [HUB] the rematch room is "game 6": it is built from MM6's own data */
+static inline int mm6x_is_hub(int k) { return k == MM6X_HUB; }
+static inline int mm6x_game_of(int k) { return mm6x_is_hub(k) ? 6 : mm6x_is_wily2(k) ? 2 : mm6x_is_mm3x(k) ? 3 : mm6x_is_mm4x(k) ? 4 : mm6x_is_mm1(k) ? 1 : k >= 32 ? 1 : 2 + k / 8; }
 /* k is a stage of game g */
 static inline int mm6x_is_game(int k, int g) { return k >= 0 && k < MM6X_STAGES && mm6x_game_of(k) == g; }
 /* MM2's own stage number (its current_stage) of crossover stage k: 0-7 the Robot Masters,
@@ -204,20 +214,21 @@ static inline int mm6x_game_count(int g) { return g == 1 ? MM6X_MM1_STAGES : 8; 
 #define MM6X_SET_WILY3 8     /* [S3] MM3 Wily 1-6 (49-54) */
 #define MM6X_SET_MM4X 9      /* [S4] MM4 Cossack 1-4, Wily 1-4 (55-62) */
 #define MM6X_SET_WILY1 10    /* [S1] MM1 Wily 1-4 (63-66) */
+#define MM6X_SET_HUB 11      /* [HUB] the rematch room (67) */
 static inline int mm6x_alias_set(int k)
 {
     return mm6x_is_wily2(k) ? MM6X_SET_WILY2 : mm6x_is_wily3(k) ? MM6X_SET_WILY3 : mm6x_is_mm3x(k) ? MM6X_SET_DOC3 :
-           mm6x_is_mm4x(k) ? MM6X_SET_MM4X : mm6x_is_wily1(k) ? MM6X_SET_WILY1 : k >= 32 && k < 38 ? 1 : k >= 16 && k < 32 ? 2 + k / 8 : 0;
+           mm6x_is_mm4x(k) ? MM6X_SET_MM4X : mm6x_is_wily1(k) ? MM6X_SET_WILY1 : mm6x_is_hub(k) ? MM6X_SET_HUB : k >= 32 && k < 38 ? 1 : k >= 16 && k < 32 ? 2 + k / 8 : 0;
 }
 static inline int mm6x_set_first(int set)
 {
     return set == MM6X_SET_WILY2 ? MM6X_WILY2_FIRST : set == MM6X_SET_DOC3 ? MM6X_DOC3_FIRST : set == MM6X_SET_WILY3 ? MM6X_WILY3_FIRST :
-           set == MM6X_SET_MM4X ? MM6X_MM4X_FIRST : set == MM6X_SET_WILY1 ? MM6X_WILY1_FIRST : mm6x_game_first(set);
+           set == MM6X_SET_MM4X ? MM6X_MM4X_FIRST : set == MM6X_SET_WILY1 ? MM6X_WILY1_FIRST : set == MM6X_SET_HUB ? MM6X_HUB : mm6x_game_first(set);
 }
 static inline int mm6x_set_count(int set)
 {
     return set == MM6X_SET_WILY2 ? MM6X_WILY2_STAGES : set == MM6X_SET_DOC3 ? MM6X_DOC3_STAGES + 1 : set == MM6X_SET_WILY3 ? MM6X_WILY3_STAGES :
-           set == MM6X_SET_MM4X ? MM6X_MM4X_STAGES : set == MM6X_SET_WILY1 ? MM6X_WILY1_STAGES : mm6x_game_count(set);
+           set == MM6X_SET_MM4X ? MM6X_MM4X_STAGES : set == MM6X_SET_WILY1 ? MM6X_WILY1_STAGES : set == MM6X_SET_HUB ? 1 : mm6x_game_count(set);
 }
 static inline int mm6x_set_index(int k) { return k - mm6x_set_first(mm6x_alias_set(k)); }
 int mm6_crossover_set_mm5_rom(const char *path);
@@ -281,6 +292,8 @@ int mm6_crossover_mm2_tile(int stage, int x, int y);
  * (x, y) of stage k in that group (0 = any), or -1; switch: make it air and
  * blank (MM6's $0340 bit: kept until the stage is entered again). */
 int mm6_crossover_switch_at(int k, int x, int y, int group);
+int mm6_crossover_boss_corridor(int k);   /* [HUB] the page before stage k's boss room */
+int mm6_crossover_switch_id(int k, int page, int x16, int y16);   /* [HUB] a switch cell's $0340 id, or -1 */
 void mm6_crossover_switch(int k, int cell);
 void mm6_crossover_switch_group(int k, int group);
 /* [E3] The inverse of mm6_crossover_switch (MM4 Ring Man's bridges, group 5: cells

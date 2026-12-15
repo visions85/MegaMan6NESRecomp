@@ -5,6 +5,9 @@ A recomp-only C mod of Mega Man 6 (`/home/david/code/mega-mega-man/MegaMan6NESRe
 `crossover/mm2-mm4`). It puts the Robot Masters, stages, weapons and music of Mega Man 1-5 into MM6's engine,
 alongside MM6's own eight. Everything from the other games is read at run time from the player's own ROMs
 (`--mm-rom-dir DIR` or `--mmN-rom FILE`); the source holds only offsets and decoded numbers.
+All six ROMs are required (user, 2026-12-14): `require_all_games` in `src/mm6_host.c` exits with status 1 at
+power-on, listing what is missing (stderr `[remix]` + a message box in a window); the Mac launcher then forgets
+its remembered folder. The select opens on MM1's page; page order MM1-MM6, then BOSS REMATCH.
 
 Crossover stage numbers (`Obj.stage`, `mm6_bosses` mask bits):
 | range | game | stages |
@@ -57,7 +60,7 @@ research `MM2_WILY.md`, flow `tools/crossover/FORTRESS_FLOW.md`).
 cd /home/david/code/mega-mega-man/MegaMan6NESRecomp
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release "-DNESRECOMP_ROM=/mnt/games/MiSTer/games/NES/1 US - G-Q/Mega Man 6 (USA).nes"
 ninja -C build
-build/MegaMan6Recomp "<MM6 ROM>" --mm-rom-dir "/mnt/games/MiSTer/games/NES/1 US - G-Q"
+build/MegaManNESRemix "<MM6 ROM>" --mm-rom-dir "/mnt/games/MiSTer/games/NES/1 US - G-Q"
 ```
 - `MM6_POS_LOG=1` prints the player every frame on a crossover stage (`[pos] frame xpage:x ypage:y hp ..
   pose .. flip .. pages N`, N = the stage's MM6 page count): the way to build and check routes (see
@@ -103,7 +106,7 @@ build/MegaMan6Recomp "<MM6 ROM>" --mm-rom-dir "/mnt/games/MiSTer/games/NES/1 US 
   Curved / Consumer TV / PVM, Scanlines) in `<build>/shader-presets`, staged as `assets/shaders` (launcher Shader list).
   The engine's shader path (`nesrecomp/runner/cyc/cyc_shader.c`) gained a GL 2.1 / GLSL 1.20 path (macOS's
   legacy context: no VAO / sampler objects) and sets libretro's `MVPMatrix`. Test a shader without a display:
-  `xvfb-run -a build/MegaMan6Recomp ROM --config X.ini --window-input route --exit-after N --present-out out.png
+  `xvfb-run -a build/MegaManNESRemix ROM --config X.ini --window-input route --exit-after N --present-out out.png
   --present-every N-1` with `NESRECOMP_NO_LAUNCHER=1` and `Shader = assets/shaders/<name>.glsl` under `[Display]`.
 - macOS engine/UI fixes (2026-12-09, in the forks):
   - Browse buttons hung with a beach ball: tinyfd's osascript dialog opened behind the game. `recomp-ui`
@@ -143,6 +146,46 @@ build/MegaMan6Recomp "<MM6 ROM>" --mm-rom-dir "/mnt/games/MiSTer/games/NES/1 US 
 - Reference binary for `stock_regress.sh`: the newest commit you have verified (stock 168/168 was last checked
   against `c1699a6` with the endgames commit applied).
 - `shots/` is stray QA output: never commit it.
+
+## Fixed (2026-12-13): widescreen jerk
+- In widescreen the picture jumped sideways every few frames while scrolling (all stages; worst on crossover
+  stages). Two causes in `src/mm6_world.c`: (1) drawing gave up whenever `$60` (MM6's pending column upload,
+  set after every 8 px of scroll) was set, so those frames fell back to the centred 4:3 picture; drawing now
+  ignores it (`mm6_world_geometry`, used by the wide spawn/cull hooks, still checks it). (2) stage data was read
+  from the host's stock ROM copy, so crossover stages got slot 0's stock room bounds and no margin terrain; it now
+  reads through new engine call `cyc_mod_prg_bank_read` (nesrecomp `cyc_mod.c/.h`: alias banks, read redirects,
+  overrides). Checked: per-frame shift of presented 16:9 frames on Wood/Heat/Air/Flame; stock 168/168 identical.
+
+## Done (2026-12-14): water bubble / splash tiles, weapon-get body colours (not committed)
+- **Water effects** (`src/mm6_water.c`, hooks `mm6.water.pass` 3F:E1E1, `.obj` E2A9, `.done` E27A, `.full` E283):
+  MM6's air bubble ($40) and splash ($72) draw tiles $B0-$BF from sprite bank $20, which only MM6's own water
+  stages load (gfx set 8 = PRG bank 4 $8B00..). On crossover stages those tiles are enemy CHR, so they showed
+  enemy pieces. Now each frame their OAM entries (noted per object at E2A9) get free tile ids in $A0-$FF (unused
+  by other sprites this frame and the 2 before) loaded with MM6's tiles; ids go back after 3 frames unless a room
+  upload rewrote them. Savestate record `mm6.water`. Checked: Bubble Man rings (page 12), splash (page 16,
+  route = x-bubble-start's prefix + checkpoint 16 + RIGHT+A every 60 frames) matches stock Centaur Man's.
+- **Weapon-get screen** (`src/mm6_weapons.c` apply_get_palette): after the flash the big Mega Man is BG tiles in
+  BG palette 1, set by `$F7 + $0699` (sets $F8-$FF = 0F light dark darker). The crossover runs the screen with
+  $0699 = 0 (set $F7 writes only sprite palette 3), so the body was black and only the face sprites showed. Now
+  A = $F7 with W_GET set writes 0F + the crossover weapon's colours (dark - $10 as the darker). Checked on Bubble
+  Lead; stock Blizzard Man's screen reached with `--mm2-checkpoint 2440:24` (no `--mm2-stage`) for comparison.
+  All 49 weapons' resulting colours listed and non-black; screens played for Rolling Cutter (MM1; boss hp poked
+  via `POKE 03E5+slot 01` on all slots, then the next hit kills), Bubble Lead, Needle Cannon, Flash Stopper, Gravity Hold.
+  Crossover regression vs the old build: 196/207 identical, the 11 others are the water stages (Bubble, Dive, Star,
+  Doc Bubble/Gemini, MM3 Wily 1, MM4 refights) where only the bubble / splash sprites changed; stock 168/168.
+
+## Done (2026-12-13, HUB): the boss rematch room (not committed)
+- **What**: crossover stage 67 (`MM6X_HUB`, banks 700-703), a four-floor, two-page-wide hall of 47 capsules
+  (46 Robot Masters of all six games in a fixed shuffle, plus an exit), each in its own cubicle; reached from
+  a 7th select page, BOSS REMATCH (between MM5 and MM6 in the page cycle). Design, decisions and QA:
+  `tools/crossover/hub/BOSSROOM_DESIGN.md`.
+- **Code**: `src/mm6_hub.c/.h` (layout from MM6's Wily 3 art, capsules, flow, record `mm6.hub`); converter
+  `convert_hub` + hub branches (`mm6_crossover.c`: tsa bank, CHR window, list block, slot bytes, corridor page
+  `s_corr`, `mm6_crossover_switch_id`); flow through `mm6_exit.c`'s CD84 / CDC3 hooks; `mm6_bosses.c` F523
+  answers "not beaten" in a rematch; `mm6_select.c` page 7; `mm6_save.c` version 15 (bytes 33-39).
+- **New hook**: `mm6.hub.boss-show` (3C:80C5). **Tested headless**: select page 7 -> hall; capsule -> Snake Man
+  at page 24 -> fight -> win -> back, capsule dark; death -> back; all 8 MM6 stages load at their boss corridor;
+  floor shafts up and down; the exit with all won -> select page 7.
 
 ## Done (2026-12-12, E4): MM4's castle-only enemies ($13 $43 $78 $B5 $B9 $C7 $CA $CE)
 

@@ -8,6 +8,14 @@
 #define R(a) cyc_mod_peek((uint16_t)(a))
 static FILE *s_audit;
 static int s_reported;
+/* Stage data as the CPU reads it: the crossover's stages live in alias banks (>= 64) and reach
+ * MM6's tables through PRG read redirects and overrides, which a read of the stock image misses
+ * (wrong room bounds: the widescreen picture jumped sideways on MM2 stages). */
+static int prg(unsigned bank,unsigned address){
+    int v=cyc_mod_prg_bank_read((uint8_t)bank,(uint16_t)address);
+    return v>=0?v:(int)mm6_controls_prg(bank,address);
+}
+#define mm6_controls_prg(bank,address) prg((bank),(address))
 static int stage_byte(int address){return mm6_controls_prg(address<0xA000?0x3A:0x3B,address);}
 int mm6_world_actor(int index,Mm6WorldActor *out){
     int pages=R(0x74)|(R(0x75)<<8),xs=R(0x78)|(R(0x79)<<8);
@@ -40,16 +48,17 @@ int mm6_world_bounds(int *left,int *right){
     }
     return 0;
 }
-int mm6_world_geometry(int width,int *camera,int *left,int *lo,int *hi){
-    if(!camera || !left || width<256 || width>864 || R(0x60) || !mm6_world_bounds(lo,hi))return 0;
+static int geometry(int width,int draw_pending_ok,int *camera,int *left,int *lo,int *hi){
+    if(!camera || !left || width<256 || width>864 || (!draw_pending_ok && R(0x60)) || !mm6_world_bounds(lo,hi))return 0;
     *camera=(R(0x57)<<8)|R(0x56);*left=*camera-(width-256)/2;
     if(*hi-*lo<width)*left=*lo-(width-(*hi-*lo))/2;
     else{if(*left<*lo)*left=*lo;if(*left+width>*hi)*left=*hi-width;}
     return 1;
 }
+int mm6_world_geometry(int width,int *camera,int *left,int *lo,int *hi){return geometry(width,0,camera,left,lo,hi);}
 int mm6_world_tile(int x,int y,Mm6WorldTile *out){
     int stage=R(0x51),art=R(0x6E),map=R(0x6F),base=R(0x52)|(R(0x53)<<8);
-    if(!out || stage>=16 || art>=64 || map>=64 || x<0 || x>=8192 || y<0 || y>255 || base<0xA000 || base+0x7FF>=0xC000)return 0;
+    if(!out || stage>=16 || x<0 || x>=8192 || y<0 || y>255 || base<0xA000 || base+0x7FF>=0xC000)return 0;
     int cell=base+((y>>5)<<8)+(x>>5);
     int block=mm6_controls_prg(map,cell),quadrant=((x>>4)&1)|((y>>3)&2);
     int meta=mm6_controls_prg(art,(R(0x67)<<8)+(R(0x66)&252)+block*4+quadrant);
@@ -63,7 +72,10 @@ int mm6_world_tile(int x,int y,Mm6WorldTile *out){
     out->palette=(uint8_t)(flags&3);out->metatile=(uint8_t)meta;out->flags=(uint8_t)flags;return 1;
 }
 int mm6_world_background(uint32_t *out,int width,const uint32_t *native,uint8_t *opaque,int *origin){
-    int lo,hi,camera,left;if(!out || !native || !opaque || !origin || width<=256 || !mm6_world_geometry(width,&camera,&left,&lo,&hi))return 0;
+    /* Drawing ignores $60: a column the NMI has yet to upload is pending after every 8 px of
+     * scroll, and the margins come from the stage data, not the nametable (falling back to the
+     * 4:3 picture on those frames made the screen jump sideways every few frames). */
+    int lo,hi,camera,left;if(!out || !native || !opaque || !origin || width<=256 || !geometry(width,1,&camera,&left,&lo,&hi))return 0;
     *origin=camera-left;const uint8_t *native_opaque=cyc_frame_bg_opaque();
     for(int y=0;y<240;y++){
         int delta=(cyc_render_line_scroll_x(y)-(camera&511)+256)&511,actual=camera+delta-256;

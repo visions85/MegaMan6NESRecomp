@@ -256,7 +256,7 @@ entry, no F946, no door routine**: the converted boss room is a locked dead end.
 explicitly not converted (`gen_enemy_data.py` NOT_DRAWN). MM2's shutter graphics are whatever the
 MM2 map has; their collision class after conversion was not checked.
 
-## 8. Verification runs (stock MM6, `build/MegaMan6Recomp`)
+## 8. Verification runs (stock MM6, `build/MegaManNESRemix`)
 
 Route `sel/bliz.txt` (gameplay from frame ~2000) + `2100 POKE 0684 17` + `2100 POKE 00F0 02`
 (restart at checkpoint page $17, i.e. MM6's own death-restart path) + `2250 RIGHT`, `2600` release,

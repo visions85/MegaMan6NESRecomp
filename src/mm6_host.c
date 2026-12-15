@@ -13,6 +13,7 @@
 #include "mm6_tanks.h"
 #include "cyc_core.h"
 #include "cyc_host_extras.h"
+#include "cyc_host.h"
 #include "cyc_tcp.h"
 #ifdef CYC_WITH_RECOMP_UI
 #include "recomp_runtime_ui.h"
@@ -27,6 +28,7 @@
 #include "mod_savestate.h"
 #include "mm6_save.h"
 #include "mm6_music.h"
+#include "mm6_options.h"
 static void audio_mix(void *ctx,int16_t *s,size_t n){(void)ctx;mm6_music_mix(s,n);}
 #include <stddef.h>
 #include <stdio.h>
@@ -227,8 +229,25 @@ static void input(void *ctx,uint8_t buttons[2]) {
     }
     mm6_menu_input(buttons);mm6_coop_input(buttons);
 }
+/* Mega Man NES Remix needs all six games: MM6 is the base cartridge (checked by the engine), MM1-MM5
+ * come from --mm-rom-dir DIR or --mmN-rom FILE (matched by checksum). Without any one of them the game
+ * does not start: the error goes to stderr and, in a window, to a message box. */
+static void require_all_games(void) {
+    static int checked;
+    if(checked++)return;
+    static const char *const names[5]={"Mega Man (USA)","Mega Man 2 (USA)","Mega Man 3 (USA)","Mega Man 4 (USA) (Rev 1 or Rev 0)","Mega Man 5 (USA)"};
+    const int have[5]={mm6_crossover_has_mm1(),mm6_crossover_has_mm2(),mm6_crossover_has_mm3(),mm6_crossover_has_mm4(),mm6_crossover_has_mm5()};
+    char text[1024];int n=snprintf(text,sizeof text,"Mega Man NES Remix needs all six Mega Man games (USA).\n\nMissing:\n");
+    int missing=0;
+    for(int i=0;i<5;i++)if(!have[i]){missing++;n+=snprintf(text+n,sizeof text-(size_t)n,"  %s\n",names[i]);}
+    if(!missing)return;
+    snprintf(text+n,sizeof text-(size_t)n,"\nPut the .nes files in one folder with Mega Man 6 and start the game with --mm-rom-dir FOLDER.");
+    fprintf(stderr,"[remix] %s\n",text);
+    if(!cyc_mod_headless())cyc_sdl_error_box("Mega Man NES Remix: games missing",text);
+    exit(1);
+}
 static void power(void *ctx) {
-    (void)ctx;memset(s_players,0,sizeof s_players);mm6_coop_power();mm6_proto_power();mm6_wide_power();free(s_cart);s_cart=NULL;
+    (void)ctx;require_all_games();memset(s_players,0,sizeof s_players);mm6_coop_power();mm6_proto_power();mm6_wide_power();free(s_cart);s_cart=NULL;
     mm6_crossover_power();
     mm6_select_power();
     s_size=cyc_mod_copy_cart_payload(NULL,0);
@@ -240,7 +259,7 @@ static void power(void *ctx) {
 }
 static void state_loaded(void *ctx){(void)ctx;cyc_set_extra_scanlines(s_lines);}
 static void end(void *ctx) {
-    (void)ctx;if(!safe())S.pending=0;mm6_proto_end();mm6_coop_end();mm6_charge_end();mm6_menu_frame();mm6_crossover_frame(cyc_ring_frame);mm6_music_frame();mm6_tanks_frame();
+    (void)ctx;if(!safe())S.pending=0;mm6_proto_end();mm6_coop_end();mm6_charge_end();mm6_menu_frame();mm6_crossover_frame(cyc_ring_frame);mm6_music_frame();mm6_tanks_frame();mm6_options_frame_end();
     char fields[512],coop[2048],wide[256];mm6_proto_json(fields,sizeof fields);mm6_coop_json(coop,sizeof coop);mm6_wide_json(wide,sizeof wide);
     if(s_log)fprintf(s_log,"{\"frame\":%u,\"weapon\":%u,\"form\":%u,\"terrain\":%u,\"pose_kind\":%u,\"hurt\":%u,\"hp\":%u,\"charge\":%u,\"held\":%u,\"cpu_lines\":%u,\"changes\":%llu,\"tanks\":[%u,%u,%u],%s,%s,%s}\n",
         cyc_ring_frame,R(0x699),R(0x9b),R(0xa7),R(0x94),S.hurt,R(0x3e5),R(0x9e),S.previous,cyc_extra_scanlines(),(unsigned long long)S.changes,R(0x6A1),mm6_tanks_w(),mm6_tanks_m(),fields,coop,wide);

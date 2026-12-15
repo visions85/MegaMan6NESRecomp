@@ -845,10 +845,26 @@ static void apply_palette(int k)
     W(0x0370, R(0x0360)); W(0x0371, p[0]); W(0x0372, p[1]); W(0x0373, p[2]);
     W(0x46, 1);
 }
+/* Weapon-get screen, 3B:BDC3 (A = $F7 + $0699): the big Mega Man after the flash is BG
+ * tiles in BG palette 1, which MM6's sets $F8-$FF fill with 0F, the weapon's light colour,
+ * its dark one and a darker one (sets $B0-$B7 vs $F8-$FF: 20 24 -> 20 24 14, 37 26 -> 37 26 16;
+ * Wind's 20 00 -> 20 10 00). The crossover runs the screen with $0699 = 0, whose set $F7
+ * writes no BG colours (the body stayed black), so weapon W_GET's colours go there. */
+static void apply_get_palette(int k)
+{
+    const uint8_t *p = k_wpn[k - 1].game == 5 && s_mm5 ? s_mm5 + k_wpn[k - 1].pal_off : k_wpn[k - 1].pal;
+    uint8_t c1 = p[1] & 0x3F, c2 = p[2] & 0x3F, mid = c2, dark;
+    if ((c2 & 0x0F) >= 0x0D) dark = 0x0F;                       /* (a black: keep it) */
+    else if (c2 >= 0x10) dark = (uint8_t)(c2 - 0x10);
+    else { mid = (uint8_t)(c2 + 0x10); dark = c2; }             /* as Wind's 20 00 -> 20 10 00 */
+    W(0x0364, 0x0F); W(0x0365, c1); W(0x0366, mid); W(0x0367, dark);
+    W(0x46, 1);
+}
 static int on_palette(uint16_t addr)
 {
     (void)addr;
     CycModRegs r; cyc_mod_regs(&r);
+    if (s_on && R(W_GET) >= 1 && R(W_GET) <= WPN_COUNT && r.a == 0xF7) { apply_get_palette(R(W_GET)); return 1; }
     int k = sel();
     if (!k && s_on) k = k_of(s_stash);
     if (s_on && R(W_GET) >= 1 && R(W_GET) <= WPN_COUNT && r.a == 0xAF) k = R(W_GET);   /* weapon get: $AF + $0699 (0) */

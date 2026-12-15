@@ -1,0 +1,206 @@
+#!/usr/bin/env python3
+"""Generate src/mm6_title_logo.h: the title screen's "NES REMIX" line, which replaces MM6's "VI".
+
+The letters are drawn in the VI's own style and colours (BG palette 2 on the title: 1 orange fill,
+2 white edge, 3 dark-red shadow one pixel to each side and three below). The result is a strip of
+2 tile rows starting at nametable row ROW, column COL, pixel offset X_OFF inside the first column.
+Its distinct tiles go into the tile numbers the VI used ($61-$7F, 31 of them), so the
+title's other tiles and the 3 free tiles CONTINUE draws into (mm6_save.c) stay untouched.
+
+    python3 tools/crossover/title/gen_title_logo.py [--preview out.png]
+"""
+import argparse
+import os
+
+TEXT = "NES REMIX"
+GAP, SPACE = 3, 7            # pixels between letters / the space's advance
+ROW, COL, X_OFF = 12, 8, 4   # strip origin: nametable row/column, pixel offset in that column
+FIRST_TILE, LAST_TILE = 0x61, 0x7F
+
+GLYPHS = {
+    'N': """
+####.....####
+#####....####
+######...####
+#######..####
+####.###.####
+####..#######
+####...######
+####....#####
+####.....####
+####.....####
+####.....####
+####.....####""",
+    'E': """
+###########
+###########
+####.......
+####.......
+##########.
+##########.
+####.......
+####.......
+####.......
+####.......
+###########
+###########""",
+    'S': """
+.##########
+###########
+####.......
+####.......
+###########
+.##########
+.......####
+.......####
+.......####
+.......####
+###########
+##########.""",
+    'R': """
+##########.
+###########
+####...####
+####...####
+####...####
+##########.
+#########..
+####..####.
+####...####
+####...####
+####...####
+####...####""",
+    'M': """
+####.....####
+#####...#####
+######.######
+#############
+####.###.####
+####..#..####
+####.....####
+####.....####
+####.....####
+####.....####
+####.....####
+####.....####""",
+    'I': "\n" + "\n".join(["####"] * 12),
+    'X': """
+####.....####
+.####...####.
+..####.####..
+...#######...
+....#####....
+....#####....
+...#######...
+..####.####..
+.####...####.
+####.....####
+####.....####
+####.....####""",
+}
+
+
+def glyph(ch):
+    rows = GLYPHS[ch].strip('\n').split('\n')
+    w = max(len(r) for r in rows)
+    return [[1 if x < len(r) and r[x] == '#' else 0 for x in range(w)] for r in rows]
+
+
+def shape(text):
+    placed, x = [], 0
+    for ch in text:
+        if ch == ' ':
+            x += SPACE - GAP
+            continue
+        g = glyph(ch)
+        placed.append((x, g))
+        x += len(g[0]) + GAP
+    w, h = x - GAP, len(placed[0][1])
+    m = [[0] * w for _ in range(h)]
+    for gx, g in placed:
+        for y, row in enumerate(g):
+            for xx, v in enumerate(row):
+                if v:
+                    m[y][gx + xx] = 1
+    return m
+
+
+def styled(m):
+    """Colour indices: inside 1, edge 2, shadow 3 (1 px left/right, 3 px below)."""
+    h, w = len(m) + 3, len(m[0]) + 2
+    s = [[0] * w for _ in range(h)]
+    for y, row in enumerate(m):
+        for x, v in enumerate(row):
+            s[y][x + 1] = v
+    inside = lambda x, y: 0 <= x < w and 0 <= y < h and s[y][x]
+    out = [[0] * w for _ in range(h)]
+    for y in range(h):
+        for x in range(w):
+            if inside(x, y):
+                edge = not (inside(x, y - 1) and inside(x, y + 1) and inside(x - 1, y) and inside(x + 1, y))
+                out[y][x] = 2 if edge else 1
+            elif any(inside(x + dx, y - dy) for dy in range(4) for dx in (-1, 0, 1)):
+                out[y][x] = 3
+    return out
+
+
+def tiles(px):
+    cols = (X_OFF + len(px[0]) + 7) // 8
+    grid = [[0] * (cols * 8) for _ in range(16)]
+    assert len(px) <= 16
+    for y, row in enumerate(px):
+        for x, v in enumerate(row):
+            grid[y][X_OFF + x] = v
+    chr_data, index, nt = [], {}, []
+    for ty in range(2):
+        line = []
+        for tx in range(cols):
+            t = tuple(tuple(grid[ty * 8 + y][tx * 8:tx * 8 + 8]) for y in range(8))
+            if not any(any(r) for r in t):
+                line.append(0)
+                continue
+            if t not in index:
+                index[t] = FIRST_TILE + len(index)
+                lo = [sum((r[x] & 1) << (7 - x) for x in range(8)) for r in t]
+                hi = [sum((r[x] >> 1) << (7 - x) for x in range(8)) for r in t]
+                chr_data.append(lo + hi)
+            line.append(index[t])
+        nt.append(line)
+    assert FIRST_TILE + len(chr_data) - 1 <= LAST_TILE, f"{len(chr_data)} tiles do not fit"
+    return chr_data, nt, grid
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--preview', help='write a 4x PNG of the strip')
+    args = ap.parse_args()
+    px = styled(shape(TEXT))
+    chr_data, nt, grid = tiles(px)
+    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+    out = os.path.join(root, 'src', 'mm6_title_logo.h')
+    with open(out, 'w') as f:
+        f.write('/* Generated by tools/crossover/title/gen_title_logo.py: do not edit. */\n')
+        f.write('#pragma once\n#include <stdint.h>\n\n')
+        f.write(f'#define MM6_LOGO_ROW {ROW}\n#define MM6_LOGO_COL {COL}\n')
+        f.write(f'#define MM6_LOGO_COLS {len(nt[0])}\n#define MM6_LOGO_FIRST_TILE 0x{FIRST_TILE:02X}\n')
+        f.write(f'#define MM6_LOGO_TILES {len(chr_data)}\n\n')
+        f.write('static const uint8_t k_logo_chr[MM6_LOGO_TILES][16] = {\n')
+        for t in chr_data:
+            f.write('    {' + ', '.join(f'0x{b:02X}' for b in t) + '},\n')
+        f.write('};\n\nstatic const uint8_t k_logo_nt[2][MM6_LOGO_COLS] = {\n')
+        for line in nt:
+            f.write('    {' + ', '.join(f'0x{b:02X}' for b in line) + '},\n')
+        f.write('};\n')
+    print(f'{out}: {len(chr_data)} tiles, {len(nt[0])} columns')
+    if args.preview:
+        from PIL import Image
+        colours = [(0, 0, 0), (255, 132, 51), (255, 255, 255), (198, 53, 0)]
+        im = Image.new('RGB', (len(grid[0]), 16))
+        for y, row in enumerate(grid):
+            for x, v in enumerate(row):
+                im.putpixel((x, y), colours[v])
+        im.resize((im.width * 4, im.height * 4), Image.NEAREST).save(args.preview)
+
+
+if __name__ == '__main__':
+    main()

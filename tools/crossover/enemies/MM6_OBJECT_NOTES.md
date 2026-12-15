@@ -2,7 +2,7 @@
 
 Sources: `mm6-rl` (full disassembly; addresses from its `; $BBAAAA` comments), `mm6-lsmmega`
 (`constants/objects.asm` type names, `engine/load_enemies.asm`, `ai/objects_ai_pointers.asm`), the USA
-ROM, and headless runs of `build/MegaMan6Recomp` on the Blizzard route (`MM6_SELECT_NOTES.md`) plus
+ROM, and headless runs of `build/MegaManNESRemix` on the Blizzard route (`MM6_SELECT_NOTES.md`) plus
 `RIGHT` held from frame 2050, with QA `POKE` lines in the `--input` schedule (see 8).
 Addresses are CPU `BB:AAAA`; **PRG offset** = bank*$2000 + (addr & $1FFF) (no iNES header), as in
 `s_slot_off` / `cyc_mod_set_prg_read_override`. Companion notes: `../portraits/MM6_SELECT_NOTES.md`

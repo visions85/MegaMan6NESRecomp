@@ -24,4 +24,4 @@ within an independent match.
 Preserve existing saves and settings when replacing an older installation.
 Save states belong to this build. No ROM is included.
 '@
-& (Join-Path $EngineRoot 'tools/package_cycle_windows.ps1') -ProjectRoot $root -Target 'MegaMan6Recomp' -Title 'Mega Man 6' -BuildDir $BuildDir -Rom $Rom -EngineRoot $EngineRoot -RecompUi $RecompUi -CMakeArgs $CMakeArgs -SkipBuild:$SkipBuild -GameNotes $notes
+& (Join-Path $EngineRoot 'tools/package_cycle_windows.ps1') -ProjectRoot $root -Target 'MegaManNESRemix' -Title 'Mega Man NES Remix' -BuildDir $BuildDir -Rom $Rom -EngineRoot $EngineRoot -RecompUi $RecompUi -CMakeArgs $CMakeArgs -SkipBuild:$SkipBuild -GameNotes $notes

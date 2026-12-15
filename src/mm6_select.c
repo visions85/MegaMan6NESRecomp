@@ -23,6 +23,8 @@
 #include "mm6_scene4.h"
 #include "mm6_wily1.h"
 #include "mm6_scene1.h"
+#include "mm6_hub.h"   /* [HUB] */
+#include "mm6_music.h"   /* [SEL] */
 int mm6_scene4_centre_draw(int state) __attribute__((weak));   /* [S4] C4's (mm6_scene4.c), optional */
 void mm6_scene4_centre_sprites(void) __attribute__((weak));    /* [C4] hides MM6's centre face sprites */
 #include "cyc_core.h"
@@ -36,9 +38,30 @@ void mm6_scene4_centre_sprites(void) __attribute__((weak));    /* [C4] hides MM6
 
 #define GAMES 5                 /* pages 1-5; page 6 is MM6 */
 #define PAGE_MM6 6
+#define PAGE_HUB MM6_HUB_PAGE   /* [HUB] the boss rematch room, once it is built */
+static int pages_now(void) { return mm6_crossover_stage_ready(MM6X_HUB) ? PAGE_HUB : PAGE_MM6; }
+/* the page after (step 1) or before (-1) `page`, in game order MM1-MM6, then the room's page (when built)
+ * last, so it wraps back to MM1's */
+static int page_step(int page, int step)
+{
+    static const uint8_t order[] = {1, 2, 3, 4, 5, PAGE_MM6, PAGE_HUB};
+    const int n = pages_now() == PAGE_HUB ? 7 : 6;
+    int at = 0;
+    for (int i = 0; i < n; ++i) if (order[i] == page) at = i;
+    return order[(at + step + n) % n];
+}
+/* The page the select first opens on (S.page 0 until then): MM1's when its stages are installed, else
+ * MM6's; MM6's too with a QA stage (--mm2-stage ..), which is picked from MM6's page, and MM6_SELECT_PAGE=N. */
+static int first_page(void)
+{
+    const char *qa = getenv("MM6_SELECT_PAGE");   /* QA: routes written for another opening page (regress scripts: 6) */
+    if (qa && atoi(qa) >= 1 && atoi(qa) <= PAGE_HUB) return atoi(qa);
+    return mm6_crossover_qa_stage() < 0 && mm6_crossover_stage_ready(32) ? 1 : PAGE_MM6;
+}
 #define BLACK 0x0F
-#define MAX_SPRITES 48
-#define SPRITE_TILE0 0xA0       /* free sprite tiles on the select screen */
+#define MAX_SPRITES 46
+#define SPRITE_TILE0 0xA0       /* free sprite tiles on the select screen ($A0-$CD overlays) */
+#define ARROW_TILE 0xCE         /* page arrows: $CE left, $CF right */
 #define CURSOR_PER_LINE 2
 #define PAGE_MM2 2
 /* 3F:F233 = $F22E + row 1 * 4 + col 1: the centre cell's stage ($FF: none; 3F:F17E). While the
@@ -416,6 +439,7 @@ static void nt_text(int row, int col0, int col1, int centre, const char *text)
 }
 static void title(int page)
 {
+    if (page == PAGE_HUB) { nt_text(2, 8, 23, 16, "BOSS REMATCH"); return; }   /* [HUB] */
     char t[16]; snprintf(t, sizeof t, "MEGA MAN %d", page);
     nt_text(2, 8, 23, 16, t);
 }
@@ -459,8 +483,9 @@ static void draw_page(int page)
         return;
     }
     const int doc = page == 3 && mm6_wily3_tier() >= 1 && s_fit_doc.ok;   /* [S3] MM3's Doc tier and after */
-    const Page *p = doc ? &s_fit_doc : &s_fit[page];
-    const Mm6SelGame *g = &k_sel_games[page - 1];
+    static const Page k_none;                                            /* [HUB] the room's page: black cells */
+    const Page *p = page == PAGE_HUB ? &k_none : doc ? &s_fit_doc : &s_fit[page];
+    const Mm6SelGame *g = page == PAGE_HUB ? NULL : &k_sel_games[page - 1];
     for (int i = 0; i < 8; ++i) cyc_mod_poke((uint16_t)(0x3A0 + 0x0F + i), 0);   /* MM6's overlays off */
     uint8_t colors[32];
     for (int i = 0; i < 32; ++i) colors[i] = S.saved ? S.palette[i] : cyc_mod_peek((uint16_t)(0x360 + i));
@@ -501,6 +526,11 @@ static void draw_page(int page)
                     nt_write(17, 11, S.nametable + 17 * 32 + 11, 10);
                     nt_write(18, 11, S.nametable + 18 * 32 + 11, 10);
                 }
+            } else if (page == PAGE_HUB) {                           /* [HUB] the room: progress, or what opens it */
+                char t[16];
+                if (mm6_hub_unlocked()) snprintf(t, sizeof t, "%d OF %d", mm6_hub_won_count(), MM6_HUB_RMS);
+                nt_text(17, 11, 20, 16, mm6_hub_unlocked() ? t : "BEAT ALL");
+                nt_text(18, 11, 20, 16, !mm6_hub_unlocked() ? "BOSSES" : mm6_hub_cleared() ? "CLEAR" : "REMATCH");
             } else {
                 if (page == 4 && mm6_scene4_centre_draw) mm6_scene4_centre_draw(0);   /* [C4] MM4's closed centre: its emblem */
                 if (S.saved) {               /* MM6's own centre rows back */
@@ -523,7 +553,7 @@ static void draw_page(int page)
         }
         for (int k = 0; k < 4; ++k) set_block_palette(cell, k, shown(p, page, cell) ? p->block_pal[cell][k] : 0);
         const char *word = "";
-        for (int i = 0; i < g->bosses; ++i) if (k_sel_bosses[g->boss + i].cell == cell) word = k_sel_bosses[g->boss + i].word;
+        for (int i = 0; g && i < g->bosses; ++i) if (k_sel_bosses[g->boss + i].cell == cell) word = k_sel_bosses[g->boss + i].word;
         int name_row = 9 + (cell / 3) * 8, c0 = 1 + (cell % 3) * 10;
         int dname = doc && p->present[cell];                   /* [S3] "DOC" over the Robot Master's name */
         nt_text(name_row, c0, c0 + 9, c0 + 5, dname ? "DOC" : word);
@@ -549,13 +579,39 @@ static int oam_put(int *next, int y, uint8_t tile, uint8_t attr, int x)
     ++*next;
     return 1;
 }
+/* Page arrows either side of the title (the pages wrap, so both always show): white with
+ * a black shadow down-right, as the title letters (sprite palette 2, MM6's: 1 = $0F, 2 = $20),
+ * nudging 1 px outward every 16 frames. */
+static void arrow_tile(uint8_t tile, int left)
+{
+    static const uint8_t k_right[8] = {0x40, 0x60, 0x70, 0x78, 0x70, 0x60, 0x40, 0x00};   /* white, pointing right */
+    uint8_t w[9] = {0};
+    for (int r = 0; r < 8; ++r) {
+        w[r] = k_right[r];
+        if (left) { uint8_t m = 0; for (int b = 0; b < 8; ++b) if (k_right[r] >> b & 1) m |= (uint8_t)(0x80 >> b); w[r] = (uint8_t)(m >> 1); }
+    }
+    for (int r = 0; r < 8; ++r) {
+        uint8_t shadow = (uint8_t)((r ? w[r - 1] >> 1 : 0) & ~w[r]);
+        cyc_mod_chr_poke((uint16_t)(0x1000 + tile * 16 + r), shadow);
+        cyc_mod_chr_poke((uint16_t)(0x1000 + tile * 16 + 8 + r), w[r]);
+    }
+}
+static void inject_arrows(int *next)
+{
+    arrow_tile(ARROW_TILE, 1);
+    arrow_tile(ARROW_TILE + 1, 0);
+    int nudge = (cyc_mod_peek(0xF3) >> 4) & 1;   /* MM6's frame counter */
+    oam_put(next, 16, ARROW_TILE, 0x02, 64 - nudge);
+    oam_put(next, 16, ARROW_TILE + 1, 0x02, 184 + nudge);
+}
 static void inject_sprites(void)
 {
-    if (S.page == PAGE_MM6 || !s_fit[S.page].ok) return;
+    int next = 0;
+    if (S.page) inject_arrows(&next);
+    if (!S.page || S.page == PAGE_MM6 || S.page > GAMES || !s_fit[S.page].ok) return;
     const Page *p = S.page == 3 && mm6_wily3_tier() >= 1 && s_fit_doc.ok ? &s_fit_doc : &s_fit[S.page];   /* [S3] */
     uint8_t line[240] = {0};
     for (int y = 0; y < 32; ++y) line[96 + y] = k_sel_face_lines[y];
-    int next = 0;
     for (int cell = 0; cell < 9; ++cell) {
         if (!beaten(S.page, cell)) continue;
         int y = 32 + (cell / 3) * 64 + 8, x = 32 + (cell % 3) * 80 + 8;
@@ -576,6 +632,7 @@ static void inject_sprites(void)
 
 static int playable(int page, int cell)
 {
+    if (page == PAGE_HUB) return cell == 4 && mm6_hub_unlocked();   /* [HUB] */
     if (cell == 4) return page == PAGE_MM6 || (page == PAGE_MM2 && mm6_wily2_unlocked()) || (page == 3 && mm6_wily3_tier() >= 2) ||
                           (page == 4 && mm6_wily4_unlocked()) || (page == 1 && mm6_wily1_unlocked());   /* [S4] [S1] */
     if (page == PAGE_MM6) return 1;
@@ -591,7 +648,9 @@ static int playable(int page, int cell)
 static int on_ready(uint16_t addr)
 {
     (void)addr;
+    if (!S.page) S.page = (uint8_t)first_page();
     S.saved = 0; S.pending = 3;
+    mm6_music_select_open(S.page);   /* [SEL] this page's game's select theme */
     return 0;
 }
 static void snapshot(void)
@@ -612,6 +671,7 @@ static int on_fade_wait(uint16_t addr)
 {
     (void)addr;
     if (S.pending < 2 || cyc_mod_isolated()) return 0;
+    if (!S.page) S.page = (uint8_t)first_page();
     if (--S.pending > 1) return 0;
     snapshot(); draw_page(S.page); S.pending = 0;
     inject_sprites();
@@ -621,18 +681,21 @@ static int on_fade_wait(uint16_t addr)
 static int on_input(uint16_t addr)
 {
     (void)addr;
+    if (!S.page) S.page = (uint8_t)first_page();   /* (a state saved before the select first opened) */
     if (S.pending) { snapshot(); draw_page(S.page); S.pending = 0; }
     uint8_t press = cyc_mod_peek(0x42), col = cyc_mod_peek(0x04), row = cyc_mod_peek(0x05);
     int step = (press & 0x20) || ((press & 0x01) && col == 2) ? 1 : (press & 0x02) && col == 0 ? -1 : 0;
     if (step) {
-        S.page = (uint8_t)((S.page - 1 + step + PAGE_MM6) % PAGE_MM6 + 1);
+        int was = S.page;
+        S.page = (uint8_t)page_step(S.page, step);   /* [HUB] a 7th page once the room is built */
+        mm6_music_select_page(was, S.page);          /* [SEL] */
         draw_page(S.page);
     }
     if ((press & 0x90) && !step && !playable(S.page, row * 3 + col)) cyc_mod_poke(0x42, (uint8_t)(press & ~0x90));
     if (step) cyc_mod_poke(0x42, (uint8_t)(press & ~0x90));
     if (S.page == 4 && mm6_wily4_reveal_step()) cyc_mod_poke(0x42, 0);   /* [S4] MM4's reveal plays: input ignored */
     if ((S.page == PAGE_MM2 && mm6_wily2_unlocked()) || (S.page == 3 && mm6_wily3_tier() >= 2) || (S.page == 4 && mm6_wily4_unlocked()) ||
-        (S.page == 1 && mm6_wily1_unlocked()))   /* [S1] */
+        (S.page == 1 && mm6_wily1_unlocked()) || (S.page == PAGE_HUB && mm6_hub_unlocked()))   /* [S1] [HUB] */
         cyc_mod_set_prg_read_override(CENTRE_OFF, 0xFF, 0x00);
     else cyc_mod_remove_prg_read_override(CENTRE_OFF);
     inject_sprites();
@@ -663,6 +726,10 @@ static int on_choose(uint16_t addr)
         if (mm6_crossover_choose(k)) { CycModRegs r; cyc_mod_regs(&r); r.a = mm6_wily1_enter(k); cyc_mod_set_regs(&r); }
         return 0;
     }
+    if (S.page == PAGE_HUB && cell == 4 && mm6_hub_unlocked()) {   /* [HUB] the rematch room: no intro screen */
+        if (mm6_crossover_choose(MM6X_HUB)) { CycModRegs r; cyc_mod_regs(&r); r.a = 0; cyc_mod_set_regs(&r); mm6_hub_enter(); }
+        return 0;
+    }
     if (S.page == 3 && cell == 4 && mm6_wily3_tier() >= 2) {       /* [S3] Break Man / MM3's castle */
         int k = mm6_wily3_entry_stage();
         if (mm6_crossover_choose(k)) { CycModRegs r; cyc_mod_regs(&r); r.a = mm6_wily3_enter(k); cyc_mod_set_regs(&r); }
@@ -687,12 +754,11 @@ static int on_choose(uint16_t addr)
 }
 
 void mm6_select_show_mm2(void) { S.page = PAGE_MM2; }
-void mm6_select_show_game(int g) { if (g >= 1 && g <= PAGE_MM6) S.page = (uint8_t)g; }
+void mm6_select_show_game(int g) { if (g >= 1 && g <= pages_now()) S.page = (uint8_t)g; }
 
 void mm6_select_power(void)
 {
-    memset(&S, 0, sizeof S);
-    S.page = PAGE_MM6;
+    memset(&S, 0, sizeof S);   /* page 0: first_page() when the select opens */
     cyc_mod_remove_prg_read_override(CENTRE_OFF);
     if (!s_fitted) {
         dist_init();
@@ -737,12 +803,12 @@ static int ss_get(uint8_t *out, int cap)
 static int ss_valid(const uint8_t *in, int len)
 {
     if (!len) return 1;
-    return in && len == (int)sizeof S && !memcmp(in, "M6SL", 4) && in[4] >= 1 && in[4] <= PAGE_MM6 && in[5] <= 1 && in[6] <= 3;
+    return in && len == (int)sizeof S && !memcmp(in, "M6SL", 4) && in[4] <= PAGE_HUB && in[5] <= 1 && in[6] <= 3;
 }
 static int ss_set(const uint8_t *in, int len)
 {
     if (!ss_valid(in, len)) return 0;
-    if (len) memcpy(&S, in, sizeof S); else { memset(&S, 0, sizeof S); S.page = PAGE_MM6; }
+    if (len) memcpy(&S, in, sizeof S); else memset(&S, 0, sizeof S);
     return 1;
 }
 

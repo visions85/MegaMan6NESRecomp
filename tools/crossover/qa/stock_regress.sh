@@ -3,6 +3,7 @@
 # usage: stock_regress.sh NEW_BIN REF_BIN OUT_DIR [ROM_DIR]
 # Runs every routes/mm6-*.route for 4000 frames on both binaries (screenshot every 200
 # frames, 21 per route, 168 in all) and compares the pixels. Exit 0 = all identical.
+# The routes pick from MM6's select page, which the select opens on with MM6_SELECT_PAGE=6 (default MM1's).
 set -euo pipefail
 new=${1:?new binary}; ref=${2:?reference binary}; out=${3:?output dir}
 roms=${4:-"/mnt/games/MiSTer/games/NES/1 US - G-Q"}
@@ -11,7 +12,7 @@ mm6="$roms/Mega Man 6 (USA).nes"
 mkdir -p "$out/new" "$out/ref"
 run() {  # bin dir route
     local name; name=$(basename "$3" .route)
-    "$1" "$mm6" --mm-rom-dir "$roms" --headless --frames 4000 --input "$3" \
+    MM6_SELECT_PAGE=${MM6_SELECT_PAGE:-6} "$1" "$mm6" --mm-rom-dir "$roms" --headless --frames 4000 --input "$3" \
         --screenshot "$2/$name.png" --shot-every 200 >/dev/null 2>&1
 }
 for r in "$here"/routes/mm6-*.route; do

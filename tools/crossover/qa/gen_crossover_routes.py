@@ -12,7 +12,7 @@ tried (up to 6) with MM6_ENEMY_TRACE=1 and the first with at least MIN_HITS boss
 respawn is always at x $80, which on some pages is a pit or inside a wall). Each route's first
 line '# args: ...' holds the command-line options crossover_regress.sh passes.
 
-usage: gen_crossover_routes.py [--bin BUILD/MegaMan6Recomp] [--rom-dir DIR] [--only STAGE,...]
+usage: gen_crossover_routes.py [--bin BUILD/MegaManNESRemix] [--rom-dir DIR] [--only STAGE,...]
 Needs the player's ROMs (read at run time only)."""
 import argparse, os, re, subprocess
 from concurrent.futures import ThreadPoolExecutor
@@ -96,7 +96,7 @@ def pick_boss_page(binary, rom_dir, stage, last, out):
 
 def main():
     a = argparse.ArgumentParser()
-    a.add_argument("--bin", default=os.path.join(ROOT, "build", "MegaMan6Recomp"))
+    a.add_argument("--bin", default=os.path.join(ROOT, "build", "MegaManNESRemix"))
     a.add_argument("--rom-dir", default=ROMS)
     a.add_argument("--only", default="")
     a.add_argument("--last", default="", help="STAGE=PAGE,...: the last page to try (default: the stage's last page)")

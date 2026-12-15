@@ -58,7 +58,7 @@ static void nutton(Obj *o)
     if (p < FIRST_SLOT || p > LAST_SLOT || R(O_TYPE + p) != my_type(o) ||
         R(O_PHASE + p) != (o->phase == BN_NUT ? BN_WAIT : BN_DOCK)) { o->fate = 2; return; }
     int32_t target = en_get_x(p) - (8 << 8);
-    o->right = 1;
+    o->right = 0;                                         /* init_child_entity copies the bolt's hflip: 0 */
     if (o->phase == BN_NUT) {
         en_anim_hold(o, 0x2E, 0);
         o->x += 0x400;
@@ -68,10 +68,13 @@ static void nutton(Obj *o)
         }
         return;
     }
+    /* t = 0 the frame after docking. MM3's anim engine ticks after the AI: the docking frame
+     * resets the tick, so state k shows from t = 9k - 2 and each 1 px step comes the frame after
+     * a state change (t = 8, 17 .. 71); docks when the AI next sees state 0 (t = 107). */
     int t = o->timer;
-    en_anim(o, 0x2E, t, 1);
-    if (t < 72 && t % 9 == 0) o->x += 0x100;
-    if (t >= 108) {                                       /* both anims back at state 0 */
+    en_anim(o, 0x2E, t + 2, 1);
+    if (t < 72 && t % 9 == 8) o->x += 0x100;
+    if (t >= 107) {                                       /* both anims back at state 0 */
         W(O_PHASE + p, BN_HOME); W(O_HP + p, 1);
         o->fate = 2; return;
     }
@@ -100,13 +103,14 @@ static void bolton(Obj *o)
             o->aux = 1;
         }
         en_anim_hold(o, 0x30, 0);
+        o->right = 0;                                     /* MM3 flags $94: never flipped until it homes */
         o->hidden = (R(0xF3) & 4) != 0;
         o->cls = o->hidden ? 0 : 0x60 | 2;
         return;
     case BN_DOCK:
         W(O_INBOX + o->slot, 0);
-        o->cls = 0x60 | 2;
-        en_anim(o, 0x30, o->timer, 1);
+        o->cls = 0x60 | 2; o->right = 0;
+        en_anim(o, 0x30, o->timer + 2, 1);               /* in step with the nut (timer 0 = docking frame + 1) */
         if (o->timer < 255) o->timer++;
         return;
     default: {                                            /* BN_HOME */

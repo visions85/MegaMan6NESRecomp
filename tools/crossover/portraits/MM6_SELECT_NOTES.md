@@ -2,7 +2,7 @@
 
 Sources: `mm6-rl/bank38_3F.asm` (full disassembly, addresses in its `; $BBAAAA` comments),
 `mm6-lsmmega` (labels: `ram/ram.asm`, `home/nmi.asm`, `home/screen_tiles.asm`, `data/gfx.asm`),
-the USA ROM, and headless runs of `build/MegaMan6Recomp` (memory dumps at the select screen).
+the USA ROM, and headless runs of `build/MegaManNESRemix` (memory dumps at the select screen).
 All addresses below are CPU addresses; `3F:F05E` = bank $3F (fixed, $E000-$FFFF). File offsets
 include the 16-byte iNES header.
 

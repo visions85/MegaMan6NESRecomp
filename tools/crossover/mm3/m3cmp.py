@@ -4,7 +4,7 @@
   m3cmp.py MM3.flog MM6_TRACE.txt [--rt F5,8F] [--frames N] [--all] [--keys x,y,an,...]
 
 MM3.flog: a frame log of Megaman3Recomp (--frame-log FILE --frame-log-frames A:B) over the fight.
-MM6_TRACE.txt: stderr of MegaMan6Recomp run with MM6_B3W_TRACE=1 (and MM6_B3W_SEED=<MM3's $E4-$E7 on
+MM6_TRACE.txt: stderr of MegaManNESRemix run with MM6_B3W_TRACE=1 (and MM6_B3W_SEED=<MM3's $E4-$E7 on
 its bar-full frame> for the same RNG); the boss files print MM3-shaped "[b3w]   SL rt=.. ..." lines
 per object and a "[b3w] -- bar=.. rng=.." line at each frame end.
 

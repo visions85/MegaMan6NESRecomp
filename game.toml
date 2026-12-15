@@ -1,6 +1,6 @@
 [game]
-name = "Mega Man 6"
-output_prefix = "mega-man-6"
+name = "Mega Man NES Remix"
+output_prefix = "mega-man-nes-remix"
 console = "nes"
 
 [[mod_function_hook]]
@@ -89,6 +89,12 @@ crc32 = 0x8624B08A
 
 [[mod_function_hook]]
 id = "mm6.view.part1"
+addr = 0xE387
+length = 8
+crc32 = 0xB412D208
+
+[[mod_function_hook]]
+id = "mm6.enemy.hflip-clip"
 addr = 0xE387
 length = 8
 crc32 = 0xB412D208
@@ -674,10 +680,34 @@ length = 8
 crc32 = 0x6022B137
 
 [[mod_function_hook]]
+id = "mm6.save.title-input"
+addr = 0xCEB9
+length = 8
+crc32 = 0x46EAAE18
+
+[[mod_function_hook]]
+id = "mm6.title.logo"
+addr = 0xCEB3
+length = 8
+crc32 = 0x6022B137
+
+[[mod_function_hook]]
 id = "mm6.save.password-entry"
 addr = 0xF2C2
 length = 8
 crc32 = 0x8CF3DBD0
+
+[[mod_function_hook]]
+id = "mm6.save.password-grid"
+addr = 0xF473
+length = 8
+crc32 = 0xADD363E0
+
+[[mod_function_hook]]
+id = "mm6.save.menu-text"
+addr = 0xC6D7
+length = 8
+crc32 = 0x68B5219F
 
 [[mod_function_hook]]
 id = "mm6.save.new-game"
@@ -826,6 +856,12 @@ crc32 = 0x0EEFD1E5
 
 [[mod_function_hook]]
 id = "mm6.boss3d.boss-show"
+addr = 0x80C5
+length = 8
+crc32 = 0x0EEFD1E5
+
+[[mod_function_hook]]
+id = "mm6.hub.boss-show"
 addr = 0x80C5
 length = 8
 crc32 = 0x0EEFD1E5
@@ -1336,3 +1372,28 @@ id = "mm6.select.fade-wait"
 addr = 0xC5F6
 length = 8
 crc32 = 0x2C0BE165
+
+# MM6 water bubble / splash tiles on crossover stages (src/mm6_water.c)
+[[mod_function_hook]]
+id = "mm6.water.pass"
+addr = 0xE1E1
+length = 8
+crc32 = 0x4A136D57
+
+[[mod_function_hook]]
+id = "mm6.water.obj"
+addr = 0xE2A9
+length = 8
+crc32 = 0x864CC3F2
+
+[[mod_function_hook]]
+id = "mm6.water.done"
+addr = 0xE27A
+length = 8
+crc32 = 0x2C864330
+
+[[mod_function_hook]]
+id = "mm6.water.full"
+addr = 0xE283
+length = 8
+crc32 = 0x5B8B7308

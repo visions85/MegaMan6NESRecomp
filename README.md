@@ -1,4 +1,4 @@
-# Mega Man 6 — NESRecomp
+# Mega Man NES Remix — NESRecomp
 
 NESRecomp cycle-backend project for the original USA cartridge. Supply your own ROM; cartridge data is excluded from source and releases.
 
@@ -24,7 +24,7 @@ Netplay is built by default for compatible two-player profiles. Enable Co-op bef
 A 5,220-frame route through stage selection, teleport, movement, camera scrolling, enemies and the inventory matches the interpreter at every frame. This is representative baseline evidence, not complete stage or enhancement acceptance.
 
 ```text
-python tools/qa_route.py tests/routes/boot-play.route --exe build/Release/MegaMan6Recomp.exe --rom "/path/to/Mega Man 6 (USA).nes" --out qa/baseline
+python tools/qa_route.py tests/routes/boot-play.route --exe build/Release/MegaManNESRemix.exe --rom "/path/to/Mega Man 6 (USA).nes" --out qa/baseline
 ```
 
 The route helper is adapted from MegaMan2NESRecomp under the included license and additional permissions. No game cartridge bytes or extracted donor assets are included.
@@ -34,7 +34,7 @@ The route helper is adapted from MegaMan2NESRecomp under the included license an
 `--wide on --aspect fit` extends horizontal terrain from the native layout, block, metatile and palette tables. Authored director records bound connected horizontal rooms; vertical and unrecognized scene layouts retain the native view. The original viewport remains intact, with its clipped left edge filled when that edge moves inside the wider picture.
 
 ```text
-MegaMan6Recomp.exe "/path/to/Mega Man 6 (USA).nes" --wide on --aspect fit --no-flicker on
+MegaManNESRemix.exe "/path/to/Mega Man 6 (USA).nes" --wide on --aspect fit --no-flicker on
 ```
 
 Ordinary authored enemies in the added horizontal area use their original constructor, AI, projectiles and collision routines. The stage director stays on its native camera. Signed world positions place complete sprite packets without byte-wrapped duplicates in the original viewport. A killed authored enemy stays absent until its spawn position leaves the complete view, including when the native camera later reaches that position. Failed native allocations remain eligible for retry.
@@ -48,7 +48,7 @@ The default-on optional package maps L/R (LB/RB) to the previous/next acquired w
 Presses during recoil are discarded. A new press after recovery works normally, including at the native life meter's last unit.
 
 ```text
-python tools/qa_controls.py --exe build/Release/MegaMan6Recomp.exe --rom "/path/to/Mega Man 6 (USA).nes" --out qa/controls
+python tools/qa_controls.py --exe build/Release/MegaManNESRemix.exe --rom "/path/to/Mega Man 6 (USA).nes" --out qa/controls
 ```
 
 The regression checks compare native/interpreter execution, ordinary gameplay with the feature idle or disabled, acquired/locked/empty equipment, native inventory graphics and palettes, player/menu input isolation, and held-input state continuation. This controls slice does not establish full adapter, character, co-op or stage acceptance.
@@ -58,7 +58,7 @@ The regression checks compare native/interpreter execution, ordinary gameplay wi
 Enable Proto Man in Mods or with the command line:
 
 ```text
-MegaMan6Recomp.exe "/path/to/Mega Man 6 (USA).nes" --protoman on --proto-mode protoman
+MegaManNESRemix.exe "/path/to/Mega Man 6 (USA).nes" --protoman on --proto-mode protoman
 ```
 
 Select swaps characters using a 32-frame teleport. Proto Man retains the native charge and slide mechanisms, limits ordinary Buster shots to two, takes double native contact damage with normal recoil, and reflects the native small pellets (types 14/1A) while airborne and facing them without firing. `--proto-mode megaman` retains Mega Man's traits with Proto Man's artwork. `--proto-start megaman` starts as Mega Man.
@@ -70,14 +70,14 @@ Native actor ownership identifies the body OAM parts; the compositor replaces th
 The initial gallery matches native/interpreter execution for 4,800 frames in both modes. Mid-swap and mid-recoil loads reproduce memory and presentation; actual contact deals 6 damage with Proto Man traits and 3 in reskin mode with the same recoil. A real native pellet reflects into a native Buster shot, which damages an enemy while a special weapon is selected. Rear, grounded, firing and reskin cases retain native damage. Mid-reflection continuation matches the uninterrupted picture, memory and PCM. These are targeted checks, not complete game acceptance.
 
 ```text
-python tools/qa_route.py tests/routes/proto-gallery.route --frames 4800 --exe build/Release/MegaMan6Recomp.exe --rom "/path/to/Mega Man 6 (USA).nes" --out qa/proto --extra=--protoman --extra=on
-python tools/qa_route.py tests/routes/proto-reflected-target.route --frames 4040 --exe build/Release/MegaMan6Recomp.exe --rom "/path/to/Mega Man 6 (USA).nes" --out qa/reflection --extra=--protoman --extra=on
+python tools/qa_route.py tests/routes/proto-gallery.route --frames 4800 --exe build/Release/MegaManNESRemix.exe --rom "/path/to/Mega Man 6 (USA).nes" --out qa/proto --extra=--protoman --extra=on
+python tools/qa_route.py tests/routes/proto-reflected-target.route --frames 4040 --exe build/Release/MegaManNESRemix.exe --rom "/path/to/Mega Man 6 (USA).nes" --out qa/reflection --extra=--protoman --extra=on
 ```
 
 ## Co-op
 
 ```text
-MegaMan6Recomp.exe "/path/to/Mega Man 6 (USA).nes" --coop on --weapon-cycle on
+MegaManNESRemix.exe "/path/to/Mega Man 6 (USA).nes" --coop on --weapon-cycle on
 ```
 
 `--coop-roster protoman-megaman` reverses the two characters. Co-op enables the Proto Man dependency; `--proto-mode megaman` keeps both characters' native Mega Man traits. Each personal actor pool runs its original coroutine on the real game clock, while level actors run once. The partner uses the native animation and sprite emitter with personal weapon patterns and palettes. Controls, charge, slide, ordinary Buster limits, contact damage and airborne reflection belong to each seat.
@@ -115,7 +115,7 @@ A targeted death-effect scene captures 109 native parts, including all nine surv
 Ordinary actors activate across the union of the two views, excluding the empty gap. Their native identities retire when they leave that union and can respawn after returning. The distant partner retains real movement, shots and native collisions. Enemies target the nearest living player through their original actor routines, with one shared update and each player's own body, health and inventory. Both target seats, a partner's native death, shared and independent layouts, sprite flicker removal on/off and current-build backend/cold continuation have targeted coverage. Native room scripts retain their leader and source-camera handling. When the anchor dies in a recognized horizontal room, the survivor takes ownership of the original player and camera without a shared retry or life loss. Both death orders, native/interpreter execution, current-build cold loads, terrain pixels and actor reentry have targeted coverage. Unprotected native enemy hits continue to damage the survivor normally.
 
 ```text
-python tools/qa_views.py --exe build/Release/MegaMan6Recomp.exe --rom "/path/to/Mega Man 6 (USA).nes" --out qa/views
+python tools/qa_views.py --exe build/Release/MegaManNESRemix.exe --rom "/path/to/Mega Man 6 (USA).nes" --out qa/views
 ```
 
 Split and individual views provide native personal inventories while the original pauser holds the common world clock. Each player can select equipment independently; only the pauser resumes play. Shared E-tanks are consumed in a deterministic order, with the pauser first when both request the last tank. A guest's native refill completes before play resumes. The pauser's own menu retains the original pixels, and Proto Man has matching header portraits for Normal, Jet and Power. Different weapon and adapter choices, both pausers, native/interpreter execution and current-build cold picture/state/audio continuation have targeted coverage.
@@ -123,19 +123,19 @@ Split and individual views provide native personal inventories while the origina
 Checkpoint recovery restores personal health and the Buster while retaining ammunition. A team wipe spends a shared life. Hold Select for 90 gameplay updates to withdraw; release and press it again to return beside a safely grounded partner. Shared and independent online policies keep their agreed gameplay profile for the match.
 
 ```text
-python tools/qa_route.py tests/routes/coop-controls.route --frames 4700 --exe build/Release/MegaMan6Recomp.exe --rom "/path/to/Mega Man 6 (USA).nes" --out qa/coop-controls --extra=--coop --extra=on
-python tools/qa_route.py tests/routes/coop-traits.route --frames 4400 --exe build/Release/MegaMan6Recomp.exe --rom "/path/to/Mega Man 6 (USA).nes" --out qa/coop-traits --extra=--coop --extra=on
-python tools/qa_route.py tests/routes/coop-weapons.route --frames 4850 --exe build/Release/MegaMan6Recomp.exe --rom "/path/to/Mega Man 6 (USA).nes" --out qa/coop-weapons --extra=--coop --extra=on --extra=--weapon-cycle --extra=on
-python tools/qa_route.py tests/routes/coop-life.route --frames 5400 --exe build/Release/MegaMan6Recomp.exe --rom "/path/to/Mega Man 6 (USA).nes" --out qa/coop-life --extra=--coop --extra=on
-python tools/qa_route.py tests/routes/coop-life-reverse.route --frames 5600 --exe build/Release/MegaMan6Recomp.exe --rom "/path/to/Mega Man 6 (USA).nes" --out qa/coop-life-reverse --extra=--coop --extra=on
-python tools/qa_route.py tests/routes/coop-charge.route --frames 4600 --exe build/Release/MegaMan6Recomp.exe --rom "/path/to/Mega Man 6 (USA).nes" --out qa/coop-charge --extra=--coop --extra=on
-python tools/qa_route.py tests/routes/coop-charge-handoff.route --frames 4700 --exe build/Release/MegaMan6Recomp.exe --rom "/path/to/Mega Man 6 (USA).nes" --out qa/sprite-overflow --extra=--coop --extra=on --extra=--coop-roster --extra=protoman-megaman --extra=--no-flicker --extra=on
-python tools/qa_route.py tests/routes/coop-gameover.route --frames 7400 --exe build/Release/MegaMan6Recomp.exe --rom "/path/to/Mega Man 6 (USA).nes" --out qa/game-over --extra=--coop --extra=on
+python tools/qa_route.py tests/routes/coop-controls.route --frames 4700 --exe build/Release/MegaManNESRemix.exe --rom "/path/to/Mega Man 6 (USA).nes" --out qa/coop-controls --extra=--coop --extra=on
+python tools/qa_route.py tests/routes/coop-traits.route --frames 4400 --exe build/Release/MegaManNESRemix.exe --rom "/path/to/Mega Man 6 (USA).nes" --out qa/coop-traits --extra=--coop --extra=on
+python tools/qa_route.py tests/routes/coop-weapons.route --frames 4850 --exe build/Release/MegaManNESRemix.exe --rom "/path/to/Mega Man 6 (USA).nes" --out qa/coop-weapons --extra=--coop --extra=on --extra=--weapon-cycle --extra=on
+python tools/qa_route.py tests/routes/coop-life.route --frames 5400 --exe build/Release/MegaManNESRemix.exe --rom "/path/to/Mega Man 6 (USA).nes" --out qa/coop-life --extra=--coop --extra=on
+python tools/qa_route.py tests/routes/coop-life-reverse.route --frames 5600 --exe build/Release/MegaManNESRemix.exe --rom "/path/to/Mega Man 6 (USA).nes" --out qa/coop-life-reverse --extra=--coop --extra=on
+python tools/qa_route.py tests/routes/coop-charge.route --frames 4600 --exe build/Release/MegaManNESRemix.exe --rom "/path/to/Mega Man 6 (USA).nes" --out qa/coop-charge --extra=--coop --extra=on
+python tools/qa_route.py tests/routes/coop-charge-handoff.route --frames 4700 --exe build/Release/MegaManNESRemix.exe --rom "/path/to/Mega Man 6 (USA).nes" --out qa/sprite-overflow --extra=--coop --extra=on --extra=--coop-roster --extra=protoman-megaman --extra=--no-flicker --extra=on
+python tools/qa_route.py tests/routes/coop-gameover.route --frames 7400 --exe build/Release/MegaManNESRemix.exe --rom "/path/to/Mega Man 6 (USA).nes" --out qa/game-over --extra=--coop --extra=on
 ```
 
 The adapter routes grant the native acquisition prerequisites, select each form through the original inventory, and exercise native movement and attacks:
 
 ```text
-python tools/qa_route.py tests/routes/proto-adapter-jet.route --frames 5600 --exe build/Release/MegaMan6Recomp.exe --rom "/path/to/Mega Man 6 (USA).nes" --out qa/adapter-jet --extra=--protoman --extra=on --extra=--no-flicker --extra=off
-python tools/qa_route.py tests/routes/proto-adapter-power.route --frames 5600 --exe build/Release/MegaMan6Recomp.exe --rom "/path/to/Mega Man 6 (USA).nes" --out qa/adapter-power --extra=--protoman --extra=on --extra=--no-flicker --extra=off
+python tools/qa_route.py tests/routes/proto-adapter-jet.route --frames 5600 --exe build/Release/MegaManNESRemix.exe --rom "/path/to/Mega Man 6 (USA).nes" --out qa/adapter-jet --extra=--protoman --extra=on --extra=--no-flicker --extra=off
+python tools/qa_route.py tests/routes/proto-adapter-power.route --frames 5600 --exe build/Release/MegaManNESRemix.exe --rom "/path/to/Mega Man 6 (USA).nes" --out qa/adapter-power --extra=--protoman --extra=on --extra=--no-flicker --extra=off
 ```

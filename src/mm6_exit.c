@@ -44,6 +44,7 @@
 #include "mm6_wily3.h"
 #include "mm6_wily4.h"
 #include "mm6_wily1.h"
+#include "mm6_hub.h"   /* [HUB] */
 #include "cyc_core.h"
 #include "cyc_mod.h"
 #include "mod_function_hooks.h"
@@ -251,6 +252,7 @@ static int on_fade_in(uint16_t addr)
     mm6_wily3_leave();                                              /* [S3] */
     mm6_wily4_leave();                                              /* [S4] (MM4's castle: energy refilled on entry, not kept) */
     mm6_wily1_leave();                                              /* [S1] */
+    mm6_hub_leave();                                                /* [HUB] (the select shows the room's page) */
     W(0xF0, 2);                                                     /* the play loop ends after this frame */
     go(0x9611);                                                     /* skip the fade-in: stays black */
     return 1;
@@ -260,7 +262,19 @@ static int on_result(uint16_t addr)
 {
     (void)addr;
     if (!s_on || cyc_mod_isolated()) return 0;
-    if (M.leaving != 2) return mm6_wily1_result();                  /* [S1] MM1's castle flow (no hooks of its own) */
+    if (M.leaving != 2) {
+        int hub = mm6_hub_result();                                 /* [HUB] the rematch room's teleports */
+        if (hub == 2) {                                             /* its exit: back to the select, the room's page */
+            W(0x51, 0);
+            mm6_select_show_game(mm6_hub_take_left() ? MM6_HUB_PAGE : 6);
+            W(0xF0, 0);
+            W(0x48, 0x50);
+            go(0xCD41);
+            return 1;
+        }
+        if (hub) return 0;                                          /* a stage loads ($F0 = 2) */
+        return mm6_wily1_result();                                  /* [S1] MM1's castle flow (no hooks of its own) */
+    }
     M.leaving = 0; M.sel = 0;
     int code = M.stage;
     if (kept(code)) {
@@ -278,6 +292,7 @@ static int on_result(uint16_t addr)
         W(0x51, 0);
         mm6_select_show_game(mm6x_game_of(code));
     }
+    if (mm6_hub_take_left()) mm6_select_show_game(MM6_HUB_PAGE);   /* [HUB] left the room or a rematch */
     W(0xF0, 0);
     W(0x48, 0x50);                                                  /* CA3D's faded-out level */
     mm6_save_write();
@@ -305,6 +320,7 @@ static int on_stage_begin(uint16_t addr)
     (void)addr;
     if (!s_on || cyc_mod_isolated()) return 0;
     mm6_wily1_stage_begin();                                        /* [S1] first: puts $51 back after MM1's intro */
+    mm6_hub_stage_begin();                                          /* [HUB] the dark capsules */
     if (R(0x51) & 8) M.fort = R(0x51);
     if (R(0x51) == CAPS_STAGE) restore_caps();
     int code = code_now();

@@ -30,7 +30,7 @@ a.add_argument("--shot", default="11"); a.add_argument("--start", type=int, defa
 a.add_argument("--frames", type=int, default=1500); a.add_argument("--period", type=int, default=20)
 a.add_argument("--filter", default=""); a.add_argument("--input", action="append", default=[])
 a.add_argument("--env", action="append", default=[])
-a.add_argument("--bin", default=os.path.join(ROOT, "build", "MegaMan6Recomp"))
+a.add_argument("--bin", default=os.path.join(ROOT, "build", "MegaManNESRemix"))
 a.add_argument("--rom-dir", default=ROMS); a.add_argument("--screenshot")
 o = a.parse_args()
 

@@ -739,6 +739,7 @@ int mm6_enemies_build(uint8_t *img, const uint8_t *mm2_prg, const uint8_t *mm3_r
     }
     for (unsigned k = 0; k < NSTAGES; ++k) {
         static const uint8_t *const *const rom_of[6] = {NULL, &s_mm1, &s_mm2, &s_mm3, &s_mm4, &s_mm5};
+        if (mm6x_is_hub((int)k)) continue;                  /* [HUB] the rematch room: no enemies */
         if (!*rom_of[game_of((int)k)]) continue;
         if (mm6x_is_wily2((int)k) && !build_wily((int)k)) continue;   /* (not converted: mm6_crossover.c drops it) */
         int x34 = mm6x_is_mm3x((int)k) ? mm6_en3x_ready((int)k) : mm6x_is_mm4x((int)k) ? mm6_en4x_ready((int)k)
@@ -947,6 +948,33 @@ uint8_t en1_rng(void) { return mm1_now() ? s_sram[EN1_RAM_RNG] : 0; }
 int en1_random(int n) { return n > 0 ? en1_rng() % n : 0; }
 
 /* 3F:E41C, object loop start: follow the camera into other rooms. */
+/* MM2 BG palette animation (bank0F palette_anim_update; data = the stage bank's
+ * palette block $BE00, Wily $BF00: anim target, counter, 32-byte palette, 4 x 16-byte frames).
+ * Every counter + 1 frames the next of `target` frames is shown: Metal's gears and belts,
+ * Heat's lava, Air's clouds, Bubble's waterfalls, Flash's glints, Wily 2 / 5.
+ * Only the colours that differ between the frames are written, so room/boss palette edits of
+ * the other colours stay. en_stage_ram bytes 14 (timer) and 15 (frame), as MM2's $56/$57. */
+enum { EN2_RAM_PALT = 14, EN2_RAM_PALI = 15 };
+static void mm2_pal_anim(int stage)
+{
+    int k = mm6x_mm2_stage(stage);
+    if (!s_mm2 || k < 0) return;
+    const uint8_t *blk = s_mm2 + (uint32_t)(k & 7) * 0x4000u + (k >= 8 ? 0x3F00u : 0x3E00u);
+    unsigned target = blk[0], counter = blk[1];
+    if (counter == 0 || counter == 0xFF || target == 0 || target > 4) return;
+    if (++s_sram[EN2_RAM_PALT] <= counter) return;
+    s_sram[EN2_RAM_PALT] = 0;
+    if (++s_sram[EN2_RAM_PALI] >= target) s_sram[EN2_RAM_PALI] = 0;
+    const uint8_t *fr = blk + 0x22 + 16u * s_sram[EN2_RAM_PALI];
+    int change = 0;
+    for (int i = 0; i < 16; ++i) {
+        int varies = 0;
+        for (unsigned f = 1; f < target; ++f) varies |= blk[0x22 + 16u * f + i] != blk[0x22 + i];
+        if (varies && fr[i] != 0xFF && R(0x0360 + i) != fr[i]) { W(0x0360 + i, fr[i]); change = 1; }
+    }
+    if (change) W(0x46, 1);
+}
+
 static int on_frame(uint16_t addr)
 {
     (void)addr;
@@ -963,6 +991,7 @@ static int on_frame(uint16_t addr)
     if (s_sram_stage != stage) { memset(s_sram, 0, sizeof s_sram); s_sram_stage = (uint8_t)stage; }
     if (mm6_wily3h_guest() >= 0 || mm6_wily4h_guest() >= 0) return 0;   /* [H3] [H4] a refight: not his stage's gimmicks */
     if (stage == 10 || stage == MM6X_DOC3_FIRST + 1) gemini_blocks(stage);   /* [S3] Doc Gemini's blocks too */
+    if (game_of(stage) == 2) mm2_pal_anim(stage);
     if (game_of(stage) == 1) {
         rng1_step();
         static void (*const k_tick1[6])(void) = {mm6_tick1_cut, mm6_tick1_ice, mm6_tick1_bomb, mm6_tick1_fire,
@@ -2321,7 +2350,30 @@ void mm6_enemies_enable(int on)
     nes_mod_set_function_hook_enabled("mm6.enemy.frame", on);
     nes_mod_set_function_hook_enabled("mm6.enemy.reset", on);
     nes_mod_set_function_hook_enabled("mm6.enemy.wait1", on);
+    nes_mod_set_function_hook_enabled("mm6.enemy.hflip-clip", on);
 }
+/* 3F:E387 (the mirrored sprite path of MM6's object drawer, after a sprite was stored):
+ * that path (E353) tests the y wrap with ROR / EOR (dy) / INY / BMI, and the INY clobbers
+ * N, so a mirrored object's sprites past the screen top / bottom wrap around (the MM2
+ * Press chain of a right-facing press near the top showed at the bottom). The other
+ * three paths clip. Here a sprite whose y = $01 + dy left 0-255 is taken back: hidden,
+ * the OAM pointer stepped back and Z cleared, as if the path had skipped it. */
+static int on_hflip_part(uint16_t addr)
+{
+    (void)addr;
+    CycModRegs r;
+    cyc_mod_regs(&r);
+    uint16_t dyp = (uint16_t)((cyc_mod_peek(0x0E) | cyc_mod_peek(0x0F) << 8) + (uint8_t)(r.y - 1));
+    int y = cyc_mod_peek(0x01) + (int8_t)cyc_mod_peek(dyp);
+    if (y >= 0 && y <= 0xFF) return 0;
+    r.x = (uint8_t)(r.x - 4);
+    cyc_mod_poke((uint16_t)(0x0200 + r.x), 0xF8);
+    r.p &= (uint8_t)~0x02;                                   /* BEQ (OAM full) not taken */
+    r.p = (uint8_t)((r.p & ~0x80) | (r.x & 0x80));
+    cyc_mod_set_regs(&r);
+    return 0;
+}
+
 void mm6_enemies_register(void)
 {
     s_trace = getenv("MM6_ENEMY_TRACE") != NULL;
@@ -2336,6 +2388,7 @@ void mm6_enemies_register(void)
     nes_mod_register_function_entry_plugin("mm6.enemy.oneway", 0x8F96, on_platform);
     nes_mod_register_function_entry_plugin("mm6.enemy.hurt", 0x8F80, on_hurt);
     nes_mod_register_function_entry_plugin("mm6.enemy.wait1", 0xC5F6, on_wait);
+    nes_mod_register_function_entry_plugin("mm6.enemy.hflip-clip", 0xE387, on_hflip_part);
     nes_mod_register_savestate_hook("mm6.enemies", ss_get, ss_set);
     nes_mod_register_savestate_validator("mm6.enemies", ss_valid);
 }

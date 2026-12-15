@@ -15,4 +15,6 @@ void mm6_music_mm2(uint8_t id);                        /* an MM2 track / sound /
 void mm6_music_mm3_scene(uint8_t id);                  /* an MM3 track / sound / command from an MM3 scene (mm6_scene3.c) */
 void mm6_music_mm4_scene(uint8_t id);                  /* [C4] an MM4 track / sound / command from an MM4 scene (mm6_scene4.c) */
 void mm6_music_mm1_scene(uint8_t id);                  /* [C1] an MM1 track / sound / command from an MM1 scene (mm6_scene1.c) */
+void mm6_music_select_open(int page);                   /* [SEL] stage select built (3F:F100) on this page */
+void mm6_music_select_page(int old_page, int page);    /* [SEL] stage select page flipped */
 #endif

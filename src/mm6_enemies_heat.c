@@ -103,6 +103,9 @@ static void appearing_block(Obj *o, int delay)
         int t = 0x7D - o->timer;
         en_hold(o, t / 7 < 5 ? t / 7 : 5);
         o->cls = 0x50;                                        /* solid, like MM6's appearing block */
+        /* MM2 makes the block a solid 16x16 tile cell; the kind's MM2 contact box
+         * is 16x32, which as a solid reached 8 px above the cell and walled off jumps */
+        o->hitbox = (uint8_t)en_hitbox(16, 16);
         if (o->timer == 0) { o->phase = 1; o->timer = 0x7D; o->hidden = 1; o->cls = 0; }
     }
     o->timer--;

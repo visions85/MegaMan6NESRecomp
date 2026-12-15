@@ -86,7 +86,7 @@ def main():
     ap.add_argument('route')
     ap.add_argument('--frames', type=int, help='default: last route frame + 120')
     ap.add_argument('--out', help='output directory (default qa/routes/<route stem>)')
-    ap.add_argument('--exe', default=str(ROOT / 'build' / 'Release' / 'MegaMan6Recomp.exe'))
+    ap.add_argument('--exe', default=str(ROOT / 'build' / 'Release' / 'MegaManNESRemix.exe'))
     ap.add_argument('--rom', required=True, help='explicit original Mega Man 6 USA ROM path')
     ap.add_argument('--shot-every', type=int, default=120)
     ap.add_argument('--no-interp', action='store_true', help='skip the interpreter-only parity run')

@@ -854,7 +854,7 @@ def main():
             dur, spr = fr.get(aid, (1, []))
             s0 = len(sprites)
             for s in spr:
-                attr = (s["palette"] & 3) | (0x40 if s["hflip"] else 0) | (0x80 if s["vflip"] else 0)
+                attr = (s["palette"] & 3) | (0x20 if s.get("behind_bg") else 0) | (0x40 if s["hflip"] else 0) | (0x80 if s["vflip"] else 0)
                 if s["chr"] < 0xA0:
                     low[s["chr"]] = s["tile"] - HDR
                 sprites.append("{%d,%d,0x%02X,0x%02X}" % (s["x"], s["y"], s["chr"], attr))
@@ -923,7 +923,11 @@ def main():
         lowmap = ", ".join(lowmap)
         o0, r0, k0 = len(obj_rows), len(room_rows), len(stage_kinds)
         for o in objs:
-            obj_rows.append("{%d,%d,%d,0x%s,%d}" % (o[0], o[1], o[2], o[3], 1 if o[4] == "secondary" else 0))
+            y = o[2]
+            # MM2's own data buries Metal's two last Springers ($46, screen 19, y $88) 8 px in the
+            # floor (its top is y $80) and they have no gravity: raised 16 px to stand on it (user, 2026-12-14)
+            if name == "metal" and o[0] == 19 and o[3].upper() == "46" and y == 0x88: y = 0x78
+            obj_rows.append("{%d,%d,%d,0x%s,%d}" % (o[0], o[1], y, o[3], 1 if o[4] == "secondary" else 0))
         for ri, (first, last, pages, pals) in enumerate(rooms):
             p23 = [pals[2][1:4], pals[3][1:4]]
             room_rows.append("{%d,%d,0x%02X,{%s},{{%s},{%s}},0,0}" % (first, last, lowmask[ri], ",".join("0x%05X" % p for p in pages),
