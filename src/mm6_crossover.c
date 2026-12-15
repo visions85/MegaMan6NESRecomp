@@ -1324,7 +1324,7 @@ static uint8_t tsa_alias(int k) { return (uint8_t)(!mm6x_alias_set(k) ? (k < 8 ?
  * MM3 stage is chosen) and that page reads the MM3 tiles through a redirect. */
 #define CHR_PAGE 0x16u
 static const uint8_t k_free_cfg[] = {19, 42, 44, 82, 99, 101, 106};
-#define SLOT_BYTES 39
+#define SLOT_BYTES 40
 static uint32_t s_slot_off[SLOT_BYTES];
 static uint8_t s_slot_stock[SLOT_BYTES], s_slot_val[MM6X_STAGES][SLOT_BYTES];
 static int mm4_floor(int s, int page, int x16, int y16);
@@ -1703,7 +1703,8 @@ static int install_all(void)
         {0x3F, 0xE092},                                  /* teleport beam at x $80: first floor test at Y >= this */
         {0x3E, 0xDAFF},                                  /* tile type remap row of stage 0 (conveyors: 2) */
         {0x38, 0x8A51}, {0x38, 0x8A5E}, {0x38, 0x8A63},   /* conveyor push: left $FF.80 / right $00.80 */
-        {0x3F, 0xFA3A}};                                 /* boss room: auto-walk in until player x >= this ($40) */
+        {0x3F, 0xFA3A},                                  /* boss room: auto-walk in until player x >= this ($40) */
+        {0x3E, 0xDCBB}};                                 /* stage reload: closed door A redrawn from this Y (3E:DCBA, $EF set) */
     for (int i = 0; i < SLOT_BYTES; ++i) {
         s_slot_off[i] = (uint32_t)at[i].bank * 0x2000u + (at[i].addr & 0x1FFFu);
         s_slot_stock[i] = img[s_slot_off[i]];
@@ -1725,7 +1726,7 @@ static int install_all(void)
         v[6] = (uint8_t)(k < 24 ? 0xE0 + k : 0xF0 + mm6x_set_index(k));   /* stage CHR set */
         v[7] = (uint8_t)pal_addr; v[8] = (uint8_t)(pal_addr >> 8);
         v[9] = (uint8_t)list_at[k]; v[10] = (uint8_t)(list_at[k] >> 8); v[11] = (uint8_t)st[k].entries;
-        v[14] = (uint8_t)(st[k].door_top + 0x30); v[15] = (uint8_t)st[k].door_top;
+        v[14] = (uint8_t)(st[k].door_top + 0x30); v[15] = v[39] = (uint8_t)st[k].door_top;
         /* weapon get: MM6's buster stand-in, then weapon k + 1 (mm6_weapons.c) with its name
          * in the weapon-get font (A = $0B, '.' = $25, space 0) */
         uint8_t name[8] = {0};
