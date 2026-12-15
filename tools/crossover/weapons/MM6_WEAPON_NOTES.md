@@ -494,3 +494,32 @@ State (all in CPU RAM for savestates/netplay): `$06B0-$06B7` MM2 energies ($80 =
   white flash only in MM6/MM2/MM3 stages (MM4/MM5 stage palette runtimes own `$0360`); Charge Kick
   leaves contact damage MM6's; Super Arrow's stuck end and the shards' end are no puff; the menu
   icons are sprite frames, not MM5's BG icons.
+
+## Scrolling weapon menu (replaces the Select pages)
+
+- The menu is one strip of 5-row columns, two on the screen at a time (MM6's ten cells): **MM1 (2
+  columns), MM2 (2), MM3 (2), MM4 (2), MM5 (2), MM6 (2), Rush + items (2)**. Rush + items = Rush
+  Coil / Jet / Marine, MM4 Wire / Balloon | MM2 Items 1-3, MM5 Super Arrow, MM5 Beat. Select does nothing
+  again (stock). The sections above that describe pages flipped with Select are history.
+- Left on the left column / Right on the right column scrolls one column (hook `mm6.wpn.menu-move`
+  38:9477, after the new press is read and before MM6 toggles `$06A2`: the view changes and `$06A2` is
+  pre-toggled, so MM6's own toggle, `$80` skip and highlight (38:9441) run unchanged). A column with
+  nothing owned is left out of the strip, except MM6's two; navigation steps over MM6's right column
+  when it is empty. At the strip's ends the press does nothing. Row 9 (blank inside the weapon box)
+  names each column's game (MM1 .. MM6, RUSH, ITEMS); not drawn while the strip is only MM6's own.
+- While the menu is open `$0688-$0691` hold the shown cells' energies; MM6's own ten are kept in `s_nat`
+  while another entry shows (`mm6_weapons_page()` != 0, used by the M-tank / full refills). Icons of
+  crossover weapons go to BG tiles `$B0-$D7` (4 per cell). The BEAT letter plates (slots 1-4 type $50,
+  drawn once at the open) are hidden while the cells are not MM6's own (their OAM entries and `$03B7`
+  bit 0).
+- Open (38:9366): the selected crossover weapon's game columns, cursor on it (`$06A4` = 1). A / Start
+  at 38:9477 records the cell (`s_pick`); the close (38:958E) restores MM6's bytes and applies it (MM6's
+  own: `$0699` = its position, so 95E2 loads it; a crossover weapon: after the close, 38:95F8).
+- The MM1 column starts with MM6's buster (`NAT(0)`), as the user asked (2026-12-15): M.BUSTER, Cutter,
+  Arm, Ice, Bomb | Fire, Thunder, Magnet. The buster also stays first in MM6's own column (the native
+  view must stay stock, and the MM1 column is only in the strip once an MM1 weapon is owned).
+- The L / R weapon cycle (mm6_host.c) follows the strip's order; the buster is listed once, first.
+- Savestate record `mm6.weapons`: 88 bytes (+ view, swapped flag, pick, strip length, MM6's energies, the
+  strip). 11/24/32/60-byte records still load; one saved with an old page shown keeps that page until
+  the close, which applies the cell under the cursor.
+- Coop (`mm6_coop_ready()`): no crossover cells in the menu, as before.

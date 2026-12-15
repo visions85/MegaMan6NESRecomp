@@ -614,10 +614,10 @@ length = 8
 crc32 = 0x19844E7A
 
 [[mod_function_hook]]
-id = "mm6.wpn.menu-loop"
-addr = 0x9465
+id = "mm6.wpn.menu-move"
+addr = 0x9477
 length = 8
-crc32 = 0x5DE7E867
+crc32 = 0x2F62F766
 
 [[mod_function_hook]]
 id = "mm6.wpn.menu-close"
@@ -642,18 +642,6 @@ id = "mm6.wpn.scene-end"
 addr = 0x9AE5
 length = 8
 crc32 = 0xC13AC1BE
-
-[[mod_function_hook]]
-id = "mm6.wpn.menu-form-loop"
-addr = 0x9391
-length = 8
-crc32 = 0xE32A9244
-
-[[mod_function_hook]]
-id = "mm6.wpn.menu-tank-loop"
-addr = 0x950F
-length = 8
-crc32 = 0x5DE7E867
 
 [[mod_function_hook]]
 id = "mm6.wpn.menu-block"
