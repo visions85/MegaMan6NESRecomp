@@ -292,6 +292,60 @@ static int mm2_cell_class(int k, int page, int x16, int y16)
     uint8_t q = mm2_at(b, 0x8000 + mt * 4)[(x16 & 1) * 2 + (y16 & 1)];   /* TL, BL, TR, BR */
     return q >> 6;
 }
+/* Air Man's clouds (mod feature; MM2 draws the player in front of them): the
+ * player's sprites go behind the BG where they overlap a cloud cell, so the
+ * clouds' opaque pixels cover him (and Rush, MM3's Coil / Jet / Marine) and the sky (colour 0) does not. A cloud
+ * cell is a quadrant of collision class 0 whose tile group is one of the
+ * stage's cloud groups (bank 1: $01 fill, $25-$27 / $2D-$2F / $35-$36 edges).
+ * A sprite that also overlaps a non-air cell (a ladder, a platform) stays in
+ * front. Called when the object pass ends (mm6_crossover4.c on_split). */
+static int air_cloud_at(int k, int pages, int wx, int wy)   /* 1 cloud, 0 air, -1 not air */
+{
+    if (wx < 0 || wy < 0 || wy >= 240 || (wx >> 8) >= pages) return 0;
+    int page = wx >> 8, x16 = (wx & 255) >> 4, y16 = wy >> 4;
+    unsigned b = mm2_bank(k);
+    uint8_t mt = mm2_at(b, 0x8500 + (unsigned)mm2_screen(k, page) * 0x40)[(x16 >> 1) * 8 + (y16 >> 1)];
+    uint8_t q = mm2_at(b, 0x8000 + mt * 4)[(x16 & 1) * 2 + (y16 & 1)];
+    if (q >> 6) return -1;
+    switch (q & 0x3F) {
+    case 0x01: case 0x25: case 0x26: case 0x27: case 0x2D: case 0x2E: case 0x2F: case 0x35: case 0x36: return 1;
+    default: return 0;
+    }
+}
+void mm6x2_air_sprites(void)
+{
+    int k = s_current;
+    if (!s_mm2 || mm6x_mm2_stage(k) != 1 || cyc_mod_isolated() || cyc_mod_peek(0x51) != 0) return;
+    int pages = s_pages[k];
+    int cam = cyc_mod_peek(0x57) << 8 | cyc_mod_peek(0x56);
+    /* boxes (screen x, y: left, right, top, bottom) of the sprites to hide: the player's, Rush's */
+    int box[1 + 14][4], nb = 0;
+    if (cyc_mod_peek(0x03A0)) {
+        int cx = (cyc_mod_peek(0x046F) << 8 | cyc_mod_peek(0x0486)) - cam, cy = cyc_mod_peek(0x04CB);
+        box[nb][0] = cx - 16; box[nb][1] = cx + 16; box[nb][2] = cy - 20; box[nb][3] = cy + 20; ++nb;
+    }
+    for (int s = 8; s <= 0x15; ++s)
+        if (cyc_mod_peek(0x03A0 + s) && mm6_weapons_is_rush(s)) {
+            int rx = (cyc_mod_peek(0x046F + s) << 8 | cyc_mod_peek(0x0486 + s)) - cam, ry = cyc_mod_peek(0x04CB + s);
+            box[nb][0] = rx - 20; box[nb][1] = rx + 20; box[nb][2] = ry - 24; box[nb][3] = ry + 16; ++nb;
+        }
+    if (!nb) return;
+    for (int i = cyc_mod_peek(0x06F1) & 0xFC; i < 256; i += 4) {
+        int y = cyc_mod_peek(0x0200 + i) + 1, x = cyc_mod_peek(0x0203 + i), in = 0;
+        if (y >= 240) continue;
+        for (int b = 0; b < nb && !in; ++b)
+            in = x + 4 >= box[b][0] && x + 4 <= box[b][1] && y + 4 >= box[b][2] && y + 4 <= box[b][3];
+        if (!in) continue;
+        int cloud = 0, solid = 0;
+        for (int dy = 0; dy <= 7; dy += 7)
+            for (int dx = 0; dx <= 7; dx += 7) {
+                int c = air_cloud_at(k, pages, cam + x + dx, y + dy);
+                if (c > 0) cloud = 1; else if (c < 0) solid = 1;
+            }
+        if (cloud && !solid) cyc_mod_poke(0x0202 + i, (uint8_t)(cyc_mod_peek(0x0202 + i) | 0x20));
+    }
+}
+
 /* 16x16 collision of MM2 world cell (page, x16, y16); -1 outside the page. */
 static int mm2_cell_type(int k, int page, int x16, int y16)
 {

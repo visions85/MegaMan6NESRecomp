@@ -9,6 +9,7 @@
  *   take MM4's Drill table, others 2) and lasts the explosion's frames.
  * State: Shot.phase (FLY, BOOM), Shot.timer; W_MISC/+1 = targets hit. */
 #include "mm6_weapons_ai.h"
+#include "mm6_crossover.h"                                     /* MM2 Crash Bomber walls */
 
 enum { FLY = 0, BOOM = 1 };
 
@@ -30,6 +31,8 @@ static void boom(Shot *o)
     o->hitbox = wpn_hitbox(28, 28);
     wpn_mask_clear(W_MISC);
     wpn_explode(o);
+    int x = wpx(o->x), y = wpx(o->y);                 /* MM2 Crash Bomber walls: any explosion breaks them */
+    mm6_crossover_crash_blast(x - 14, y - 14, x + 14, y + 14);
     SOUND(0x36);
 }
 

@@ -33,9 +33,11 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "..", "..", "..", "src", "mm6_enemies_data.h")
 HDR = 16  # iNES header in the JSON file offsets
-# drawn by MM6 itself: its explosion and pickups replace MM2's; doors/pillars are not converted
+# drawn by MM6 itself: its explosion and pickups replace MM2's; doors are not converted.
+# $2D (Heat Man's Crash Bomber walls) is drawn: MM2 shows it as a 16x32 sprite filling the gap
+# under a BG pillar (verified in fceux; mm6_enemies_quick.c ai_crash_wall), like Flash's $57
 BLANK = {0x8F}   # MM2 sprite tiles that are all colour 0: sprites using them are dropped
-NOT_DRAWN = {"06", "76", "77", "78", "79", "7A", "7B", "2D", "2F"}
+NOT_DRAWN = {"06", "76", "77", "78", "79", "7A", "7B", "2F"}
 # objects an MM2 enemy creates (from the behaviour notes); a stage gets every child of its kinds
 CHILDREN = {
     "02": ["01"], "03": ["04"], "07": ["08"], "0A": ["0B"], "0C": ["0D"], "14": ["15"], "17": ["18"],

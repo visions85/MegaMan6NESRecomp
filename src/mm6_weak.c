@@ -142,6 +142,9 @@ int mm6_weak_fortress_hit(int boss_id, uint8_t v)
     int w = v >> 4;
     if (w == 0xE) {
         int k = mm6_weapons_selected(), g = game_of(k);
+        /* Boobeam Trap: every explosive weapon (user, 2026-12-15): MM4's Dive Missile (29) as
+         * well as the chart's Drill Bomb; Hyper Bomb, Crash Bomber, Napalm Bomb are its picks */
+        if (boss_id == 11 && k == 29) return 1;
         return g && g != 2 && b->pick[g - 1] == k;
     }
     return w >= 5 && w <= 0xC && b->pick[5] == w;

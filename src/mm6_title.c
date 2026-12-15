@@ -10,9 +10,21 @@
  * VI pattern is gone, so later frames do nothing until the title is drawn again. The four letter tiles
  * the NEW GAME / CONTINUE menu borrows (mm6_save.c picks the highest tiles the nametable does not show)
  * are never among $61-$7C: the strip uses those itself.
+ *
+ * Boot screens (mm6_title_frame, every frame end): START or A skips the copyright screen and the
+ * CAPCOM logo. Both run on MM6's main thread (thread 0: status $21, wait counter $25, saved S $29),
+ * parked by the frame wait 3E:C5F6 / one-frame yield 3E:C62B, which push A, X, Y over the JSR's
+ * return address. While the thread waits ($21 = 1) that return address tells where it is:
+ *   $CCE0  copyright wait (3E:CCDE, 120 frames); next comes JSR $D04E (logo), then JSR $F2AA (title)
+ *   $D074 / $D088 / $D09A  the logo's waits (3E:D04E)
+ * A press there makes the thread resume next frame ($25 = 1) at $D09D, the logo's own tail (fade out,
+ * $03A0 = 0, RTS); from the copyright screen a second return address ($CCE3) is slipped under it so that
+ * RTS goes on to the title, as if the logo had played. Nothing is kept between frames. Headless runs
+ * (QA routes, which press START during the boot screens) skip nothing unless MM6_BOOT_SKIP=1.
  */
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "cyc_mod.h"
@@ -62,9 +74,34 @@ static int on_title(uint16_t addr)
     return 0;
 }
 
+static int s_on;
+void mm6_title_frame(void)
+{
+    if (!s_on || cyc_mod_peek(0x0021) != 1 || !(cyc_mod_peek(0x0042) & 0x90)) return;   /* START or A */
+    const uint16_t sp = (uint16_t)(0x0100 | cyc_mod_peek(0x0029));
+    const uint16_t ret = (uint16_t)(cyc_mod_peek((uint16_t)(0x0100 | ((sp + 4) & 0xFF))) |
+                                    cyc_mod_peek((uint16_t)(0x0100 | ((sp + 5) & 0xFF))) << 8);
+    const uint16_t tail = 0xD09D - 1;                                  /* RTS lands on the logo's fade out */
+    if (ret == 0xCCE0) {                                               /* copyright: Y X A ret -> Y X A tail CCE3 */
+        const uint8_t s0 = (uint8_t)(sp - 0x100), s1 = (uint8_t)(s0 - 2);
+        for (int i = 1; i <= 3; ++i) cyc_mod_poke((uint16_t)(0x0100 | (uint8_t)(s1 + i)), cyc_mod_peek((uint16_t)(0x0100 | (uint8_t)(s0 + i))));
+        cyc_mod_poke((uint16_t)(0x0100 | (uint8_t)(s1 + 4)), (uint8_t)tail);
+        cyc_mod_poke((uint16_t)(0x0100 | (uint8_t)(s1 + 5)), (uint8_t)(tail >> 8));
+        cyc_mod_poke((uint16_t)(0x0100 | (uint8_t)(s1 + 6)), 0xE3);   /* after JSR $D04E: JSR $F2AA (title) */
+        cyc_mod_poke((uint16_t)(0x0100 | (uint8_t)(s1 + 7)), 0xCC);
+        cyc_mod_poke(0x0029, s1);
+    } else if (ret == 0xD074 || ret == 0xD088 || ret == 0xD09A) {     /* CAPCOM logo */
+        cyc_mod_poke((uint16_t)(0x0100 | ((sp + 4) & 0xFF)), (uint8_t)tail);
+        cyc_mod_poke((uint16_t)(0x0100 | ((sp + 5) & 0xFF)), (uint8_t)(tail >> 8));
+    } else return;
+    cyc_mod_poke(0x0025, 1);                                           /* wake next frame */
+    cyc_mod_poke(0x0042, 0);                                           /* the press is used up */
+}
+
 static const char *const k_hooks[] = {"mm6.title.logo"};
 void mm6_title_enable(int on)
 {
+    s_on = on && (!cyc_mod_headless() || getenv("MM6_BOOT_SKIP"));
     for (unsigned i = 0; i < sizeof k_hooks / sizeof k_hooks[0]; ++i) nes_mod_set_function_hook_enabled(k_hooks[i], on);
 }
 void mm6_title_register(void)

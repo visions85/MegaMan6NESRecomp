@@ -656,6 +656,7 @@ void wpn_plat_carry(int s)
 }
 /* Rush (MM3) and MM4's balloons: removed when the menu opens (MM4 clears slots 1-4) */
 static int is_rush_plat(int s) { int k = R(0x03E5 + s); return is_plat(s) && ((k >= 17 && k <= 19) || k == 32 || k == 41); }
+int mm6_weapons_is_rush(int s) { return is_plat(s) && R(0x03E5 + s) >= 17 && R(0x03E5 + s) <= 19; }   /* Coil / Jet / Marine */
 static int item_out(void)
 {
     for (int s = 8; s <= 0x15; ++s) if (is_plat(s) && R(0x03E5 + s) >= 20 && R(0x03E5 + s) <= 22) return 1;

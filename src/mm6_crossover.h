@@ -272,6 +272,7 @@ int mm6_crossover_set_dump(const char *path);
  * k - 32, 38-43 MM2 Wily 1-6) or stock Blizzard Man (-1). The select page calls this. */
 int mm6_crossover_choose(int k);
 int mm6_crossover_current(void);
+void mm6x2_air_sprites(void);   /* the object pass ended: the player behind Air Man's clouds */
 int mm6_crossover_tsa_bank(int k);       /* [H2] physical TSA bank of stage k (the map is the next) */
 void mm6_crossover_guest_boss(int g);   /* [H2] the stage slot's boss bytes as stage g's (-1: the current's) */
 /* MM6 pages of crossover stage k (0 when not converted); the MM2 PRG (256 KB) or NULL. */
@@ -316,7 +317,8 @@ int mm6_crossover_cell_at(int k, int x, int y, int group, int *on);
 /* MM2 Crash Bomber walls ($57 16x32, $2D 16x64; Flash Man's stage): their
  * cells are solid terrain until broken. crash_blast: break every standing wall
  * with a cell overlapping the world box [x0,x1) x [y0,y1) of the current
- * stage (a Crash Bomber explosion; mm6_wpn_crash.c), returns how many cells
+ * stage (any explosive weapon: Crash Bomber, Hyper Bomb, Drill Bomb, Dive
+ * Missile, Napalm Bomb; user's choice 2026-12-15), returns how many cells
  * were hit. crash_wall_closed: 1 while a standing wall cell of stage k lies in
  * column x between y0 and y1 (the wall sprite's AI). */
 int mm6_crossover_crash_blast(int x0, int y0, int x1, int y1);

@@ -1166,7 +1166,12 @@ static void store(Obj *o)
     if (o->fs >= 0 && o->kd->game == 1 && mm6x_is_wily1(o->stage)) show_tiles1(o);   /* [S1] */
     int empty = o->fs >= 0 && s_st[o->stage].fs_empty[o->fs];
     uint8_t keep = o->kd->game == 5 ? 0x20 | EN5_STUN : o->kd->game == 1 ? 0x20 | EN1_ACT : 0x20;   /* MM5: the hit stun; MM1: activated */
-    W(O_FLAGS + s, (R(O_FLAGS + s) & keep) | (o->right ? 0x40 : 0) | (o->up ? 0x80 : 0) | (o->hidden || o->flash || empty ? 1 : 0));
+    /* MM6's drawer (3F:E24B) takes only the low byte of x - camera, with no page check: an
+     * object MM3 / MM4 / MM5 keep alive off the screen (en_offscreen's 72 / 48 px margins,
+     * e.g. MM3's Pickelman Bull) drew wrapped onto the other side, where shots can't reach it.
+     * An anchor off the camera's 256 px is hidden instead (its part still on the screen is lost). */
+    int sx = px(o->x) - CAM_X, off = sx < 0 || sx > 255;
+    W(O_FLAGS + s, (R(O_FLAGS + s) & keep) | (o->right ? 0x40 : 0) | (o->up ? 0x80 : 0) | (o->hidden || o->flash || empty || off ? 1 : 0));
 }
 
 /* ---- shared behaviour helpers ------------------------------------------- */

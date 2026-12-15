@@ -17,6 +17,7 @@
  * State: Shot.timer = $61 (fuse), Shot.aux = bounces left; W_MISC 0-1 = the
  * flames still alive (bit i = row i). */
 #include "mm6_weapons_ai.h"
+#include "mm6_crossover.h"                                     /* MM2 Crash Bomber walls */
 
 #define K 46
 #define ALIVE W_MISC
@@ -73,6 +74,7 @@ static void bomb(Shot *o)
         o->phase = BURST; o->hidden = 1; o->vx = o->vy = 0;
         W(ALIVE, 0xFF); W(ALIVE + 1, 0x0F);
         SOUND(0x36);
+        mm6_crossover_crash_blast(x - 12, y - 12, x + 12, y + 12);   /* MM2 Crash Bomber walls: any explosion */
     }
 }
 
@@ -88,6 +90,7 @@ static void burst(Shot *o)
         flame_pos(x, y, i, t, &fx, &fy);
         int sx = fx - wpn_cam_x();
         if (sx < 0 || sx > 255 || fy < 0 || fy >= 0xF0) { alive &= ~(1 << i); continue; }
+        mm6_crossover_crash_blast(fx - 4, fy - 4, fx + 4, fy + 4);
         int h = wpn_target_box(fx, fy, 8, 8, 0x15, 0);
         if (h >= 0) { wpn_hit(h, 0xE3); alive &= ~(1 << i); }   /* not piercing: consumed */
     }

@@ -705,6 +705,7 @@ static int on_split(uint16_t addr)
     if (mm6x_is_mm1(mm6_crossover_current())) { mm6_set1_sprites(); return 0; }   /* [H1] MM1 zone_priority_override (mm6_set1.c) */
     if (mm6_crossover_current() >= 32) return 0;                       /* MM1: no sprite split / foreground cells (step 7 may add one) */
     if (mm6_crossover_current() >= 24) { mm6x5_sprites(); return 0; }   /* MM5's foreground cells (mm6_crossover5.c) */
+    if (mm6x_mm2_stage(mm6_crossover_current()) == 1) { mm6x2_air_sprites(); return 0; }   /* Air Man's clouds (mm6_crossover.c) */
     int y = split_y();
     if (!y) return 0;
     for (int i = R(0x06F1) & 0xFC; i < 256; i += 4)

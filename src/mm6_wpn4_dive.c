@@ -14,6 +14,7 @@
  * State: Shot.aux = heading | last turn +1 (bit 4) | frames / 256 (bits
  * 5-6), Shot.timer = frames & $FF. */
 #include "mm6_weapons_ai.h"
+#include "mm6_crossover.h"                                     /* MM2 Crash Bomber walls */
 #include <math.h>
 #include <stdlib.h>
 
@@ -77,7 +78,13 @@ static void shot(Shot *o)
     steer(o, h);
     o->x += o->vx; o->y += o->vy;
     o->timer = n & 0xFF; o->aux = h | turn << 4 | (n >> 8) << 5;
-    if (wpx(o->y) < 0 || wpx(o->y) > 0xEF) o->fate = 2;
+    if (wpx(o->y) < 0 || wpx(o->y) > 0xEF) { o->fate = 2; return; }
+    int x = wpx(o->x), y = wpx(o->y);                 /* MM2 Crash Bomber walls: it blows up on one */
+    if (mm6_crossover_crash_blast(x - 6, y - 6, x + 6, y + 6)) {
+        wpn_explosion_at(o->k, x, y);
+        SOUND(0x36);
+        o->fate = 2;
+    }
 }
 
 static const WpnDef k_def = {fire, shot, 0, 0, 0};

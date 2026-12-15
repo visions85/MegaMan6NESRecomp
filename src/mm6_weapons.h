@@ -109,6 +109,7 @@ int mm6_weapons_mm1_frozen(int slot);
  * (value_k: the weapon of such a value or a $0699 value > 9, else 0).
  * leave: a crossover weapon is being switched away from (Rush / balloons /
  * Super Arrows removed). equip: select crossover value (as cycle returns it). */
+int mm6_weapons_is_rush(int slot);           /* slot 8-$15 holds MM3's Rush (Coil / Jet / Marine) */
 int mm6_weapons_busy(void);
 int mm6_weapons_cycle(int value, int step);
 void mm6_weapons_leave(void);

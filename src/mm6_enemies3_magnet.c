@@ -275,6 +275,7 @@ static void proto_man(Obj *o)
             o->timer = 180;
             if (brk && o->vy == 1) o->timer = 180 - 34;
             if (brk) { o->x = (o->x & ~0xFFFF) | 0xC000; o->y = 0; }   /* wily_gate_init: x $C0, y 0 */
+            mm6_music_mm3(0x11);                              /* cutscene_init: MUSIC_PROTO_WHISTLE */
         }
         if (!o->aux && player_grounded()) o->aux = 1;
         if (--o->timer > 0) { if (o->aux) stun_input(0); return; }

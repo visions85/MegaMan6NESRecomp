@@ -164,7 +164,7 @@ static void parasyu(Obj *o)
  * (the stage tick fades the BG palette while a triggered Hologran lives).
  * Contact 3, shootable (3 HP). phase: INIT, DRIFT, LIT (aux = anim time). */
 enum { HG_INIT, HG_DRIFT, HG_LIT };
-enum { SR_DARK_KEEP, SR_LEVEL, SR_STEP, SR_STARS, SR_FAST, SR_SLOW };   /* en_stage_ram() bytes */
+enum { SR_DARK_KEEP, SR_LEVEL, SR_STEP, SR_STARS, SR_FAST, SR_SLOW, SR_PA_T, SR_PA_STEP, SR_PA_LIT };   /* en_stage_ram() bytes */
 static void hologran(Obj *o)
 {
     if (o->phase == HG_INIT) {
@@ -262,12 +262,21 @@ static int on_sprites(uint16_t addr)
 void mm6_shadow_stars_register(void) { nes_mod_register_function_entry_plugin("mm6.shadow.stars", 0xE1E1, on_sprites); }
 void mm6_shadow_stars_enable(int on) { nes_mod_set_function_hook_enabled("mm6.shadow.stars", on); }
 
+/* Palette animation $0A (bank $09 palette_anim_update, every room): BG palette 1 colours 1-3 cycle
+ * 26 16 06 / 16 06 26 / 06 26 16, one step every 9 frames (tick rate 8). MM3 skips it while a fade
+ * is active ($1C) and runs it again once the lights are fully out ($1C cleared at $1D = $50), writing
+ * the colours undimmed into both palette buffers ($0600 / $0620), so the next fade starts from them.
+ * en_stage_ram: SR_PA_T frame counter, SR_PA_STEP colour set 0-2, SR_PA_LIT = palette 1 was
+ * written undimmed in the dark (cleared when the fade moves again). */
+static const uint8_t k_pa[3][3] = {{0x26, 0x16, 0x06}, {0x16, 0x06, 0x26}, {0x06, 0x26, 0x16}};
+
 /* Lights out (MM3 palette_fade_tick): while a triggered Hologran lives, every
  * 4 frames the BG palette becomes the room palette minus $10, $20, $30, $40
  * (below 0: $0F black); when none is left it comes back from minus $30 in the
  * same steps. Sprites keep their colours. The room palette is MM3's (the one
- * the crossover loads for the stage), read from the MM3 ROM. At full dark the
- * stars come on; they go when the palette is whole again. */
+ * the crossover loads for the stage), read from the MM3 ROM, with palette 1's
+ * animated colours. At full dark the stars come on; they go when the palette
+ * is whole again. */
 void mm6_tick3_shadow(void)
 {
     uint8_t *r = en_stage_ram();
@@ -278,22 +287,31 @@ void mm6_tick3_shadow(void)
         if (!(R(0xF3) & 1)) r[SR_SLOW]--;
         stars_tiles();
     } else r[SR_STARS] = 0;
-    int want = r[SR_DARK_KEEP] ? 4 : 0, lv = r[SR_LEVEL];
+    int want = r[SR_DARK_KEEP] ? 4 : 0, lv = r[SR_LEVEL], fading = lv != want;
     if (r[SR_DARK_KEEP]) r[SR_DARK_KEEP]--;
-    if (lv == want) { r[SR_STEP] = 0; if (!lv) return; }
+    if (!fading && ++r[SR_PA_T] >= 9) {                   /* palette_anim_tick */
+        r[SR_PA_T] = 0;
+        r[SR_PA_STEP] = (uint8_t)(r[SR_PA_STEP] >= 2 ? 0 : r[SR_PA_STEP] + 1);
+        r[SR_PA_LIT] = (uint8_t)(lv != 0);
+        for (int i = 0; i < 3; ++i) W(0x0365 + i, k_pa[r[SR_PA_STEP]][i]);
+        W(0x46, 1);
+    }
+    if (!fading) { r[SR_STEP] = 0; if (!lv) return; }
     else if (++r[SR_STEP] >= 4) {
         r[SR_STEP] = 0;
+        r[SR_PA_LIT] = 0;
         if (want > lv) lv++;
         else lv = lv > 3 ? 3 : lv - 1;                   /* fade-in starts at minus $30 */
         r[SR_LEVEL] = (uint8_t)lv;
         if (lv == 4) { r[SR_STARS] = STARS_ON; r[SR_FAST] = r[SR_SLOW] = 0; stars_tiles(); }   /* $71: load */
         if (lv == 0) r[SR_STARS] = 0;                     /* $1D = $F0: $72 = 0 */
     } else if (!lv) return;
-    /* stage bank 7: room palette index $AA61, palettes $AA82 + 20 * index */
+    /* stage bank 7: room palette index $AA61, palettes $AA82 + 20 * index; palette 1 animated */
     const uint8_t *pal = m + 7 * 0x2000 + ((0xAA82u + 20u * m[7 * 0x2000 + 0x0A61]) & 0x1FFF);
     int dirty = 0;
     for (int i = 0; i < 16; ++i) {
-        int c = (pal[i] & 0x3F) - lv * 0x10;
+        int base = i >= 5 && i <= 7 ? k_pa[r[SR_PA_STEP]][i - 5] : pal[i] & 0x3F;
+        int c = i >= 5 && i <= 7 && r[SR_PA_LIT] ? base : base - lv * 0x10;
         uint8_t v = (uint8_t)(c < 0 ? 0x0F : c);
         if (R(0x0360 + i) != v) { W(0x0360 + i, v); dirty = 1; }
     }

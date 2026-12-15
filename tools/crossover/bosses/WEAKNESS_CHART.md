@@ -110,6 +110,8 @@ Stopper). No Time Stopper / Flash Stopper picks here.
 | Wily Machine 2 (machine, both forms) | Thunder Beam | **Atomic Fire** | Spark Shock | Pharaoh Shot | Napalm Bomb | Flame Blast | 4 |
 | Alien (hologram) | Ice Slasher | **Bubble Lead** | Gemini Laser | Rain Flush | Crystal Eye | Blizzard Attack | 1 |
 
+Boobeam Trap also takes Dive Missile (2 hits, user 2026-12-15: every explosive weapon hurts it — Hyper Bomb, Crash Bomber, Drill Bomb, Dive Missile, Napalm Bomb). Explosives also break MM2 Crash walls ($57 / $2D) everywhere.
+
 - Boss bar damage, MM2 values: buster 1 on the Dragon, Guts-Dozer and Wily Machine 2; the
   original (Atomic Fire, full charge) 8, 8 and 14.
 - Picopico-kun's robots and the Boobeam turrets take the hits, not the bar. A robot dies to one

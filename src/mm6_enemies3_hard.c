@@ -55,7 +55,8 @@ static int rnd(const Obj *o) { return R(0xF3) + o->slot + (int)(o->x >> 8); }
  * jiggling x +1/-1 every 3 frames. The body ($AC) bounces shots; only the
  * rider (hitbox $C3 at y-23) can be hurt. MM6 has one hitbox per object, so
  * each frame the class is 1 (shootable) only while a player shot is level
- * with the rider, else 6. MM3 never sets its hflip: it always faces left.
+ * with the rider, else 6. Its hflip follows each drive step (MM3 move_right_collide /
+ * move_left_collide set / clear it); a ledge turn or a stop keeps the last one.
  * phase: 1 drive / 2 stop, bit 0x10 = moving right; timer = drive count,
  * aux = stop timer. */
 enum { PB_DRIVE = 1, PB_STOP = 2, PB_RIGHT = 0x10 };
@@ -77,7 +78,6 @@ static void pickelman_bull(Obj *o)
         o->timer = pb_drive_count(o); o->aux = 30;
     }
     int vul = was_shootable(o);
-    o->right = 0;
     o->hitbox = (uint8_t)en_hitbox(30, 66);               /* body + the rider above it */
     o->cls = (pb_rider_shot(o) ? 0x10 : 0x60) | o->kd->contact;
     en_anim(o, 0x31, R(0xF3), 1);
@@ -102,6 +102,7 @@ static void pickelman_bull(Obj *o)
         if (!turn) {
             static const int8_t k_wall[5] = {-27, -11, 0, 16, 27};
             o->vx = right ? 0x100 : -0x100;
+            o->right = right;
             turn = move_x_walls(o, 12, k_wall, 5);
             o->vx = 0;
         }

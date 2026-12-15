@@ -11,6 +11,7 @@
  * State: Shot.phase (BOMB, BOOM), Shot.timer = fuse / explosion frames;
  * W_MISC/+1 = targets hit by the latest explosion. */
 #include "mm6_weapons_ai.h"
+#include "mm6_crossover.h"                                     /* MM2 Crash Bomber walls */
 
 enum { BOMB = 0, BOOM = 1 };
 enum { K_BOMB = 0, K_BOOM = 1 };
@@ -39,6 +40,8 @@ static void boom(Shot *o)
     o->hitbox = wpn_hitbox(24, 24);
     wpn_mask_clear(W_MISC);
     SOUND(0x36);
+    int x = wpx(o->x), y = wpx(o->y);                 /* MM2 Crash Bomber walls: any explosion breaks them */
+    mm6_crossover_crash_blast(x - 12, y - 12, x + 12, y + 12);
 }
 
 static void shot(Shot *o)
@@ -55,12 +58,17 @@ static void shot(Shot *o)
             o->y = (int32_t)(g - 8) << 8;
             o->vy = fell > 0x300 ? -0x280 : -0x180;
         } else o->y += o->vy;
-        if (wpn_solid(x + (o->vx > 0 ? 8 : -8), wpx(o->y))) { o->vx = -o->vx; o->right = !o->right; }
+        if (wpn_solid(x + (o->vx > 0 ? 8 : -8), wpx(o->y))) {
+            int wx = x + (o->vx > 0 ? 8 : -8), wy = wpx(o->y);   /* a Crash Bomber wall: blow up on it */
+            if (mm6_crossover_crash_wall_closed(mm6_crossover_current(), wx, wy & ~15, (wy & ~15) + 1)) { o->x += o->vx; boom(o); goto exploding; }
+            o->vx = -o->vx; o->right = !o->right;
+        }
         o->x += o->vx;
         if (--o->timer <= 0 || wpn_target(o, 0x15) >= 0) { boom(o); }
         else if (!wpn_on_screen_x(wpx(o->x), 0) || wpx(o->y) > 0xF0) o->fate = 2;
         if (o->phase == BOMB) return;
     }
+exploding:
     o->shot = 0xE3;
     wpn_hit_once(o, 0xE3, W_MISC);
     o->anim = o->timer / 3;
