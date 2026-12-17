@@ -11,7 +11,8 @@
  *     Proto Man, co-op, L/R weapons, no flicker, slowdown reduction.
  *   VIDEO: the window's display settings, as the runtime menu's Graphics rows and the launcher's
  *     Display page have them (screen mode, window size, integer scale, filter, CRT shader, VSync),
- *     then widescreen and its aspect (a mod feature, kept with the picture settings).
+ *     crop left 8 px (blacks the left column MM1/MM2 stages show; not with widescreen), then
+ *     widescreen and its aspect (a mod feature, kept with the picture settings).
  *   CONTROLS: button config for player 1 or 2: A, B, SELECT, START and the five game buttons (weapon
  *     L/R, buster, slide, tank), each with its keyboard key and controller button; A on a row listens
  *     for the next key or button (cyc_mod_input_capture: the window binds it, swapping with the action
@@ -112,6 +113,7 @@ static const Row k_rows[] = {
      {"", "CRT_Classic.glsl", "CRT_Curved.glsl", "CRT_Consumer_TV.glsl", "CRT_PVM.glsl", "Scanlines.glsl", NULL},
      {"OFF", "CLASSIC", "CURVED", "CONSUMER TV", "PVM", "SCANLINES", "CUSTOM"}},
     {V "VSYNC", 0, CYC_MOD_VIDEO_VSYNC, NULL, NULL, NULL, 2, 1, {0}, {"OFF", "ON"}},
+    {V "CROP LEFT 8 PX", 0, CYC_MOD_VIDEO_CROP_LEFT, NULL, NULL, NULL, 2, 0, {0}, {"OFF", "ON"}},
     {V "WIDESCREEN", 0, MOD, CYC_WIDESCREEN_PACKAGE, CYC_WIDESCREEN_FEATURE, NULL, 2, 1, {"0", "1"}, {"OFF", "ON"}},
     {V "ASPECT", 1, MOD, CYC_WIDESCREEN_PACKAGE, CYC_WIDESCREEN_FEATURE, "aspect", 4, 0, {"fit", "16-9", "21-9", "32-9"},
      {"FIT", "16:9", "21:9", "32:9"}},
@@ -230,6 +232,9 @@ static int row_live(int i)
     if (i < 0 || i >= OPTION_ROWS) return 1;
     const Row *r = &k_rows[i];
     if (r->video == CYC_MOD_VIDEO_WINDOW_SCALE) return present(r) && cyc_mod_video_get(CYC_MOD_VIDEO_FULLSCREEN) == 0;
+    /* the crop acts on the native-width picture only (cyc_sdl.c crop_left) */
+    if (r->video == CYC_MOD_VIDEO_CROP_LEFT)
+        return present(r) && !nes_mod_feature_selected(CYC_WIDESCREEN_PACKAGE, CYC_WIDESCREEN_FEATURE);
     return present(r) && (!r->opt || feature_on(r));
 }
 
