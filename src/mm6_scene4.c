@@ -904,6 +904,13 @@ int mm6_scene4_on_select(void)
 }
 
 int mm6_scene4_active(void) { return Q4.phase == M4_RUN; }
+/* mm6_skip.c: A held 3 s during the ending; now = 1 ends it as its finale's exit does */
+int mm6_scene4_skip_ending(int now)
+{
+    if (Q4.phase != M4_RUN || Q4.scene != MM6_SCENE4_ENDING || Q4.fin) return 0;
+    if (now) Q4.fin = 1;
+    return 1;
+}
 int mm6_scene4_wanted(void) { return s_on; }
 
 /* ---- the select page's centre cell (MM4 L_82FF) ------------------------------------------------

@@ -607,6 +607,15 @@ static int on_select(uint16_t addr)
 }
 
 int mm6_ending2_active(void) { return S.phase > P_PENDING; }
+/* mm6_skip.c: A held 3 s during the ending; now = 1 ends it as START on its last screen does
+ * (P_END: the next frame wait restores MM6 and goes on to the stage select) */
+int mm6_ending2_skip(int now)
+{
+    if (S.phase <= P_PENDING || S.phase >= P_END) return 0;
+    if (now) S.phase = P_END;
+    return 1;
+}
+
 /* ---- savestate ---------------------------------------------------------------------- */
 static int ss_get(uint8_t *out, int cap)
 {

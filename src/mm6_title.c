@@ -99,8 +99,10 @@ void mm6_title_frame(void)
 }
 
 static const char *const k_hooks[] = {"mm6.title.logo"};
+void mm6_skip_enable(int on);   /* mm6_skip.c: hold A to skip an ending */
 void mm6_title_enable(int on)
 {
+    mm6_skip_enable(on);
     s_on = on && (!cyc_mod_headless() || getenv("MM6_BOOT_SKIP"));
     for (unsigned i = 0; i < sizeof k_hooks / sizeof k_hooks[0]; ++i) nes_mod_set_function_hook_enabled(k_hooks[i], on);
 }

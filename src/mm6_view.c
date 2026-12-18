@@ -171,7 +171,27 @@ static int panels(uint32_t *out,int width,int height){
     }
     cyc_render_set_native_origin(0);return 1;
 }
+int mm6_skip_visible(void);                                  /* mm6_skip.c: the hold-A-to-skip icon */
+void mm6_skip_draw(uint32_t *out,int width,int height,int origin);
+static int s_overlay;
+static int render_view(uint32_t *out,int W,int H,int native_x0,const uint32_t *native,void *ctx);
+/* The compositor: the view's picture, then the skip icon on top (painting the native picture itself
+ * when the view leaves this frame to it). */
 static int render(uint32_t *out,int W,int H,int native_x0,const uint32_t *native,void *ctx) {
+    int r=render_view(out,W,H,native_x0,native,ctx);
+    if(!mm6_skip_visible() || H!=240)return r;
+    int origin;
+    if(r)origin=cyc_render_native_origin(W);
+    else{
+        if(!native || W<256)return 0;
+        for(int i=0;i<W*H;i++)out[i]=0xff000000u;
+        for(int y=0;y<H;y++)memcpy(out+y*W+native_x0,native+y*256,256*sizeof *out);
+        origin=native_x0;cyc_render_set_native_origin(origin);
+    }
+    mm6_skip_draw(out,W,H,origin);
+    return 1;
+}
+static int render_view(uint32_t *out,int W,int H,int native_x0,const uint32_t *native,void *ctx) {
     (void)ctx;(void)native_x0;(void)native;
     if(mm6_menu_draw(out,W,H,native))return 1;
     if(cyc_mod_peek(0x3a0)!=4 || (cyc_mod_peek(0x3b7)&2))return 0;
@@ -226,8 +246,13 @@ static void refresh(void) {
     int active=s_enabled || s_coop || s_no_flicker || s_wide;mm6_sprites_active(active);
     static const char *const ids[]={"begin","frame","actor","part0","part1","part2","part3","dma","animation","animation-update","complete","complete-full","hud"};
     for(int i=0;i<sizeof ids/sizeof *ids;i++){char id[48];snprintf(id,sizeof id,"mm6.view.%s",ids[i]);nes_mod_set_function_hook_enabled(id,active);}
-    cyc_render_set_compositor(active?render:NULL,NULL);cyc_render_set_stock_compositing(active);
+    cyc_render_set_compositor(active || s_overlay?render:NULL,NULL);cyc_render_set_stock_compositing(active || s_overlay);
     if(s_capture_policy!=active){cyc_render_capture_background(active);s_capture_policy=active;}
+}
+/* mm6_skip.c: the skip icon shows (compositor needed even with every view feature off) */
+void mm6_view_overlay(int on){
+    s_overlay=on!=0;int active=s_enabled || s_coop || s_no_flicker || s_wide;
+    cyc_render_set_compositor(active || s_overlay?render:NULL,NULL);cyc_render_set_stock_compositing(active || s_overlay);
 }
 void mm6_view_enable(int enabled){s_enabled=enabled!=0;refresh();}
 void mm6_view_coop(int enabled){s_coop=enabled!=0;refresh();}

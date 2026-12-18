@@ -1033,6 +1033,13 @@ int mm6_scene3_on_select(void)
 }
 
 int mm6_scene3_active(void) { return M.phase == M3_RUN; }
+/* mm6_skip.c: A held 3 s during the ending; now = 1 ends it as its last screen does */
+int mm6_scene3_skip_ending(int now)
+{
+    if (M.phase != M3_RUN || M.scene != MM6_SCENE3_ENDING || M.fin) return 0;
+    if (now) M.fin = 1;
+    return 1;
+}
 int mm6_scene3_wanted(void) { return s_on; }
 
 /* QA: MM6_SCENE3=map:N | gamma | ending plays that scene MM6_SCENE3_AT frames (default 2400: a route into the stage) into

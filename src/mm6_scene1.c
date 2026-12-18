@@ -793,6 +793,13 @@ int mm6_scene1_on_select(void)
 }
 
 int mm6_scene1_active(void) { return Q1.phase == M1_RUN; }
+/* mm6_skip.c: A held 3 s during the ending; now = 1 ends it as START on its last screen does */
+int mm6_scene1_skip_ending(int now)
+{
+    if (Q1.phase != M1_RUN || Q1.scene != MM6_SCENE1_ENDING || Q1.fin) return 0;
+    if (now) Q1.fin = 1;
+    return 1;
+}
 int mm6_scene1_wanted(void) { return s_on; }
 
 /* ---- the select page's centre cell -------------------------------------------------------------

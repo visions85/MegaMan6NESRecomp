@@ -1362,7 +1362,19 @@ addr = 0xD1F3
 length = 8
 crc32 = 0xC1E094F9
 
+# mm6_skip.c: MM6's ending starts (shared with mm6.exit.ending, both observe); A held 3 s skips it.
+[[mod_function_hook]]
+id = "mm6.skip.ending"
+addr = 0xD1F3
+length = 8
+crc32 = 0xC1E094F9
 
+# mm6_skip.c: RESET (3F:FF70): MM6's ending is over (its JMP RESET, or a skip).
+[[mod_function_hook]]
+id = "mm6.skip.reset"
+addr = 0xFF70
+length = 8
+crc32 = 0xA516ED91
 
 # mm6_select.c (worker X): 3E:C5F6 in the select's fade-in (3F:F103 CA89, second step, still black):
 # the page is drawn there instead of on the first input frame (no flash of MM6's page).
