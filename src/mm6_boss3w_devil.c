@@ -28,6 +28,7 @@
  *   - the eye shot (R_SHOT): $8F, 8-way straight at 4.00 aimed at the player (calc_homing_velocity).
  * Death: BG palettes 2-3 black (MM3 $0608 / $0628 rows: MM6's $0368-$036F), then MM3's boss death (b3w_boss_death). */
 #include "mm6_boss3w.h"
+#include "mm6_music.h"
 #include "mm6_boss2w.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -152,7 +153,7 @@ static void eye(Obj *o)
         m[7] = R(O_TYPE + o->slot);                               /* MM6's object type of the kind */
         o->slot = b3w_to_slot8(o->slot);
         b3w_start_bar(o);
-        SOUND(0x0C);
+        mm6_music_mm3(0x0D);   /* MM3 bank $12: MUSIC_BOSS $0D, started on MM3's driver: MM6's one-byte $DC request was lost to a sound the same frame */
         o->phase = E_LIVE | E_HIDE | E_RIGHTEYE; o->timer = 0; o->vx = 0; o->aux = 0;
     }
     int st = o->phase & 0x0F;

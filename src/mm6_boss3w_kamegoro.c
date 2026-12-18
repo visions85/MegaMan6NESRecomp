@@ -40,6 +40,7 @@
  * Spark Shock freezes a turtle as MM3 (mm6_boss3w_spark_freezes). The death is the base's MM3 boss
  * death (b3w_boss_death: pieces, then MM3's victory wait). */
 #include "mm6_boss3w.h"
+#include "mm6_music.h"
 #include "mm6_enemies3x.h"
 #include "cyc_ring.h"
 #include "mm6_boss2w.h"
@@ -123,7 +124,7 @@ static void maker(Obj *o)
         memset(en_stage_ram(), 0, 8);
         o->slot = b3w_to_slot8(o->slot);
         b3w_start_bar(o);
-        SOUND(0x0C);                                              /* MM3 $0D (mm6_music.c) */
+        mm6_music_mm3(0x0D);   /* MM3 bank $12: MUSIC_BOSS $0D, started on MM3's driver: MM6's one-byte $DC request was lost to a sound the same frame */
         o->phase = P_INTRO; o->vx = o->vy = 0;
     }
     int st = o->phase & 0x1F;

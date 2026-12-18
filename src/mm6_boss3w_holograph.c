@@ -26,6 +26,7 @@
  * vx = var1 | var2 << 8, vy = var3 | facing-right << 8 (o->right = the drawn hflip, cleared by MM3's
  * flags = $94). A shot: phase H_SHOT, speed in vx / vy. */
 #include "mm6_boss3w.h"
+#include "mm6_music.h"
 #include "mm6_boss2w.h"
 #include "mod_savestate.h"
 #include <stdio.h>
@@ -241,7 +242,7 @@ static void figure(Obj *o, int real)
         if (!b2w_locked(PAGE)) return;
         o->slot = b3w_to_slot8(o->slot);
         b3w_start_bar(o);
-        SOUND(0x0C);
+        mm6_music_mm3(0x0D);   /* MM3 bank $12: MUSIC_BOSS $0D, started on MM3's driver: MM6's one-byte $DC request was lost to a sound the same frame */
         o->phase = H_LIVE | H_INVIS; o->aux = 0; o->right = 0; o->vy = 0;
         pool_clear(); s_pool.on = 1; s_pool.fc = R(0xF3);
         s_pool.e[NSL - 1].kind = E_FIG; s_pool.e[NSL - 1].mm6 = 8;   /* the real one: MM3's slot $1F */

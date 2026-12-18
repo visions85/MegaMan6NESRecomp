@@ -1,8 +1,8 @@
 # args: --mm2-stage wily5-4 --frames 4910
 # env: 
 # [G5] MM5 Wily 4 ($0F, k 75) walked from its start to Wily Machine 5's room (page 7), enemies on, hp and lives held
-# (HOLD 03E5 / 00A9), no page jumps. Page 1's floor end at x $1D4 is a 4-px lip (jumped, ~2570; MM5 walks off at
-# $1D8): the drop into the page 2 shaft and page 3; the cannons of pages 4-6; doors A / B; the machine's room from
+# (HOLD 03E5 / 00A9), no page jumps. Page 1's floor ends at the cell edge $1D0; walking right
+# drops him at x $1DA (MM5 at $1D8: MM6's own player collision, no jump needed; the jump at ~2522 is earlier): the drop into the page 2 shaft and page 3; the cannons of pages 4-6; doors A / B; the machine's room from
 # ~4470, Wily Machine 5 ($A5) in view at the end. Found with build-g5/qa/g.py (closed-loop search over savestates).
 300 START
 305 -

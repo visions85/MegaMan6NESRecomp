@@ -2144,8 +2144,9 @@ with MM5's own moves (MM5's port compared where it mattered). Wily 1 depends on 
   - The lower hub pads are reached by dropping off the ladders.
   - G3's refight music ($09 then $0A) plays along it.
 - `x-wily5-4-walk.route` (4910 frames; no env): start -> Wily Machine 5's room (page 7, ~4070).
-  - Page 1's lip at x $1D4 takes a jump. MM5 walks off it at $1D8. That's a few pixels of converter difference;
-    not blocking and not fixed.
+  - Page 1's "lip" (checked 2026-12-18): no jump is needed. The floor ends at the cell edge $1D0 and walking right
+    drops him at x $1DA (MM5: $1D8). Cells are 16 px, so the converter can't cause it: it is MM6's own player
+    collision, the same on every stage. Nothing to fix.
 
 **Findings for others:**
 - W2 page 21 (E5's area): the Power Muscler is culled ("removed" in `MM6_ENEMY_TRACE`) when it jumps high off
@@ -2181,13 +2182,13 @@ The savestates are deleted (about 240 MB): to extend a route, `g.py init` again 
 - No HEAD reference was built: G5 changed no source, only the four routes.
 
 **Gaps:**
-- The W4 page-1 lip (a few pixels, not blocking).
+- The W4 page-1 lip: not a gap (see the W4 walk above).
 - W2's Power Muscler culling, not compared with MM5.
 - The W1 walk needs G4's fix: on a build without it, it stops on page 20.
 
 ## Done (2026-12-18, final check)
 - **MM4 castle boss music**: `b4w_boss_music` sent MM6's one-byte $DC request (SOUND $0C), which another sound could overwrite in the same frame. Cockroach Twin (k 57) fought to the stage track. Fixed the same way as G3's MM5 fix: the new `mm6_music_mm4_track()` (src/mm6_music.c/.h) starts MM4 $11 directly. Checked with MM6_MUSIC_DEBUG: Cockroach Twin, Square Machine and Metall Daddy now start $11. Tagged [final].
-- **MM3 castle (k 49-56)**: the bosses play the stage track all fight. No boss code asks for boss music. Not changed: whether MM3 plays its boss theme there needs checking against the MM3 port by ear first.
+- **MM3 castle (k 49-54)**: MM3's bank-$12 castle bosses all start MUSIC_BOSS $0D (mm3 src/bank12_fortress_bosses.asm). Wily Machine 3 and Gamma already started it on MM3's driver. Kamegoro Maker, Yellow Devil MK-II and Holograph sent MM6's one-byte $DC request, which was lost on W1 and W2 (they fought to the stage track). Fixed 2026-12-18: all three call `mm6_music_mm3(0x0D)`. Checked with MM6_MUSIC_DEBUG on x-wily3-{1,2,3}-fight: $0D at the bar fill (3707). The Wily 4 refights play $0C, as MM3's `init_boss_wait` does.
 - **Combined tree vs HEAD 91c6134**:
   - stock_regress: 168/168 identical.
   - crossover_regress: 207/254 identical. The 47 that differ are all MM5 castle routes, which HEAD can't play.
