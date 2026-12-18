@@ -147,14 +147,14 @@ static int ensure_voice(void)
 static void queue(uint8_t cmd) { if (S.nq < sizeof S.queue) S.queue[S.nq++] = cmd; }
 /* [S3] k: the crossover stage. Stage music: MM3's frame_loop_stage_music_table (fixed $CD0C, read from the
  * ROM) by MM3 stage number (the Doc stages reuse their Robot Master's, Wily 1-6 $09-$0B); Break Man's arena
- * $0C (wily_gate_init 18:2402, its fight); a Doc Robot's boss room $0C (Doc fight, not the castle's $0D). */
+ * $0C (wily_gate_init 18:2402, its fight); Robot Master and Doc Robot fights $0C (checked by ear-profile against MM3 gameplay), the castle's bosses $0D. */
 static int mm3_track_for(uint8_t id, int k)
 {
     const uint8_t *m3 = mm6_crossover_mm3();
     int s = mm6x_mm3_stage(k);
     if (id <= 0x07) return mm6x_is_break3(k) ? 0x0C : m3 && s >= 0 && s < 0x12 ? m3[0x3CD0C + s] : 0x01 + (k - 8);
     switch (id) {
-    case 0x0C: return mm6x_is_doc3(k) ? 0x0C : 0x0D;     /* boss fight */
+    case 0x0C: return mm6x_is_wily3(k) ? 0x0D : 0x0C;    /* boss fight: $0C Robot Masters, Docs, Break Man (init_boss_wait); $0D castle bosses (bank $12) */
     case 0x10: return 0x33;     /* boss intro: the tune of MM3's boss scroll + name reveal (stage_transition_entry 03:$A000) */
     case 0x13: return 0x38;     /* boss defeated: stage clear */
     case 0x14: return 0x0F;     /* game over: continue screen */

@@ -2189,6 +2189,7 @@ The savestates are deleted (about 240 MB): to extend a route, `g.py init` again 
 ## Done (2026-12-18, final check)
 - **MM4 castle boss music**: `b4w_boss_music` sent MM6's one-byte $DC request (SOUND $0C), which another sound could overwrite in the same frame. Cockroach Twin (k 57) fought to the stage track. Fixed the same way as G3's MM5 fix: the new `mm6_music_mm4_track()` (src/mm6_music.c/.h) starts MM4 $11 directly. Checked with MM6_MUSIC_DEBUG: Cockroach Twin, Square Machine and Metall Daddy now start $11. Tagged [final].
 - **MM3 castle (k 49-54)**: MM3's bank-$12 castle bosses all start MUSIC_BOSS $0D (mm3 src/bank12_fortress_bosses.asm). Wily Machine 3 and Gamma already started it on MM3's driver. Kamegoro Maker, Yellow Devil MK-II and Holograph sent MM6's one-byte $DC request, which was lost on W1 and W2 (they fought to the stage track). Fixed 2026-12-18: all three call `mm6_music_mm3(0x0D)`. Checked with MM6_MUSIC_DEBUG on x-wily3-{1,2,3}-fight: $0D at the bar fill (3707). The Wily 4 refights play $0C, as MM3's `init_boss_wait` does.
+- **MM3 Robot Master fights**: played the castle's $0D; now $0C, MM3's Robot Master / Doc Robot / Break Man fight (`mm3_track_for`). Checked 2026-12-18 by pitch profile against a recording of MM3's 22 bosses: every fight up to Break Man matches $0C, Kamegoro Maker onwards $0D.
 - **Combined tree vs HEAD 91c6134**:
   - stock_regress: 168/168 identical.
   - crossover_regress: 207/254 identical. The 47 that differ are all MM5 castle routes, which HEAD can't play.
