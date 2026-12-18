@@ -15,6 +15,7 @@
 #include "mm6_enemies_ai.h"
 #include "mm6_enemies5_shots.h"
 #include "mm6_crossover5.h"
+#include "mm6_crossover.h"   /* [E5] mm6x_mm5_stage */
 #include "mm6_layer4.h"
 #include "cyc_core.h"
 #include <stddef.h>
@@ -43,13 +44,13 @@ static int hb_contact(int cx, int cy)
 }
 static int g5_code(const Obj *o)
 {
-    const M4Layout *L = mm6x5_layout(o->stage - 24);
+    const M4Layout *L = mm6x5_layout(mm6x_mm5_stage(o->stage));   /* [E5] castle stages too */
     const uint8_t *m = en_mm5();
     int x = px(o->x), y = px(o->y), page = x >> 8;
     if (!L || !m || page < 0 || page >= L->pages || L->screen[page] < 0) return -1;
     int vs = mm6_ski5_vscreen(page);                     /* [J] the jet-ski rooms' virtual screens */
     if (vs < 0) vs = (uint8_t)L->screen[page];
-    const uint8_t *b = m + (unsigned)(o->stage - 24) * 0x2000u, *t = m + 0x1Bu * 0x2000u;
+    const uint8_t *b = m + (unsigned)(mm6x_mm5_stage(o->stage)) * 0x2000u, *t = m + 0x1Bu * 0x2000u;   /* [E5] castle stages too */
     for (int i = 0; i < 128 && b[0x0A00 + i] != 0xFF; ++i) {
         int c = b[0x0B80 + i];
         if (b[0x0A00 + i] == vs && b[0x0A80 + i] == (x & 255) && b[0x0B00 + i] == y && c < 0xC0 &&
@@ -61,7 +62,7 @@ static int g5_code(const Obj *o)
 static int g5_flags(int code) { return code < 0 || !en_mm5() ? 0 : en_mm5()[0x1Bu * 0x2000u + 0x1A42u + (unsigned)code]; }
 static int g5_screen(const Obj *o)
 {
-    const M4Layout *L = mm6x5_layout(o->stage - 24);
+    const M4Layout *L = mm6x5_layout(mm6x_mm5_stage(o->stage));   /* [E5] castle stages too */
     int page = px(o->x) >> 8;
     if (!L || page < 0 || page >= L->pages) return -1;
     int vs = mm6_ski5_vscreen(page);
@@ -372,12 +373,18 @@ static int cr_h(Obj *o, int dir, int v)                    /* EA3F: 1 = blocked 
 static void crawler(Obj *o)
 {
     if (!(o->phase & W_INIT)) {
-        o->right = (g5_flags(g5_code(o)) & 0x20) != 0;
+        int c = g5_code(o);
+        o->right = (g5_flags(c) & 0x20) != 0;
         o->aux = (o->right ? 1 : 2) | 4;
+        if (c >= 0 && en_mm5()[0x1Bu * 0x2000u + 0x1BF2u + (unsigned)c] == 0x05) o->aux |= 0x10;   /* [E5] spawn sub $05 (Wily 1's codes $3C-$3E / $7F) */
         o->phase = W_INIT | CR_FLOOR;
+        /* [E5] the spawn's xvel (1B:$9D12[code] -> $9DAA / $9DA2): along the edge at xvel, pressing at xvel + 1.00
+         * (1D:$A1E6 copies xvel to yvel, then INC $03F0 / $03C0 around the probes); codes with index 0 crawl at 1.00 */
+        unsigned vi = c >= 0 ? en_mm5()[0x1Bu * 0x2000u + 0x1D12u + (unsigned)c] & 7 : 5;
+        o->vx = en_mm5()[0x1Bu * 0x2000u + 0x1DAAu + vi] << 8 | en_mm5()[0x1Bu * 0x2000u + 0x1DA2u + vi];
     }
-    int dir = o->aux, st = o->phase & 3, v = 0x80, fast = 0x180;
-    en_anim(o, 0x06, R(0xF3), 1);
+    int dir = o->aux, st = o->phase & 3, v = o->vx, fast = o->vx + 0x100;   /* [E5] was 0.50 / 1.50 for every code */
+    en_anim(o, dir & 0x10 ? 0x05 : 0x06, R(0xF3), 1);   /* [E5] the spawn's sub (1B:$9BF2[code]) */
     if (st == CR_FLOOR || st == CR_CEIL) {
         int hit = cr_v(o, st == CR_FLOOR ? 4 : 8, fast);
         if (hit) {

@@ -142,6 +142,7 @@ static void hard_hat(Obj *o)
 
 /* ---- MM5 engine helpers (fixed bank, read from the MM5 PRG) ------------------ */
 #include "mm6_crossover5.h"
+#include "mm6_crossover.h"   /* [E5] mm6x_mm5_stage */
 static uint8_t fx5(unsigned a) { const uint8_t *p = en_mm5(); return p ? p[(a < 0xE000 ? 0x1Eu : 0x1Fu) * 0x2000u + (a & 0x1FFFu)] : 0; }
 static uint8_t bank5(unsigned b, unsigned a) { const uint8_t *p = en_mm5(); return p ? p[b * 0x2000u + (a & 0x1FFFu)] : 0; }
 /* MM5's solid rule: the collision nibble's bit 0 (1 wall, 5 / 7 conveyors, F spikes) */
@@ -346,8 +347,8 @@ static void cannon(Obj *o)
  * phase: 0 init, 1 wait, 2 move, 3 pause, 4 fall; timer = frames; aux = c. */
 static int lift_code(const Obj *o)
 {
-    const M4Layout *L = mm6x5_layout(o->stage - 24);
-    int page = px(o->x) >> 8, x = px(o->x) & 255, y = px(o->y), sb = o->stage - 24, best = -1, bd = 1 << 20;
+    const M4Layout *L = mm6x5_layout(mm6x_mm5_stage(o->stage));   /* [E5] castle stages too */
+    int page = px(o->x) >> 8, x = px(o->x) & 255, y = px(o->y), sb = mm6x_mm5_stage(o->stage), best = -1, bd = 1 << 20;   /* [E5] castle stages too */
     if (!L || page >= L->pages) return 2;
     int scr = L->screen[page];
     for (int i = 0; i < 128; ++i) {

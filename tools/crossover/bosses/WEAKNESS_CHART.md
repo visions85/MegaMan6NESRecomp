@@ -204,6 +204,34 @@ swapped and noted below).
 - Spark Shock does damage on Tako Trash (not MM3's freeze); Super Arm is not picked (no liftable
   blocks in these rooms).
 
+## MM5 Endgame
+
+[D5a] The MM5 castle bosses (`mm6_weak.c` k_mm5x, `src/mm6_boss5w.c` b5w_shot_dmg) follow the MM4 Endgame rule.
+**Bold** = the boss's best MM5 weapon(s) in MM5's own damage rows (bank w $A800 + type, w 0 buster .. $0C Beat,
+read at run time); every MM5 weapon keeps MM5's damage, tinks included (bit 7 entries: 0; Gravity Hold / Time
+Stopper hurt no castle boss unless MM5's row says so). The other five are themed picks from MM5_ENDGAME_BOSSES.md
+6.1 (approved by the user): kept above the target's buster entry and below its best MM5 entry (Dark Men 2, the
+four Wily bosses 3, the capsule 2: no room between buster 1 and best 2). Other weapons do the buster's damage
+(a third of a charged buster is not added: the row's buster entry). MM5's 48-frame window after every hit.
+Barrier pieces (Dark Man 2 / 4, `b5w_barrier_class`): only the buster and Rush bounce, every other weapon
+passes through them. [G3] Every pick was played in its room (2026-12-17): damage and reach as the rows say.
+
+| Boss | MM1 | MM2 | MM3 | MM4 | MM5 | MM6 | themed dmg | reach / theme |
+|---|---|---|---|---|---|---|---|---|
+| Dark Man 1 (slow walker, weak to water) | Ice Slasher | Bubble Lead | Gemini Laser | Rain Flush | **Water Wave / Beat** | Blizzard Attack | 2 | water and ice for Water Wave (Heat Man's set; Gemini for MM3, which has no water weapon). It walks the floor at standing height: everything reaches, Bubble Lead along the floor, Rain Flush screen-wide |
+| Dark Man 2 (shielded walker, weak to Crystal/Napalm) | Fire Storm | Metal Blade | Magnet Missile | Dive Missile | **Beat** (Crystal, Napalm, Arrow 2) | Silver Tomahawk | 2 | explosives and homing/arcing shots that come over the crossing pieces. All reach (in MM5 only the buster bounces off the pieces; see 5.4) [final: Fire Storm for Hyper Bomb (user, 2026-12-18): Hyper Bomb hit once in G3's play, its 146-frame fuse rarely meets him; Fire Storm hits 13-16 times a run standing, walking or jumping] |
+| Dark Man 3 (jumper that hangs in the air, weak to Gyro) | Rolling Cutter | Air Shooter | Shadow Blade | Ring Boomerang | **Beat** (Gyro, Arrow 2) | Wind Storm | 2 | cutters and wind (Crystal Man's set, Wind for Gyro). Air Shooter and Shadow Blade's diagonals reach the apex; Ring Boomerang and Wind Storm on the floor phases (it walks or stands about two thirds of the time) |
+| Dark Man 4 (barrier fighter, weak to Stone/Star) | Hyper Bomb | Crash Bomber | Hard Knuckle | Dust Crusher | **Beat** (Stone, Star 2) | Knight Crusher | 2 | heavy crushers for a barrier (Charge Man's set without Super Arm / Time Stopper). Standing height; the pieces leave during its jumps [G3: played, all hit; Hard Knuckle only when he is not hit during its wind-up, Hyper Bomb standing] |
+| Big Pets (eye at (212,82), open only while a block is out) | Thunder Beam | Metal Blade | Gemini Laser | Pharaoh Shot | **Crystal Eye** | Centaur Flash | 3 | energy and rebounds vs the crystal weakness. The eye (y 64-100, right edge) is above a jump from the floor: Thunder's up beam, 8-way Metal Blade, Gemini's rebounds and Centaur's screen flash reach it. [G3] played: Thunder, Metal Blade (UP+RIGHT) and Pharaoh Shot (UP) reach the eye from the floor (x ~$30-$80; Pharaoh does not need the upper block); Gemini Laser and Crystal Eye only from a jump off the upper block (G2's kill route); Centaur Flash hits only while the eye is open (closed: class 6, no damage) |
+| Circring Q9 (flying ring, core y 68-108, 144 in the dive) | Rolling Cutter | Air Shooter | Magnet Missile | Ring Boomerang | **Gyro Attack** | Silver Tomahawk | 3 | anti-air cutters and wind for a flyer weak to Gyro. Air Shooter rises, Magnet homes, Cutter/Tomahawk arc; Ring Boomerang in the dive (y 144) or when the open eye dips in the lap [G3: played, 3 hits in 1300 frames of jump-shooting] |
+| Wily Press (crusher, head y 24, 88 at the bottom) | Thunder Beam | Metal Blade | Magnet Missile [G3] | Pharaoh Shot | **Star Crash** | Silver Tomahawk | 3 | upward shots to crack a press: Thunder's up beam, Metal Blade, Magnet's upward homing turn, Pharaoh diagonal up, Tomahawk's arc; all from jumps during the open window (hold → rise). [G3] Hard Knuckle swapped for Magnet Missile: its 20-frame wind-up and slow start always put the fist into the deflecting underside ($A1), never the head (no hit in ~250 timed tries) |
+| Wily Machine 5 (core (152,135), front deflects) | Rolling Cutter | Metal Blade | Needle Cannon | Dive Missile | **Super Arrow** | Yamato Spear | 3 | arrows and spears for Super Arrow. The core is above a standing shot: Needle Cannon and Yamato Spear need a jump [G3: played, standing 0 hits, jumping 9]; Cutter arcs, Metal Blade aims, Dive Missile homes. A hit starts the lunge |
+| Wily Capsule (teleports, x 48-208, y 56-152) | Thunder Beam | Metal Blade | Magnet Missile | Dive Missile | **Beat** | Centaur Flash | 2 (no room: buster 1, best 2) | homing like Beat: Magnet / Dive home on any spot, Thunder covers up/down, Metal Blade 8-way, Centaur screen-wide |
+
+- Dark Men: the themed damage (2) equals their second-best MM5 weapons; Beat stays the best (3).
+- Refights (Wily 3's capsules) keep their Robot Master rows ("MM5 Robot Masters").
+- Two Wily 4 rows (Wily Machine 5 and the capsule), as MM4's two Wily Machine 4 rows.
+
 ## MM1 Wily Castle
 
 [B1a] The MM1 castle bosses (`mm6_weak.c` k_mm1x, `src/mm6_boss1w.c` b1w_shot_dmg / b1w_enemy_dmg) follow the

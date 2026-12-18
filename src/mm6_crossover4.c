@@ -48,6 +48,7 @@
 #include "cyc_core.h"
 #include "mod_savestate.h"
 #include "mod_function_hooks.h"
+#include "mm6_wily5h.h"   /* [H5] */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -703,6 +704,8 @@ static int on_split(uint16_t addr)
     if (cyc_mod_isolated() || R(0x51) != 0) return 0;
     if (mm6x_is_mm4x(mm6_crossover_current())) { mm6_set4_sprites(addr); return 0; }   /* [H4] the castle: mm6_set4.c */
     if (mm6x_is_mm1(mm6_crossover_current())) { mm6_set1_sprites(); return 0; }   /* [H1] MM1 zone_priority_override (mm6_set1.c) */
+    if (mm6x_game_of(mm6_crossover_current()) == 5) mm6_wily5h_sprites();   /* [H5] Wily 3's pads, the refights' return orb */
+    if (mm6x_is_mm5x(mm6_crossover_current())) { mm6x5_sprites(); return 0; }   /* [S5] MM5's castle: foreground cells */
     if (mm6_crossover_current() >= 32) return 0;                       /* MM1: no sprite split / foreground cells (step 7 may add one) */
     if (mm6_crossover_current() >= 24) { mm6x5_sprites(); return 0; }   /* MM5's foreground cells (mm6_crossover5.c) */
     if (mm6x_mm2_stage(mm6_crossover_current()) == 1) { mm6x2_air_sprites(); return 0; }   /* Air Man's clouds (mm6_crossover.c) */

@@ -156,6 +156,58 @@ build/MegaManNESRemix "<MM6 ROM>" --mm-rom-dir "/mnt/games/MiSTer/games/NES/1 US
   reads through new engine call `cyc_mod_prg_bank_read` (nesrecomp `cyc_mod.c/.h`: alias banks, read redirects,
   overrides). Checked: per-frame shift of presented 16:9 frames on Wood/Heat/Air/Flame; stock 168/168 identical.
 
+## Done (2026-12-17, S5): MM5's endgame stages + flow (WILY5_DESIGN.md work item 1; not committed)
+- **Files:** new `src/mm6_wily5.c/.h` (flow); `mm6_crossover.h/.c`, `mm6_crossover5.c/.h` (castle converter),
+  `mm6_crossover4.c` (sprite split), `mm6_layer4.c`, `mm6_enemies.c`, `mm6_music.c`, `mm6_tanks.c`, `mm6_bosses.c`,
+  `mm6_exit.c`, `mm6_select.c`, `mm6_save.c`, `CMakeLists.txt` (mm6_wily5.c). **No new hooks** (227 still): the flow
+  runs from `mm6_exit.c`'s CD84 / CDC3 / fade-in hooks and the crossover frame.
+- **Numbering** (`mm6_crossover.h`): k 68-71 Dark Man 1-4 (MM5 stages $08-$0B), 72-75 Wily 1-4 ($0C-$0F);
+  `MM6X_STAGES` 76 (the rematch room stays k 67). `MM6X_DARK5_FIRST` / `MM6X_WILY5X_FIRST` (`MM6X_WILY5` is still
+  MM2's Wily 5), helpers `mm6x_is_dark5 / is_wily5 / is_mm5x`, `mm6x_mm5_stage(k)` (24-31 -> 0-7, 68-75 -> 8-15),
+  `mm6x_game_of` = 5, alias set 12. `--mm2-stage` names `darkman1`..`darkman4`, `wily5-1`..`wily5-4`. Range audit:
+  every `k - 24` / `k >= 24 && k < 32` MM5 test now goes through `mm6x_mm5_stage`; `mm6_bosses.c` only records
+  k < 64 in its 64-bit beaten mask (a shift by k >= 64, e.g. the hub's 67, was undefined; now ignored).
+- **Banks** (`MM6X_TOTAL_BANKS` 704 -> 744): 704-719 TSA/map (704 + 2j), 720 lists, 721-724 BG CHR (4 KB each),
+  725-740 reserved for MM5 castle enemies (E5), 741-743 free.
+- **Converter** (`mm6_crossover5.c`, ROM read at run time): block bank per stage F:$D4C2[s] (DM1-4 share bank 8,
+  W3/W4 bank $0E), Wily 3 per screen F:$D793 (screens 8-15 = the Robot Masters' banks). Rooms: the boss door pair
+  as the RM stages (DM1-3, W1, W2, W4: MM6 doors A/B, door 3 = 0); DM4 = a lone boss room (no doors, as MM5);
+  W1 stops at room 15 (rooms 14-15 parm $80, junk after); W4 keeps room 6 after the machine room (the capsule
+  room, walled off). Checkpoints from 17:$9169 + 6s (DM4 / W4 none; W3's second = the hub). Wily 3: pages 0-2
+  walked (screens 0-2), then one locked page per pad destination from 1B:$8FBB drawn from Wily 3's own bank (hub
+  page 3, the Wily Press page 4); the eight arenas (screens 8-15) are **not** converted: they are drawn from the
+  Robot Masters' banks and would not fit one MM6 TSA (256 16x16); H5 should play them as guests in the RM
+  stages' boss rooms (as `mm6_wily4h.c`). Music F:$D4D2 (castle tracks $08 / $09). Castle stages have **no
+  enemies or set pieces** yet (E5 / H5).
+- **Flow** (`mm6_wily5.c`, record `mm6.wily5`): the MM5 page centre opens with bits 24-31 beaten (DARK MAN
+  CASTLE / DR.WILY CLEAR text, or C5's picture); the first time it calls C5's flash (stub: seen at once).
+  START -> the stage reached (C5 scene if any). Clear: DM1->DM2->DM3->DM4 -> (reveal) -> W1..W4 -> castle
+  cleared -> C5 ending or the MM5 page; without a scene the next stage loads at once ($F0 = 2: no refill).
+  Wily 3: a death past the hub restarts at the hub. Energy (MM5's rule): HP full at each stage start, weapons
+  carried; after a scene they are restored over CE58's refill; EXIT STAGE then the centre: energy as left
+  (`mm6_exit.c` kept()); game over + continue: MM6's refill (MM5's continue refill 17:L865A).
+- **Dispatch points:** C5 `mm6_scene5_begin(scene, arg)` (MM6_SCENE5_DARK_MAP 1 / REVEAL 2 / WILY_MAP 3 /
+  ENDING 4), `mm6_scene5_flash_frame(t)`, `mm6_scene5_centre_draw(state)`; D5/W5 bosses
+  `mm6_wily5_boss_down(k, hold)`; H5 `mm6_wily5_warp(k, page)`, `mm6_wily5_refights()/_set_refights()`,
+  `mm6_wily5_hub_page()`, `mm6_wily5_page_of(k, screen)`. A stand-in for W3's first pad (03:$A47B pad 0) warps
+  to the hub; H5 replaces it.
+- **Save v16** (`mm6_save.c`): file bytes 40-42 = castle stages cleared (DM1-4 bits 0-3, W1-4 bits 4-7), flags
+  (bits 0-2 stage reached, 6 flash seen, 7 cleared), W3 refights won; tank count moves to byte 43. v1-v15 load
+  (castle bytes 0; checked with a v15 file made from a v16 one).
+- **Routes:** `x-dark5-{1..4}-start`, `x-wily5-{1..4}-start` (stage start, run right, then `MM6_WILY5_PAGE` to
+  door A's page -> doors -> boss room; DM3 to its corridor; DM4 straight to its boss room; W3 walks to pad 0 and
+  the hub with no jump), `x-wily5-flow` (centre -> 8 stages -> MM5 page, save FF C0 00), `x-wily5-exit`.
+  QA env: `MM6_WILY5_CLEAR=N`, `MM6_WILY5_PAGE=P[@F][,...]` (stage frames), `MM6_WILY5_TRACE=1`.
+- **Regression** (reference = HEAD built in `build-s5ref/b`): stock 168/168 identical; crossover 207/207 existing
+  routes identical (run in batches of 10 names: /tmp is a shared 7.8 GB tmpfs and a full run filled it). The 10
+  that differ are S5's own: the 8 start routes and `x-wily5-exit` (the reference has no such stages: no
+  screenshots) and `x-wily5-flow` (frame 1250: the MM5 page's centre, locked in the reference).
+- **Gaps / blockers:** no enemies, bosses, set pieces on the castle stages. DM3: screens $10-$11 and $1A have no
+  floor (the $4A/$4B BG platforms), so a run stops there. DM4: the $49 crusher room's yellow pillars (MM5
+  "special" cells, attr 3) are solid; MM5's intended solution is still unknown, a run stops at x $98 on screen 0.
+  W3: the hub's other pads, arenas and Wily Press exit (H5). Without C5 the centre goes through MM6's boss intro
+  screen of the Blizzard slot (as MM1's Wily 2-4 did before C1).
+
 ## Done (2026-12-14): water bubble / splash tiles, weapon-get body colours (not committed)
 - **Water effects** (`src/mm6_water.c`, hooks `mm6.water.pass` 3F:E1E1, `.obj` E2A9, `.done` E27A, `.full` E283):
   MM6's air bubble ($40) and splash ($72) draw tiles $B0-$BF from sprite bank $20, which only MM6's own water
@@ -1279,3 +1331,866 @@ MM4 ROM at run time (offsets in comments). Entry points in `src/mm6_scene4.h` (S
    reuse `mm6_wily2.c` / `mm6_scene2.c` / `mm6_boss2w.c` as the pattern); growing
    `tools/crossover/qa/` (a route per crossover stage); older-macOS / Intel builds (libraries built from source with
    a deployment target).
+
+## Done (2026-12-17, C5): MM5's endgame cutscenes (WILY5_DESIGN.md work item 2; not committed)
+
+MM5's scenes re-implemented in C against a model of MM5's RAM/PPU (`Q5`, like C4's `Q4`), played in MM6's
+castle-map screen through C3's dispatch (no new hooks); all art, text, palettes and sound ids read from the
+MM5 ROM at run time (offsets in comments). Entry points in `src/mm6_scene5.h`; S5's flow (`mm6_wily5.c`)
+already calls `mm6_scene5_begin`, `mm6_scene5_flash_frame` and `mm6_scene5_centre_draw`.
+- Files: `src/mm6_scene5.c` (engine: screen draw / strip DA47 with $10/$F5/$F6 kept as DB23 does, NMI model,
+  fades, entity render, the MM4-engine thread order (idle thread F:DB46 before the script), IRQ splits for
+  modes 2 (F:C1A9, $2300) and 5 (F:C213, $7A/$7B), RNG DB49, sound ring -> `mm6_music_mm5_scene`; scripts:
+  the Dark Man map 17:L9272, the Wily reveal 17:L9331 (DM4's floor under the mode-2 split, three typed
+  messages, Proto Man, saucer, castle scroll) into the Wily map, the Wily map 17:L92CD/L92FD; the select
+  centre pictures and flash 17:L8AF1), `src/mm6_scene5_int.h`, `src/mm6_scene5.h`, `src/mm6_ending5.c/.h`
+  (bank $0E $A000: desert and saucer, walk-in, cast roll, staff, crawl, PRESENTED BY CAPCOM; exits on START
+  or 600 frames into the last screen, then the MM5 select page).
+- Shared [C5] edits: `mm6_scene2.c` (on_map/on_wait/active/wanted ask scene5), `mm6_ending2.c` (on_select),
+  `mm6_crossover.c` (frame + enable), `mm6_music.c/.h` (`mm6_music_mm5_scene`), `mm6_layer4.c/.h`
+  (`mm6x4_layer_ext4`, a fourth outside split owner), `mm6_select.c` (weak `mm6_scene5_centre_sprites` on
+  page 5; centre_draw(0) for the closed MM5 centre), CMakeLists.txt.
+- RAM: none in NES RAM; savestate record `mm6.scene5` (the whole model; script fingerprint checked).
+- Ending skip: `mm6_scene5_skip_ending(now)` (mm6_skip.c's weak hook): 1 while the ending runs, now=1 ends it
+  as the last screen's exit does. Checked: A held 3 s in the cast roll -> the MM5 page.
+- Measured details: MM5 boots with PPUCTRL $88 (8x8 sprites at $1000, F:FE9C); a $2006 split address's
+  fine Y comes from v bits 12-14 ($2300 -> fine Y 2) and the split lands on line+1; MM5's DAFC screen draw
+  loses frames with rendering off (modelled, fitted per scene, one more in the ending's walk-in); the
+  ending's opening keeps entity tick $9D = 207 and slot 0's y sub-pixel $80 from the W4 stage (measured).
+- Select centre (MM5 page): Mega Man's face while closed, the 32-frame backdrop flash (16 x xor $3F), then
+  Dark Man's face (patch $8E8F + sprites $8EB1), drawn into MM6's centre tiles with a per-block palette fit
+  (as C4). Checked visually (closed / open / cleared), not against the MM5 recomp pixel by pixel.
+- QA (`MM6_SCENE5=dmap:N|reveal|wmap:N|ending`, `MM6_SCENE5_AT`, `MM6_SCENE5_DEBUG`, `MM6_SCENE5_OFF`);
+  routes x-scene5-{dmap,reveal,wmap,ending}. Verified against the MM5 recomp, every frame:
+  dmap:0 2440-3320 pixel-identical (fade-in to fade-out; then MM6 reloads its stage);
+  reveal 2427-6707 identical (text start to the Wily map's fade-out; before it MM5 fades its own DM4 stage);
+  wmap:1 2437-3350 identical; ending 2437-13681 identical (fade-in to the end of the last screen's hold;
+  MM5 holds it forever, the reference needs $2D=0 poked or it keeps the stage's HP bar).
+  End to end: x-wily5-flow (centre -> DM1..DM4 with the Dark Man maps -> reveal -> W1..W4 with the Wily maps
+  -> ending -> MM5 page) and x-wily5-exit run through. stock_regress 168/168 identical (vs MM6_SCENE5_OFF).
+- Gaps: music/sfx ids queued as MM5 but not listened to; centre face colours are a palette fit.
+
+## Done (2026-12-17, D5a): MM5 castle kinds, MM5 castle-boss base, Dark Man 1 / 2 (not committed)
+- **Files:** `src/mm6_enemies5x.c/.h` (MM5 castle enemy-kind framework for k 68-75, sibling of S4's
+  mm6_enemies4x: rooms = the layout's sections, objects = registered types + the items $B6, kinds built from MM5's
+  spawn-code tables 1B:$9A42.. and anim banks, extra anims per kind; registration by weak per-worker functions
+  `en5x_<w>_kind` / `en5x_<w>_types` for d5a d5b w5a w5b h5 e5, a repeated {type, screen} adds a room),
+  `src/mm6_boss5w.c/.h` (the shared base: MM5 damage rows bank w $A800 + type, themed picks via `k_mm5x`, hits with
+  MM5's 48-frame window / flash / tink, `b5w_barrier_class` (only buster + Rush bounce), slot-8 move, bar, input
+  lock, boss music, the intro shell $B3 (0A:$A2B3: wait, fall, bar fill, morph by $A3CC/$A3D8/$A3E4[t]), the generic
+  death $B4 (0A:$A129 -> 255 f -> victory $18 255 f -> teleport -> `mm6_wily5_boss_down`), BG / sprite colour and
+  fade passthroughs to b4w for layer bodies, aim helper; per-worker weak `b5w_<w>_ai` / `b5w_<w>_frame`),
+  `src/mm6_boss5w_dark.c` (Dark Man 1 $96 + shot $97, Dark Man 2 $91 + barrier $92, the $B3 shell dispatch),
+  `k_mm5x` in `src/mm6_weak.c/.h`, "MM5 Endgame" in `WEAKNESS_CHART.md` (the nine 6.1 rows).
+- **Shared edits ([D5a] tags):** `mm6_enemies.c` (include; stage/obj/room/kind lookups and KIND/FRAME/SPR/ANIM/TILE
+  bases for en5x; `mm6_en5x_build` after en1x; the S5 "MM5 castle: enemy-free" skip removed; ready / failure lists;
+  ai5 lookup appends `mm6_boss5w`), `mm6_crossover.c` (frame hook `mm6_boss5w_frame` for MM5 castle stages),
+  CMakeLists.txt (one line: the three .c files). **No new game.toml hooks.** `mm6_en5x_build` runs `mm6x5_build()`
+  itself when the layouts are not analysed yet (install_all builds the enemies first).
+- **State:** object fields only. Shell: phase $D0-$D2, aux = the spawn code's xvel. DM1: phase 1 walk / 2 shoot /
+  3 wait, timer = anim frames, aux = shot timer, vy = turn pause | last hp << 8 | aimed << 13, vx = xvel; $97 =
+  phase $80. DM2: phase = 1 + anim frames, timer = stop timer, aux = speed index, vy = his x at frame start (MM5
+  $0480, read by the pieces); $92 = phase $81 (timer = reversal 64). Death: phase $E0-$E3 on the controller, pieces
+  phase $FE. Tables (thresholds 09:$A0E1, subs 09:$A0E7, offsets F:$EB62, piece velocities 1C:$83BC-$83EC, aim
+  F:$ED2B / $ED4B / $F49E / $F4EE) read from the ROM at run time.
+- **Dark Man 1:** shell drop when the player stands in the room, bar fill, walk 0.50 facing the player with 30-f turn
+  pauses (sub $52), 60-f straight shot (3.00), every hit answered by an aimed 16-way shot (4.00) and from hp < 18 a
+  1.50 walk (MM5's hp < 8 branch is the same store); no answer while a shot is out. Killed -> pieces, 255 f, victory
+  jingle 255 f, teleport, Dark Man map -> DM2.
+- **Dark Man 2:** shell, then two $92 pieces (x +-16, 0.50, reverse every 64 f, carried by his x delta) that bounce
+  only buster / Rush; walk 1.00, 120-f stop (sub $41) at each turn; at hp <= 26/23/20/17/14 one speed step a frame
+  (+0.25, subs $43/$43/$44/$44/$45). Killed -> the same death -> DM3.
+- **Death:** MM6's fate 4 is never used (31:9A24 would run MM6's stage clear + password). 13 of MM5's 16 pieces
+  (MM6's free slots), sound $1D; a kind needs `{0x03, B5W_PIECE_ANIM}` among its extra anims (else one MM6 explosion).
+- **Routes:** `x-darkman1-fight` (hp poked to 4, buster bytes in the inbox, killed ~2880, Dark Man map -> 69),
+  `x-darkman2-fight` (hp 4 at 3000: five speed steps, killed ~3280, map -> 70). QA: `MM6_B5W_TRACE=1`
+  ([b5w] / [dm1] / [dm2]), `MM6X_DEBUG=1` ([enemies5x] per stage rooms / objects / kinds / tiles).
+- **Verification:** traces against the disassembly (shell 0A:$A2B3 timings: fall 39 f, bar 110 f; DM1 shot timer 60,
+  counter-shot 4 f after the hit (tick 4), aimed vectors from F470; DM2 steps, stops, piece reversal); screenshots
+  (shell, morph, shots, pieces deflecting buster pellets, death pieces, map). Not compared frame by frame with the MM5
+  recomp: reaching the boss rooms there needs a route through the stages (the port enters DM1's stage by holding
+  `$26` = 8 while a Robot Master is chosen; the room itself was not reached). stock_regress 168/168 vs HEAD.
+  crossover_regress vs HEAD: 207/223 identical; the 16 others are MM5 castle / scene5 routes that HEAD lacks (S5 / C5
+  uncommitted). Against the current tree with en5x off (build-d5a/ref-src): the MM5 castle routes differ where the
+  kinds appear: DM1 / DM2 (mine), DM3 / DM4 + Proto Man (D5b), Circring (W5a), and the items $B6 the framework now
+  places on Wily 1 / 3 (energy pellets; E5 owns ordinary enemies).
+- **Gaps:** no pixel / frame log comparison with the MM5 port; themed weapon rows not played weapon by weapon (only
+  the buster byte); DM1's aimed shot uses the player's position at the frame it fires (MM5 the same frame); 3 of the
+  16 death pieces dropped; MM5 lag frames not modelled.
+
+## Done (2026-12-17, W5a): Big Pets, Circring Q9, the $AD death, Wily 1's ceiling and bricks (not committed)
+- **Files (new):** `src/mm6_boss5w_w5a.h` (file map, phases, private API), `src/mm6_boss5w_pets.c` (Big Pets $4F +
+  blocks $7A, box $71, mini robots $7B; MM5 02:$A000-$A28E), `src/mm6_boss5w_circ.c` (Circring Q9 $7C + armour $B1,
+  lifts $7D, bombs $7E, shots $7F; 02:$A291-$A5A3, 1D:$BB3B, 1D:$B472), `src/mm6_boss5w_ad.c` (MM5's shared death
+  $AD 0A:$A053 + the $30 spawner 1C:$90BA; helpers `w5a_fade` (1C:$8420 with any 20-byte fade table),
+  `w5a_freeze_ready` (1C:$84A6's test), the eye-anim step), `src/mm6_set5w.c` (registration `en5x_w5a_kind`,
+  `b5w_w5a_ai`, `b5w_w5a_frame`; Wily 1's ceiling $0F (05:$A37C), its probe rule, crush, and the bricks).
+  Every table is read from the MM5 ROM at run time (addresses in the comments; no hex arrays in source).
+- **Shared edits ([W5a] tags):** CMakeLists.txt (one line: the four .c files); `mm6_boss5w.c/.h` (one helper,
+  `b5w_victory(o)`: another death's end = the base's PH_WAIT with the wait done, so $AD ends with the base's
+  fanfare / pose / teleport / `mm6_wily5_boss_down`); `mm6_enemies.c` en_offscreen (one line: Circring's kind on
+  k 73 is never culled by the framework; its parts do MM5's fixed $DFC3 culling themselves: other x screen, below
+  the screen, > 128 px above it; the bombs fly above the top and the left lift reaches x 0); `mm6_crossover.c` (two
+  lines: MM5 stage $0C nibble-3 cells (Wily 1's bricks, 41 cells, screens $12-$15) convert as switch group 2, ids
+  shared per picture in a 32-px band of a page as MM4 Dust's). Uses W5b's `mm6x5_bg_chr` (R1 $E8 for Big Pets,
+  R0 $EA + CHR anim off for Circring). **No new hooks**; game.toml untouched.
+- **State (no C statics):** Big Pets head (slot 8 from the freeze): phase 0 wait / 1 redraw / 2 fade+fill / 3 fight,
+  timer = redraw count then MM5's t (210), aux = eye anim (bit 7 sub $C3, phase, tick), vx = last frame's bands
+  ($78 | $79 << 8: MM5's head reads the blocks' previous-frame values), vy = intro count. A block: phase = state
+  (idle/left/stop/right/jitter), timer = t, aux = its hit child's slot + 1; hit child phase $80; robot phase $82
+  (|1 zig-zag, |4 moving right), timer = 22-f count, aux = target x. Circring core: phase 0-4 (+$40 = MM5's $A307
+  next frame), timer = step count, aux = eye phase << 3 | tick, vx / vy = MM5 speeds; `en_stage_ram()` bytes 0-6 on
+  k 73 (index, bomb timer, pause, dive leg, eye wait, dir, intro count). Children phase $80 armour (aux = offset),
+  $84/$85 lift (aux = dir, timer = 130-f count), $88 bomb (aux = dir | $10 spawned on screen -1, vy = MM5 yvel),
+  $8C shot. $AD: boss phase $C0-$C2 (timer = MM5 $0468), spawner $BE (aux = count), explosion $BF; then the base's
+  $E1+. Ceiling: `en_stage_ram()` bytes 0-6 on k 72 (on, virtual y $0498, t, dir, pause, slot, redraw count).
+- **Big Pets:** freeze when the player stands in page 27 (17-frame redraw), mode 7 (the layer = MM5 screen $1D; the
+  top part at x 0, splits at lines 129 / 161 at x = $78 / $79), R1 $E8, 4-step fade + 112-f fill from 02:$A26F, then
+  210-f robot timer (1 or 2 by `$E4+$E7`; x from 02:$A283, no repeat), eye open while a band is off home
+  (shootable bits 02:$A28B), blocks: a player shot slides it left at 4.00 to $20, 30 f (jitter), home at 2.00, 6-f
+  jitter; the blocks are invisible class-5 platforms carrying a rider, their hit child takes shots while idle (class 1;
+  $D while moving, as MM5 lets shots through) and deals contact 5 with box $32; nothing while Gravity Hold is selected.
+  $71 deflects everything. Killed -> $AD.
+- **Circring Q9:** freeze in page 24, mode 5 (layer = screen $19 at x $80 - x, y $98 - y; split at line 192 to the
+  floor), R0 $EA, fade+fill from 02:$A5A4; at the fill's last frame the lifts, the armour and the lap (64 steps of 4 f,
+  directions 02:$A5B8 at speed set 8), a bomb every 60 f (thresholds 02:$A5F0), the dive (66-f pause + 4 legs of 66 f,
+  shots 16-way after legs 1 / 3, then $A307's snap), eye waits 02:$A5FF, dive eye phase 02:$A603. Armour placed by the
+  core after its move (MM5 runs it after the core); bombs and shots run their first step the frame they spawn (as
+  MM5's higher slots); a bomb spawned above the top keeps MM5's screen -1 quirk (16 px lower, hidden). Lifts wait
+  for a rider, 130 f out, 130 f back, carry the rider (x push only |dx| < 18). Killed -> $AD.
+- **$AD:** 84BF (music stop, all other slots removed), CHR anim off, BG rows 1-3 black, bar emptied, the spawner (5
+  explosions $2F sub $42, one per 16 f, MM5 sound $2C), backdrop strobe 0A:$A2B1 every 8 f for 128 f, 128 f wait,
+  then (standing) sound $F1 and the base's victory tail. The boss keeps its IRQ layer through it.
+- **Wily 1's ceiling and bricks:** $0F redraws screen $1C, then the virtual y cycles 48 up / 48 down / 30 still
+  (126 f), the layer shows the stage pushed down by s = 240 - y above line 208 (screen $1C's bottom rows on top),
+  the floor unshifted. Probe rule (F:$C705): y < 208 -> y - s (wrapping into the stage's bottom rows, solid); the
+  floor raw. Crush: a solid shifted cell at the player's (x, y - 5) -> MM6's death (that point fits MM5's crush
+  frame; MM5's own test was not traced). Bricks: a player shot (slots 1-3, types $09-$0F) on a group-2 cell
+  switches its band group, MM5 sound $2B, an explosion ($01 sub $42) at the cell; the shot is used up. The page
+  check (17-21) turns the ceiling off in other rooms.
+- **Routes:** `x-bigpets-fight` (MM6_WILY5_PAGE=27@20, shoots the lower block, `MM6_W5A_KILL=2500`, $AD, clear ->
+  stage 73), `x-circringq9-fight` (page 24, boss hp poked to 1, jump-shots hit the open eye in the dive at ~2924,
+  $AD, clear -> 74), `x-circringq9-lift` (rides the left lift), `x-wily5-1-ceiling` (page 17, run right shooting:
+  bricks break 18:113 .. 21:3, crush at 18:104 at s = 48; hp held, so no death). QA env: `MM6_W5A_TRACE=1`
+  ([pets] / [circ] per frame, [w5a] $AD, [w1] ceiling / bricks / crush), `MM6_W5A_KILL=F` (the boss dies at frame F
+  as from a hit).
+- **Verification against the MM5 recomp** (frame logs; MM5 routes reach Wily 1 with `$6F` = $0F and the room by a
+  screen jump, Wily 2 by holding `$26` = $0D from the stage select; build-w5a/qa/m5/*.txt):
+  Big Pets: freeze -> setup 17 f, setup -> fight 120 f, fight -> first robots 211 f (all equal); the lower block's
+  band ($79) frame by frame from the hit: 166 frames identical. Circring: freeze -> setup 17, fill 120, then the core's
+  x, y, index, step, bomb timer, pause and dive leg compared every frame for 684 frames (lap, dive, back to the lap):
+  0 differences; bombs: positions equal every frame but the spawn frame (MM6's trace shows it before its first step).
+  Ceiling: cycle and crush frame (s = 48 at 18:104) as MM5. Not compared: the eye's random waits and robot targets
+  (RNG differs from frame 0 of the fight), the $AD timing (taken from the code, not logged in MM5), palettes / pixels.
+- **Regression** (reference = HEAD built in `build-w5a-ref/b`): stock_regress 168/168 identical. crossover_regress
+  204/227 identical; the 23 others are MM5 castle / scene5 routes HEAD lacks (S5 / C5 / D5a / D5b / W5b uncommitted:
+  "no screenshots", scene5 / wily5-flow from their first MM5 frame) and my 4 new routes. Against the current tree
+  minus W5a (`build-w5a-ref/cur`, rebuilt from the same sources): the castle routes are identical but
+  `x-wily5-1-start` and `x-wily5-2-start` (from 4500: they reach the boss rooms, where Big Pets / Circring now appear)
+  and my `x-wily5-1-ceiling`.
+- **Gaps:** Big Pets is killed by `MM6_W5A_KILL` in its route (a real eye hit needs the upper block, choreography not
+  done); the bricks break per 32-px band group, MM5 per 16x16 cell; the crush test is fitted (y - 5), not MM5's
+  routine; Wily 2's wheel mines ($9E/$9F, 1C:$99FE) are not done (an ordinary enemy: E5's per the coordinator) and the
+  pipe room (pages 3-11, underwater) was not routed through (pages 3, 4, 6, 8, 10 load; S5's own start route also
+  jumps to door A); MM5's IRQ line timing taken as "IRQ line + 1"; no listening check of sounds.
+
+## Done (2026-12-17, D5b): Dark Man 3, Dark Man 4 + the Proto Man scene, Dark Man 4's crusher (not committed)
+- **Files (mine):** `src/mm6_boss5w_d5b.h` (shared helpers: MM5 dir/speed F:$F470 + $ED4B, aim16, EF87 overlap via
+  F:$F0F1 / $F0B1, spawn offsets F:$EB62 / $EBBC), `src/mm6_boss5w_d5b.c` (registration: `en5x_d5b_kind`,
+  `b5w_d5b_ai` for $B3 on k 70 (D5a's shell forwards it), $A2 and $49 on k 71, `b5w_d5b_frame`),
+  `src/mm6_boss5w_dark3.c` (Dark Man 3), `src/mm6_boss5w_dark4.c` (the scene, Dark Man 4, the retry shell, the
+  aftermath), `src/mm6_set5_crusher.c` (the ledge switch cells of Dark Man 4's room and the crusher).
+- **Shared edits ([D5b] tags):** CMakeLists.txt (one line, the four .c files); `mm6_crossover.c` line ~1036 (inside
+  W5a's MM5 switch expression: `s5 == 11 ? mm6x5_switch_kind(...)`); `mm6_crossover.h` (`SW_DM4_LEDGE 12` + the
+  prototype); `mm6_layer4.c/.h` (three small extensions, inert unless registered: a probe rule may return
+  `r >= 256` = look up on the page `r >> 8` pages right; `mm6x4_layer_cells(k, cell, ver)` = per-cell metatile
+  override of an MM5 layer screen + a version number that invalidates the drawn-picture cache). **No game.toml
+  hooks added.**
+- **State:** object fields + `en_stage_ram()`. k 70: bytes 8-11 the player's saved sprite colours, 12 saved flag
+  (paralysis). k 71: 0-3 = MM5 $05DC-$05DF (broken pillars), 4 $FA, 5 $FB, 6 the descent's sub, 7 crusher flags
+  (1 on, 2 handed over, $80 QA no-crush); 8 scene flags (bit 0 seen: a retry skips it), 9 saved hp, 10 player
+  script state ($11/$12/$13), 11 its step / record index. No savestate records of my own, no C statics with play
+  state (the layer4 function pointers are configuration, set again every frame).
+- **Dark Man 3** ($B3 shell -> $93, 09:$A0F4..): decide (RNG $E6 = dx + $E7 + 1), walk, bubbles $95 when |dx| <
+  $40 (phase 8 tick 4: three at aim-1..+1, speed set $08), jump from 1C:$857E.. tables, apex volleys $94 (even
+  phases 0-8, speed set $10, offsets $13/$14). Paralysis (MM5 $54 = $FF) as a helper object: the player parked on
+  the idle loop for 255 frames, white sprite colours (MM5 $0612.. -> MM6 $0372/$0373/$0376/$0377), START masked,
+  ended early by a hit (1B:$82F1), released before the death clears slots. Death = D5a's base -> boss down.
+- **Dark Man 4's room** (stage $0B screen 3, page 3): the ledge records 1B:$8F7F are switch cells (`SW_DM4_LEDGE`,
+  air when switched, picture of the row's cell x16 5), opened one by one by the scene (sfx $2B) and all at once on a
+  retry. **The scene** ($A2 03:$A01C..$A22E): the fake whistles ($2F), player state $11 walks to $84 / $12 watches,
+  the fake's shot sets hp 1 (sfx $1C), the real Proto Man ($A3/$A4, whistle $30) drops in, shoots the fake (reveal
+  03:$A260/$A268), Dark Man 4 appears, the real one drops the refill item and leaves; state $13: the player hops up
+  to the item (x <= $41), refills to the saved hp (+1 per 4 frames, sfx $26), the ledge opens (records 9..0), state 0.
+  **Dark Man 4** ($98 09:$A3..): MM5 modes (stand / jump with xvel from |dx| / volley of $9A), barrier pieces $99
+  (b5w_barrier_class: buster + Rush bounce), RNG $E5. **Retry** (scene seen): shell, fall, bar, hp 28, no scene.
+  **Aftermath** (state $14): after the victory jingle the player walks to x $38, faces right, teleports;
+  `mm6_wily5_boss_down` -> the Wily reveal -> stage 72.
+- **The crusher** ($49 1D:$B876, screen 0): MM6 shows MM5's scrolled world (screens 0-2 at s = 240 $FB - $FA)
+  with the layer (`mm6x4_layer`: top part + one split + the stage's own floor band from line 192), the probe rule
+  maps lines < 192 to the right screen's page / y, broken pillars are air and drawn as 1D:$BA1B[j]. The buster
+  (slots 1-3, MM6 types $09-$0F, $FA & $0F = 0, screen x $18-$F3) breaks records 1D:$B9BE (bit tables F:$F2B2),
+  sfx $2B. LB96E / $B8E4 copied: 45-frame shake, then sub -= yvel, accel $40 (F:$E9E1, cap 7), exact stop at the
+  target, next record. The player is crushed (MM6 death) when the world point (x, y - 5) is solid. After record $1C:
+  hand-off to screen 2 = `mm6_wily5_warp(71, page 2)` (teleport reload), and the restart page stays 0 (MM5 has no
+  checkpoint on stage $0B: a death anywhere restarts at the crusher; checked in the MM5 port).
+- **Routes:** `x-darkman3-fight` (5900 f, MM6_WILY5_PAGE=29@1500, player hp held, boss hp poked 1 at 4300),
+  `x-darkman4-fight` (6100 f, MM6_WILY5_PAGE=3@1500: the whole scene, the fight, boss hp poked 0 at 5100, aftermath,
+  boss down), `x-darkman4-crusher` (2650 f: two pillars, two descents, crushed), `x-darkman4-handoff` (2450 f,
+  MM6_DM4_CRUSHER=done). QA env: `MM6_B5W_TRACE=1` (events of all three), `MM6_DM4_CRUSHER=done` (hand over at
+  once) / `=all` (every pillar broken at the start, no crush: MM5's whole descent).
+- **Compared with MM5 frame by frame:** the crusher's $FA / $FB sequence (MM5 port, all bits poked and the natural
+  two-pillar run): same values step by step (1,1,1,1,1,2,2,2,3,2 to $E0 ...), same 47 frames from the break to the
+  first move, crush one frame after the 32-px arrival as MM5 (2391 -> 2392). MM5 lags (its logic runs every second
+  frame during the long descent, NT uploads); MM6 does not, so the long descent is faster in frames. The hand-off
+  picture (screen 2) matches MM5's. **Not compared:** Dark Man 3, the scene and Dark Man 4 (the MM5 port could not
+  be brought to these rooms: $69 / hand-off pokes restart at screen 0 or kill the player); they follow the code
+  read from 09 / 03 / 0A / 1C / 1B.
+- **Gaps:** MM5 player poses $0D/$11/$1F of the scene are not shown (MM6 walk / stand); the hop is MM6 physics;
+  explosions are MM6's small one; the crusher's 2-px shake jolt ($FC) is not drawn and a broken pillar shows no
+  explosion ($01 sub $42); the crusher's descent waits while MM6 freezes objects (the READY landing: seen only with
+  MM6_DM4_CRUSHER=all); the hand-off is a teleport reload (MM5 swaps the screen under the standing player); the fake's shot
+  shape ($86) and the pause mask bit ($10) are guesses; Dark Man 3's walk branch was not seen in the test runs.
+- **Regression:** stock_regress 168/168 identical vs HEAD (build-d5b-ref/head). crossover_regress vs HEAD: 207/235
+  identical; the 28 others are the MM5 castle / scene5 routes HEAD lacks (S5 / C5 / D5a / W5a uncommitted). Against
+  the current tree with D5b's entry points off (build-d5b-ref/cur: en5x_d5b_kind -1, b5w_d5b_ai NULL, b5w_d5b_frame
+  and mm6x5_switch_kind 0) on those 30 routes: 24 identical; the 6 that differ are mine: x-darkman3-fight,
+  x-darkman4-fight / -crusher / -handoff (new), x-dark5-3-start (Dark Man 3 now in his room, 4250) and
+  x-dark5-4-start (2500: the route's buster breaks pillar 0 and the world comes down 16 px; before, the stage was
+  blocked at x $98).
+
+## Done (2026-12-17, W5b): Wily Press, Wily Machine 5, Wily Capsule, MM5's final scene (not committed)
+- **Files:** `src/mm6_boss5w_press.c` (the Wily Press $A0 on Wily 3, k 74: the head as layer BG with a moving split,
+  the underside $A1, the slam $6D, the rising floor, the death $AC / $AD), `src/mm6_boss5w_wm5.c` (Wily Machine 5
+  $A5 and the Wily Capsule $AA on Wily 4, k 75, one controller; registration and dispatch for W5b: `en5x_w5b_kind`,
+  `en5x_w5b_types`, `b5w_w5b_ai`, `b5w_w5b_frame`; the shared helpers `w5b_boom` ($2F + its 9 pieces),
+  `w5b_put_anims`, `w5b_beam_out`), `src/mm6_boss5w_scene.c` (the in-stage final scene: player states $1C-$23, Wily
+  $BA, Dr. Light / the cage $B9, explosions, the collapse picture, the patches + debris, then
+  `mm6_wily5_boss_down(75, 1)` -> C5's ending), `src/mm6_boss5w_w5b.h` (internal header).
+- **Shared edits ([W5b] tags):** `mm6_crossover5.c/.h`: `mm6x5_bg_chr(k, r0, r1, chr_prog)` (BG CHR banks / CHR-anim
+  program set by boss code; the banks become the stage's candidates; < 0 keeps; W5a uses it too) and
+  `mm6x5_bg_anim(k, row, prog)` (a BG palette-animation program on a row: the scene's $9A on row 3).
+  CMakeLists.txt: one line (the three .c files). **No new game.toml hooks**; everything dispatches from D5a's
+  weak `en5x_w5b_*` / `b5w_w5b_*`.
+- **State:** Obj fields + `en_stage_ram()` bytes 0-14 (byte 15 = EN5_RAM_FLIP untouched). Press: SR_* on Wily 3.
+  WM5 / capsule: SR_* on Wily 4; the scene reuses bytes 2-14 (SC_*) and, while the capsule's tail still runs
+  (state $1C), only bytes 3-7 and 14. No C statics hold play state; no savestate records needed.
+- **Tables:** all read from the player's MM5 ROM (addresses in each file's header comment): Press 02:$A7BD palette,
+  $A7D5 / $A7D9 patrol lengths, $A77C shapes, 0A:$A2B1 strobe; WM5 04:$A58E / $A5FE palettes, $A5AA-$A5DD attacks,
+  $A612 / $A61A / $A61F capsule spots, $A629-$A639 orbs; scene 1B:$8FF3 palette, 1B:$9007 explosion spots,
+  1B:$901F patches (stage-$0F metatiles $AD00-$B100), F:$EB62 / $EBBC offsets, F:$ECC4 / $ED4B / $F49E aim.
+- **Wily Press:** freeze when the player is placed and standing, redraw 16 f, split on, fade 4 steps, bar, underside,
+  RNG pick (MM5's $E4-$E7 via en_rng4_mix), patrol / turn / hold / slam / rise; the floor rises 64 px in drawing
+  (layer split) and collision (`mm6x4_layer_probe`). Beatable without an hp hold: jump-shooting from x $20 during
+  the slam window (sub $57; every shot bounces otherwise). Death: head black, pod flies off, 5 explosions + strobe,
+  victory, teleport, Wily 4. The boss bar goes with the pod (as MM5).
+- **Wily Machine 5 / Capsule:** redraw of screen $0C into the layer, R0 $EC / R1 $EE + CHR anim $86 (re-applied each
+  frame: a palette-record restart in mm6_crossover5 put the room's $BC back and garbled the machine), fade, bar,
+  the four attacks, the lunge on a core hit (jump needed: buster shots at standing height pass under the core),
+  the death (explosions, darken, gone) -> the capsule (screen $0D, R0/R1 $BC/$BE, music $16), relocations, orbs,
+  ground shots; its death hands over to the scene.
+- **Scene:** a hidden $A5-kind director drives MM6's player with the virtual pad (input unlocked only while he
+  walks; the lock parks him otherwise); the jump to the cage is MM5's (yvel $06.A4, xvel $02.6A, gravity $40) written
+  to slot 0 at the frame end; the cage follows him down; lights out (rows 1 / 3 -$10 every 8 f); screen $0B in the
+  layer, 12 explosions, the collapse with shake until Wily ($BA) has sneaked off, 12 patches (`en_put_cell`) +
+  debris, the walk off, the picture down to $50, the ending.
+- **Routes:** `x-wilypress-fight` (env MM6_WILY5_PAGE=4@100 MM6_PRESS_HP=3; killed ~3524, Wily 4 loads),
+  `x-wilymachine5-fight` (MM6_WILY5_PAGE=7@100 MM6_WM5_HP=2; killed ~2676, capsule ~2868),
+  `x-wilycapsule5-fight` (+ MM6_CAPSULE_HP=2; capsule killed ~3716, scene, ending ~6285, castle cleared).
+  QA env: `MM6_B5W_TRACE=1` ([press] / [wm5] / [capsule] / [scene]), `MM6_PRESS_HP`, `MM6_WM5_HP`, `MM6_CAPSULE_HP`.
+- **Verification vs the MM5 recomp (build-r5, poked into the rooms):** Press: frame logs of the intro (freeze ->
+  split +17, fill +29, full +137 in both), slam / rise and the death compared by screenshots side by side (match;
+  ours runs the same sequence). WM5: palette RAM identical after the fade (0F 30 1C 0B / 0F 30 36 1C / 0F 30 27 17,
+  sprites 20 11 / 20 25 15); the machine's picture and position match; the death (darken, gone ~75 f after the
+  kill) matches. Scene (kill at K): state timeline MM5 $1C K, $1D K+374, $1E K+1287, $1F K+1341, $20 K+1638, $21
+  K+2230, $22 K+2319, $23 K+2436; ours $1D K+377, $1E K+1296, $1F K+1350, $20 K+1645, $21 K+2241, $22 K+2330,
+  $23 K+2447, ending K+2569 (MM5 ~K+2574). The +9-11 frames come from MM6's walk speed in $1D. Screenshot grids
+  of room switch, jump, lights out, collapse, patches match.
+- **Regression:** stock_regress 168/168 vs HEAD. crossover_regress vs HEAD: 207/235 identical; the 28 others are MM5
+  castle / scene5 / wily5 routes HEAD lacks (S5 / C5 / D5 / W5 / H5 uncommitted: 23 have no reference screenshots). Against the current tree
+  without W5b (build-w5b-nowb): 230/235 identical; the 5 that differ are my
+  three routes and x-wily5-4-start (the machine sits in its room from ~4500) and x-wily5-refights (H5's pad 9 lands
+  in the Press room at 11250: the Press freezes and redraws; the player there beams in at x $80 over the spikes).
+- **Gaps:** the player's MM5 poses in the scene (surprised $C4, jump sub 7) are MM6's standing / walking frames;
+  the walk in $1C / $1D / $22 is MM6's speed (+9-11 frames); MM6's sprite multiplexing flickers Light / Wily in
+  the busy collapse frames; the capsule's death in mm6_boss5w_wm5 uses a C hand-off (w5b_scene_begin) rather than
+  a separate object; Needle Cannon / Yamato Spear (themed rows) on WM5 need a jump like the buster; themed weapons
+  not played one by one (buster only); MM5 lag frames not modelled.
+
+## Done (2026-12-17, E5): the MM5 castle stages' ordinary enemies (not committed)
+- **Files (new):** `src/mm6_enemies5x_e5.c` (registration `en5x_e5_kind`: on k 68-75 a type gets a kind when its AI
+  exists; per type the anims its AI shows besides the spawn anim, as (anim-bank type, sub) MM5 ids, the same sets
+  `gen_enemy_data.py mm5_data` gives the Robot Master stages: own + descendants + `mm5_extra_anims.json`; MM5 ids,
+  not ROM bytes), `src/mm6_enemies5x_e5ai.c` (the two castle-only AIs: Wily 2's wheel mine $9E with its shots $9F
+  and bubbles $BF, Dark Man 1's circler $5C; header comment = the MM5 behaviour with addresses),
+  `src/mm6_enemies5x_e5.h`. Every table is read from the MM5 ROM at run time (no hex arrays in source).
+- **Reused AIs:** every other ordinary castle type is an MM5 Robot Master stage type and runs its existing
+  `src/mm6_enemies5_<stage>.c` AI (found by type through `mm6_enemies.c ai5_for`). Audited for castle use: the
+  spawn-list readers in gravity / wave / stone used `o->stage - 24` (wrong bank on k 68-75) -> `mm6x_mm5_stage()`;
+  star's catapult bob is `o->stage == STAR` only; napalm's BG layer, gyro's lifts and stone's Eddie / stage RAM are
+  RM-stage-only types. Castle codes differ from the RM ones only for $3D (Wily 1 codes $3C-$3E / $7F: sub $05,
+  velocity index 0 / 5) and $9C (code $1F = $1E's params).
+- **Ownership table** (types on the castle spawn lists 1B:$9AD2[code], stage bank $AA00/$AB80; "AI" = where it runs):
+
+  | stage | ordinary enemies (AI exists in RM files unless noted) | owned by others | commands (never claimed) |
+  |---|---|---|---|
+  | DM1 $08 (k 68) | $54 gyro patrol, $16 napalm hopper, $63 stone dropper, $3D wave crawler, $53 stone walker, $19 charge flier, $64 wave turret, $9C star crawl cannon, **$5C circler (new, E5)** | $B6 items (framework), $4C H5, $B3 D5a | - |
+  | DM2 $09 (k 69) | $3D, $2B stone cannon, $66 gravity diver, $1D charge walker, $13 crystal bomber, $2A crystal shooter, $28 gravity pod, $54, $3B star capsule jumper, $1B napalm gunner, $16 | $B3 D5a | $C0 $C1 |
+  | DM3 $0A (k 70) | $21 napalm gunship, $53, $63, $56 stone pod, $2B, $68 stone flier, $2E stone drop lift, $13, $1B, $3B, $66, $20 gravity jumper, $12 gyro diver | $4A / $4B H5, $B3 D5b | - |
+  | DM4 $0B (k 71) | none | $49 crusher, $A2 D5b | - |
+  | W1 $0C (k 72) | $3D (codes $2E $30 $3C $3D $3E $7F), $3E star catapult, $56, $60 gravity popgun, $66, $31 crystal triple, $1B, $5D gyro dispenser, $68, $2B | $0F / $4F / $7A / $71 W5a | $CC $C1 $81 |
+  | W2 $0D (k 73) | $63, **$9E wheel mine + $9F / $BF (new, E5)**, $3D, $50 stone hard hat, $56, $17 stone roller, $5D, $20 | $7C W5a | $90 $C1 $CE $CA $CC |
+  | W3 $0E (k 74) | $64 | $AF / $B3 H5, $A0 W5b | - |
+  | W4 $0F (k 75) | $9C, $64 | $A5 / $B9 W5b | - |
+
+- **Wheel mine $9E** (1C:$99FE): wait (anim $99 held, faces him; |dx| < $40 runs it, shape $C1 = shootable) ->
+  jump 2.58 up -> rise (gravity $15 net, never leaves the water: a non-water probe cell while rising -> yvel FF.00)
+  -> 3 shots $9F 12 f after the jump (angles 2/4/6 or 10/12/14 at F470 row $18; not while the last volley's middle
+  shot lives) -> falling: on solid -> land (anim $98, 64 f closed, shape $91) else sink 12 f -> rejump (RNG bit) ...
+  Bubbles $BF every 120 / 40 f, rising 1.00, deleted on solid / non-water. Water = `en4_coll` nibble 8.
+  RAM: phase = state | anim index << 2 | anim phase << 4 | bubble toggle bit 6; timer = $0468 / $04B0; aux = bubble
+  timer; vx = middle shot slot | anim tick << 8 | $1000 open; vy = yvel. Shots phase $80, bubbles $81.
+  Closed: wiped5 + class5 (shots bounce); open: class $10 | contact, `en_take_hits`.
+- **Circler $5C** (1C:$9C8A): homes at 2.00 px/f (16-way angle re-aimed every frame) to 32 px above him, snaps
+  within 3 px, then circles: angle 12, every 6 f (first leg 3) angle - 1, carried by his move since the last frame;
+  after 5 more passes at angle 12 it flies left for good. RAM: phase 0 init / 1 home / 2 circle / 3 away; timer =
+  $0480; aux = angle | circles left << 4; vx / vy = his x / y last frame.
+- **State:** objects' fields only; no `en_stage_ram` bytes, no statics changed during play.
+- **Shared edits ([E5] tags):** CMakeLists.txt (one line: the two .c files); `src/mm6_boss5w.c` (`WEAK_AI(e5)` and
+  one line in `mm6_boss5w()`: `b5w_e5_ai`); `src/mm6_boss5w.h` (one declaration line); `src/mm6_enemies5x.c` (D5a's:
+  `MAXT` 2400 -> 4800: the castles' enemy rooms need 3122 tiles, 2400 was full); `src/mm6_enemies5_gravity.c`,
+  `_stone.c`, `_wave.c` (`o->stage - 24` -> `mm6x_mm5_stage(o->stage)` + an include); `src/mm6_enemies5_wave.c`
+  crawler $3D: spawn sub $05 (1B:$9BF2[code]) -> anim $05 instead of $06, and its speed from the spawn velocity
+  index (1B:$9D12[code] & 7 -> $9DAA / $9DA2; 1D:$A1E6 copies xvel to yvel): codes $2E / $2F / $3C / $3E crawl at
+  1.00 (was 0.50 for every code; MM5 port: DM1 code $2E 1.00 px/f), fast = speed + 1.00. This also changes the
+  Gyro stage's codes $2E / $2F (MM5 stage 3 screen 5) to MM5's 1.00; no route saw it. **No new hooks**; game.toml
+  untouched; banks 725-740 not used (the framework reads CHR-ROM directly).
+- **Routes:** `x-dark5-1-enemies`, `x-dark5-2-enemies`, `x-dark5-3-enemies`, `x-wily5-1-enemies`,
+  `x-wily5-2-enemies`, `x-wily5-3-enemies`, `x-wily5-4-enemies` (hp held; MM6_WILY5_PAGE reloads at each page with
+  enemies every 300 stage frames, the last = the boss room; a `POKE 0486` 65 f after some reloads moves him off a
+  pit / out of a wall; stands, shoots, jumps both ways). Every listed type spawns in them (MM6_ENEMY_TRACE).
+- **QA env:** `MM6_E5_TRACE=1` ([e5] per mine / circler per frame), `MM6_ENEMY_TRACE=1` (spawns), `MM6X_DEBUG=1`
+  (kinds / tiles per castle stage), `MM6_WILY5_PAGE=P@F,...`, `MM6_POS_LOG=1`.
+- **Verification against the MM5 recomp** (frame logs; Dark Man 1 = holding `$26` = $08, Wily 2 = $0D, room by
+  holding $F9 / $29; build-e5/qa/m5/*.txt): circler: from the snap, x / y relative to the snap point and the angle
+  compared every frame for 63 frames: 58 equal, 5 single frames 1 px off in x (sub-pixels left from the different
+  approach path); the snap point = (his x, his y - 32) in both. Wheel mine: trigger -> jump 23 f, jump yvel 2.95,
+  gravity $15/f, rise 32 f to the apex, shots 12 f after the jump, sink 12 f, rejump, bubbles 1 px/f: all as MM5 (per
+  state, not per frame: MM6's room and timing differ). Crawler speed: MM5 1.00 px/f for code $2E (DM1 screen 6).
+  Not compared: the other reused types frame by frame (their AIs were verified on the RM stages by their authors),
+  mine shot paths, RNG-dependent rejump choices, palettes / pixels.
+- **Regression:** stock_regress 168/168 identical against HEAD (`build-e5/head/b`) and against the current tree
+  minus E5 (`build-e5/noe5/b`, the same sources with my edits taken out). crossover_regress against minus-E5:
+  223/244 identical; the 21 others are all MM5 castle routes (dark5-1/2/3, darkman3-fight, wily5-1/2/3/4 start /
+  enemies / ceiling / snake / blocks, wily5-exit / flow, wilycapsule5-fight), which now show castle enemies.
+  Against HEAD:
+  207/244 identical; 32 are MM5 castle routes HEAD cannot run ("no screenshots": S5 / D5a / D5b / W5a / W5b / H5
+  uncommitted, my 7 routes among them) and 5 are C5's uncommitted MM5 scenes (x-scene5-dmap / ending / reveal / wmap,
+  x-wily5-flow from 1250); none outside MM5's endgame.
+- **Gaps:** reused AIs keep their RM-stage behaviour (no castle-specific quirks were found in the spawn params but
+  $3D / $9C); the mine's shot paths and RNG rejumps were not compared frame by frame; the routes stand and shoot
+  rather than play through (some poked x positions); DM3 pages 21 / 26 and W2 page 8 drop him into pits from the
+  page start, so the routes skip them (their enemies show from neighbouring pages).
+
+## Done (2026-12-17, H5)
+
+MM5 Wily 3's teleporter hub and refights (k 74, MM5 stage $0E) and the Dark Man set pieces: DM1's appearing blocks,
+DM3's block snake. Uncommitted, built in `build-h5`, HEAD reference in `build-h5ref/b`.
+
+- **Files:** new `src/mm6_wily5h.c/.h` (hub, pads, refights, return orb), `src/mm6_set5.c/.h` (DM1 / DM3 set
+  pieces, `en5x_h5_kind`, `b5w_h5_ai`, `mm6_set5_probe`). **No new hooks** (game.toml untouched): everything is
+  dispatched from S5's mm6_wily5.c, the boss-room on_beaten (mm6_bosses.c), mm6_crossover4.c's on_split, the teleport
+  floor slot (mm6_crossover.c mm4_beam) and 3E:DA11 (mm6.x4.layer-probe, mm6_layer4.c).
+- **Shared one-line edits, tagged [H5]:** mm6_wily5.c (include; leave / result / stage_begin / frame / enable /
+  register call mine; S5's stand-in `w3_pad` disabled; header), mm6_wily5.h (the Press hand-off note), mm6_exit.c
+  (include; code_now: a refight counts as Wily 3), mm6_bosses.c (include; F523 "not beaten" during a refight, as the
+  rematch room), mm6_crossover4.c (include; on_split draws the pad lights / orb), mm6_crossover.c (include; mm4_beam
+  takes mm6_wily5h_beam_y while a pad landing runs), mm6_layer4.c (include; on_probe asks mm6_set5_probe first),
+  CMakeLists.txt (mm6_wily5h.c, mm6_set5.c).
+- **Hub (mm6_wily5h.c):** pads read at run time: positions 03:$A47B (count from 03:$A456), destinations 1B:$8FBB,
+  return points 1B:$8FE3/$8FE4, mask bits F:$F2B2. Pad touch = MM5's box (F:$EF87, shape 6), player free. Pad 0
+  (screen 2) -> hub page 3 at (80,34); pads 1-8 -> the Robot Master's own stage (24-31) at its boss room (corridor
+  + 1, as the rematch room), landing at the pad's arena x / y; pad 9 (exit, open only at mask $FF) -> page 4 (the
+  Press room) at (20,B4). Won pads: their capsule is closed by MM5's 0B:$80AB packets (per bit, 0B:$8008 / $8010),
+  the exit opened at $FF by 0B:$80E5 (BG only: MM5's row-1 collision change of the exit cells is not modelled).
+  Pad lights: anim $AF sub $6A decoded from the MM5 ROM (CHR copied to sprite tiles $FD-$FF each frame).
+  Refight: MM6's victory is stopped (coroutine slot $16 removed when slot 8 empties); the return orb ($B0 sub $74,
+  MM5 death 0A:$A129: from the boss's position, yvel $FF.00, gravity, lands at y $B8, MM5's palette row 1
+  restored); touching it (MM5 state $17, 1B:$8A5E): mask bit set + save, HP +1 every 4 frames up to 10 units
+  (sound $26), then sound $35 and the beam to the hub at the pad's return point, the pad now closed. Death in an
+  arena -> the hub; game over -> Wily 3 (CONTINUE); EXIT during a refight = Wily 3's energy rule (mm6_exit.c). The
+  mask is S5's (save v16), kept through death / game over / EXIT. Landing: READY cut, x / y forced, the beam's floor
+  test moved to the landing floor (mm6_wily5h_beam_y). A restart in the Press room (pad 9 set $0684 = 4) beams in at
+  x $20 (MM6 would come down at $80 over the spikes; W5b's report), READY kept.
+  $AF / $B0 / $B3 are not kinds on k 74 (en5x_h5_kind -1): pads and orb are drawn by mm6_wily5h.c itself.
+- **DM3 block snake ($4A / $4B, 05:$A53D / $A5FE):** the head steps the path 05:$A77D (index 0 on screen $0F, $26
+  else) every 16 frames and spawns a block child (phase $40) at its cell; the block draws metatile $9C of the
+  screen's tile bank (`mm6x5_block_bank`, $AD00 / $B100) into the nametable every frame and is solid TERRAIN via
+  mm6_set5_probe (3E:DA11: $11 = max(1), $13 = 0, probe returns), for 143 frames, then draws the stage's cell back.
+  The tail does nothing (fixed lifetime = MM5's tail timing). A block written into the player lifts him onto its top
+  (else MM6's snap kept him inside and its crush check killed him) [?: inferred, MM5's own reaction not traced].
+  Class-5 objects were tried first: 1-px sink, the next block of a row acted as a wall, the pipe row caught his
+  head. Note: `en_put_cell` writes a next-page cell into the other nametable, which MM6 does not show (it scrolls a
+  room inside one nametable); mm6_set5.c has its own put_cell (column at x & 255 in $FA's nametable).
+- **DM1 appearing blocks ($4C, 1D:$BA7D):** controller hidden; 60 frames after it runs, a 60-frame cycle of
+  groups from 1D:$BAF6 (x, y, flag; start 1D:$BAE3 + screen), sound $39 per block; blocks (type $01's anim $B9,
+  registered as an extra anim of $4C) are class 5, 16x16 (shape 0), 119 frames.
+- **$5C (1C:$9C8A, DM1 screen $14)** is an enemy (homes in on the player and circles him), not a set piece: not
+  done; E5 or whoever owns it should take it (coordinator: "stays H5's" - not done, see gaps).
+- **Compared with the MM5 port (frame logs, `--frame-log`, RAM):** snake: MM5 head spawned f, block n written
+  f + 17 + 16n, erased f + 160 + 16n (list $06C0, screen $0F); ours (enemy trace): head 2450, first block 2467,
+  16 apart, first block removed 2610 = f + 160; positions follow the path (E8, D8, C8 up, then right ...), blocks'
+  look matches MM5 (green tile $9C). DM1: MM5 controller spawned 2661, groups 60 apart, blocks live 119 (2842 ->
+  2961), first group (38,98),(98,B8); ours: groups 60 apart, 2803 -> 2922 (119), same positions / order. Refight
+  orb: MM5 orb (ar5k route, 0A:$A129) vs ours side by side: same 2-phase flashing ball on the floor. Pad positions /
+  hub closed-capsule art vs MM5 (mask $55 / $FF screenshots). Not compared: the orb's fall frame by frame
+  (gravity approximated), the refill's exact sound timing, the lift reaction.
+- **Routes:** `x-wily5-refights` (hub via MM6_WILY5_PAGE=3; pads 1-8 by MM6_WILY5H_PADS, boss hp 1 by
+  MM6_WILY5_REFIGHT_HP, orb by MM6_WILY5H_ORB; all eight won, mask $FF, pad 9 -> page 4 at x $20 by ~11250).
+  `x-dark5-3-snake` (page 14 -> on the snake over pipes, the lifting column, the first mine, to 11:90 at 3360).
+  `x-dark5-1-blocks` (page 16 ladder -> page 17 crossed on the blocks -> page 18 at 3400). Made with a closed-loop
+  input generator (savestates every 4-24 frames): build-h5/qa5/ride.py / ride2.py.
+- **QA env:** MM6_WILY5H_TRACE=1 (`[wily5h]`), MM6_WILY5H_PADS=i[,j..] (puts him on pads in turn), MM6_WILY5H_ORB=1
+  (puts him on the landed orb), MM6_WILY5H_MASK=hex (refight mask at the first Wily 3 load), MM6_WILY5_REFIGHT_HP
+  (boss hp in refights). Enemy trace shows the snake / block objects.
+- **Regression vs HEAD 91c6134 (`build-h5ref/b`, built from `git archive HEAD`):** stock_regress.sh 168/168
+  identical. crossover_regress.py 207/244 identical; 32 routes have no HEAD screenshots (HEAD lacks the MM5 castle
+  stages: bigpets / circringq9 x3, dark5-* x9, darkman*-fight / crusher / handoff x6, wily5-1..4 start / enemies /
+  ceiling, wily5-exit, wily5-refights, wilycapsule5 / wilymachine5 / wilypress); 5 differ: x-scene5-dmap / ending /
+  reveal / wmap (from frame 2500) and x-wily5-flow (from 1250), which are C5 / S5's uncommitted MM5 scene / flow work
+  that HEAD lacks (not traced to H5; no tree-minus-H5 build was made). Run in 12-route chunks, pngs deleted.
+- **Gaps:** DM3 not walked past page 17's mine row (the C8 row runs under it; how MM5 means it to be passed is
+  not worked out) and DM1 page 18 not crossed (inputs not found); E5's cannon $64 now blocks the corridor to pad 0
+  (S5's x-wily5-3-start no longer reaches pad 0; my route starts at the hub); $5C not done; orb gravity
+  approximated; MM6's teleport sound instead of MM5's on the pad beam; exit capsule row-1 collision not modelled;
+  sprite tiles $FD-$FF used by the hub / orb could clash with another user of those ids on k 74 / 24-31.
+
+## Done (2026-12-17, G1)
+
+The Dark Man side of the MM5 gap list (BRIEF_MM5_GAPS.md "G1"), the MM5 port boss-room recipe, and the H5 follow-ups
+the coordinator handed over. Uncommitted; built in `build-g1`, HEAD reference `build-g1/ref/b` (git archive HEAD).
+
+- **Getting the MM5 port into a boss room (recipe):** (a) a checkpoint: `POKE 0069 <checkpoint screen>` plus a death
+  (`POKE 0030 07`, `POKE 0468 10`, `POKE 0480 00`); (b) any room: at frame F `HOLD 00F9 <screen>`, `HOLD 0029 <room>`
+  and the same death pokes, `UNHOLD` both ~200-300 frames later (examples: build-h5/qa5/dm3.txt, build-g1/qa/m5/dm1-3.txt,
+  dm4a/b.txt: DM1 F9 $16 / 29 $09, DM2 $17 / $0C, DM3 $1D / $0D, DM4 screen-jump). Hold $006E FF / $00BF 02 for lives,
+  `HOLD_MIN 00B0 9C` for hp. Frame logs (`--frame-log`, `--frame-log-frames a:b`) -> RAM per frame.
+- **MM5 player poses (new `src/mm6_pose5.c/.h`, hook `mm6.pose5.draw` at 3F:E1E1, game.toml):** `mm6_pose5_set(anim)`
+  / `_show` / `_anim` / `_phase` / `_timer` / `_behind`. Draws MM5's own player anim (bank $12/$13 descriptors
+  $8600/$8700, records $8000-$8300, positions $8400/$8500, CHR from the MM5 ROM) over MM6's sprite at the object sprite
+  pass, advancing as MM5's E08F; tiles go into MM6 sprite tiles $20-$43 (slots not shown in the displayed OAM),
+  restored from the form gfxset when it ends. State: savestate record "mm6.pose5" (v1). QA: MM6_POSE5_TRACE=1.
+  Used by the DM4 scene (anims 1 / $0D / $11 / $1F / 7) and by G2 (W4).
+- **Dark Man 4 scene (dark4.c, [G1] lines):** frame-compared with the MM5 port (T0 = state $12): the shot hit (MM5
+  +177; was +168), real Proto Man's fall (initial 0.25 down), land / shoot / reveal / DM4 / item / leave (each was 1
+  late), the fake's 2nd shot (the $D4 stop test), the hop (MM5's 4.7E take-off from its 2nd frame; landing 1 frame
+  late: MM6 runs objects before the player), the step back to $5C, the ledge fall mid-record, refill 120 frames,
+  DM4's first jump speed all match. The fake's shot box: shape $0408 = 0 read in the MM5 port (16 x 20), not $86.
+- **Shell (mm6_boss5w.c b5w_shell, dark4 retry shell):** MM5's $A317 falls into E968 the frame it triggers: y + 1,
+  yvel 1.40, move then gravity: the drop now takes 35 frames as MM5 (4 frames shorter in every DM route).
+- **Dark Man 1-3 AI vs MM5 (RAM frame logs, no input, rel. to the morph):** DM1 x / anim / shots identical to rel 465
+  (then the player differs: MM6's knockback); DM2 boss and pieces identical to rel 235 (player-driven turn after);
+  DM3 identical to rel 386 with MM5's RNG seeded (QA `MM6_B5W_SEED=E4E5E6E7` hex, written at "bar full"), then the
+  player's x differs. Fixed for that: children run the frame they spawn (en_run_now: DM1 shot, DM3 shots / bubbles,
+  DM2 pieces, whose carry by his x is now added after his move); MM5's DFC3 off-screen delete (no margin, after the
+  move); a shot / bubble that left is kept hidden one more frame because MM6 runs slots downwards (the body's "wait
+  while a $97 / $95 exists" saw it gone a frame early); DM3's apex -> fall in the same frame; DM3 landing keeps the
+  y sub (MM5's floor snap). mm6_enemies.c en_offscreen: Dark Men ($B3) and the DM4 scene ($A2) cull themselves.
+- **DM3 walk branch / pause:** route `x-darkman3-walk` (no input): the walk at ~2504, paralysis ~2711, START at 2730 does
+  not pause (MM5 1E:9E8D: no pause while $54 is set; so bit $10 is right), START at 3020 after it does (3120 resumes).
+- **Crusher (mm6_set5_crusher.c):** the shake's jolt ($FC = t & 2 before the decrement, 1D:$B8E4: the world band's x,
+  the floor band not; measured 2 px in screenshots), the broken pillar's explosion (MM6's small one, a C_FX child),
+  and the crusher now runs while MM6 holds objects for the READY (d5b_crusher_frame runs it when it did not run;
+  stage RAM byte 12 = "ran this frame", cleared at the frame's end): with MM6_DM4_CRUSHER=all the descent ends at
+  2254 (was 2290: 36 frozen frames) and the hand-off follows the next frame. x-darkman4-crusher unchanged in timing
+  (2463 / 2518 / 2538 / 2593, crushed 2594).
+- **Boss death:** all 16 pieces: 13 slots; pieces 11 / 13 / 15 share the slots of 10 / 12 / 14 on alternate frames;
+  a piece's place = slot 8's (the controller, never moved) + (t + 1) x its velocity (1C:$83BC..), no new state.
+- **H5 follow-ups:** en_put_cell (mm6_enemies.c) now finds the mirroring at run time: wrapping (MM6's stages) writes at
+  (x & 255) of the camera's nametable while the cell is on screen (cam - 7 .. cam + 248: the left / right part cells
+  share a column, the one not under the 8-px mask wins), side by side keeps the old next-page rule. mm6_set5.c's own
+  put_cell removed. x-dark5-3-snake identical to build-h5's binary with it; x-cockroachtwin-fight, x-mothraya-fight,
+  x-toad-boss, x-wily2-boss identical to build-h5's. Snake (traced in the MM5 port, screen $0F, player put under the
+  head): the head is a solid object from 6 frames after it reaches a cell (05:$A5E6: anim phase 2 -> $0528 | $02) until
+  it leaves and writes the BG block; a player standing under it rises onto it on the next frame, y = top - 12 + 9,
+  + 4, + 0 (D4 -> CD -> C8 -> C4). Now: the block child is spawned at arrival + 6 (10 frames before its picture) and
+  puts the player at those offsets (not terrain while he is in it). x-dark5-3-snake re-ridden with H5's rider.
+- **Not done, why:** MM5's seamless swap to screen 2 (MM6 cannot replace the page under the player without the reload:
+  the stage nametable / page tables would have to be rebuilt in one frame; still mm6_wily5_warp). MM5's lag frames
+  in the long descent: they come from MM5's CPU time (NT uploads past vblank) and land on frames we cannot know
+  without running MM5's timing; modelling them would mean a measured per-frame skip table: not clean, not done.
+  Fake Proto Man's 2nd shot / real's shot (+684) not re-checked by frame log after the last fix. DM2 bar fill 110 vs
+  111 and refill phase: $9D vs $F3 counter phase (inherent). The snake's head anim before its block (MM5 sprite) is
+  still not drawn (the head stays hidden), and a block entered from below is only made non-solid while he is in it
+  (MM5 not traced for that case). H5 item 1 (real start-to-boss walks for DM1 / DM3, DM3 page 17's mine row, DM1
+  page 18, E5's DM3 pages 21 / 26): not done (no time left; the snake part of DM3 is ridden to 11:AB).
+- **Shared edits ([G1]):** game.toml (hook mm6.pose5.draw, 1 of my 2), CMakeLists.txt (mm6_pose5.c), mm6_enemies.c
+  (en_offscreen: Dark Men cull themselves; en_put_cell mirroring + include cyc_render.h), mm6_boss5w.c (shell fall, 16
+  pieces, QA MM6_B5W_SEED), mm6_boss5w_d5b.h (d5b_offscreen: no margin). D5a / D5b / H5 files: dark.c, dark3.c,
+  dark4.c, set5_crusher.c, set5.c.
+- **Routes:** new `x-darkman3-walk`; `x-dark5-3-snake` re-ridden. QA tools in build-g1/qa (frame-log -> RAM: ram5.py /
+  ram6.py, dump5.py, cmp1.py MM5-vs-MM6 boss / children compare, cmpbin.sh two-binary screenshot compare, h5/ the rider).
+- **Regression:** stock_regress.sh 168/168 identical vs HEAD 91c6134 (build-g1/ref/b). crossover_regress.py vs HEAD:
+  207/245 identical; 33 have no HEAD screenshots (MM5 castle routes) and 5 differ (x-scene5-dmap / ending / reveal /
+  wmap from 2500, x-wily5-flow from 1250): the same five H5 found, from uncommitted C5 / S5 work. MM5 castle routes vs
+  build-h5's binary (the tree before G1, 18:05): 21/40 identical; differing and mine: darkman1-4-fight, darkman3-walk,
+  dark5-1/2/3-enemies and dark5-1/2/3-start (boss rooms: the shell drop, AI fixes), dark5-4-start / darkman4-crusher /
+  darkman4-handoff (jolt, explosion, READY), dark5-3-snake (snake timing); all kills / boss-downs still happen
+  (DM2 3280, DM3 5187, DM4 5122). Not mine (files changed by others after 18:05: pets.c, wily5h.c, scene.c):
+  bigpets-fight (G2's real kill), wily5-1-start (Big Pets hit spark), wily5-refights, wilycapsule5-fight (scene
+  scroll timing) - not traced further.
+
+## Done (2026-12-17, G2): MM5 gaps, Wily side (W1 / W2 / W3 / W4 scene; not committed)
+
+The G2 items of BRIEF_MM5_GAPS.md, plus H5's Wily 3 gaps (the coordinator handed them over). Built in `build-g2`.
+References: `build-g2/ref/b` (HEAD 91c6134, from `git archive`) and `build-g2/mg/b` (this tree with G2's hunks taken
+out, snapshot 19:1x).
+
+- **Files edited (mine for these fixes):** `src/mm6_set5w.c` (crush), `src/mm6_boss5w_pets.c` (rider box),
+  `src/mm6_boss5w_scene.c` (final scene + the order hook), `src/mm6_wily5h.c/.h` (Wily 3).
+  **Shared one-line edits, tagged [G2]:** `src/mm6_crossover.c` (the switch-share line: MM5 Wily 1's bricks get one id
+  per cell; `mm5_cell_type`: on Wily 2 a water cell over a ladder top is air), `src/mm6_layer4.c` (include; on_probe
+  calls `mm6_wily5h_probe` after `mm6_set5_probe`). **One new hook** (game.toml, [G2]): `mm6.b5w.order` at 3F:E200
+  (crc 0x4DCF30DE), registered in mm6_boss5w_scene.c. No new C statics hold play state (the order hook reads the
+  scene's en_stage_ram; `mm6_wily5h.c`'s state stays in its savestate record).
+- **Routes:** rewritten `x-bigpets-fight`, `x-wily5-1-ceiling`; new `x-wily5-2-pipes`.
+
+**1. Big Pets, a real kill.** `x-bigpets-fight` drops MM6_W5A_KILL and the hp hold: walk left, shoot the lower block
+(2523), ride it, shoot the upper block (2599), jump onto it (2608), jump off and shoot the open eye. The boss's hp is
+poked to 1 at 2690 only to keep the route short. Hit at 2742, then $AD, strobe 2869, victory 2997, the Wily map,
+stage 73. Fixed on the way: the blocks' hit child hurt a rider on the frame he landed (MM6's nearest hitbox). Its
+box top is now 4 px lower, bottom unchanged. MM5 never hurts a rider: |dy| = 28 there, which is the threshold.
+
+**2. Wily 1 bricks, one 16x16 cell per hit.** Each brick cell has its own $0340 id (MM5's $0680 bit per cell, F:$D8A2 /
+$D8C7). W5a used a 32-px band. Cost: **Wily 1 now converts to 256/256 32x32 blocks** (120 16x16), so k 72 has no room
+left. `x-wily5-1-ceiling` breaks 8 single cells of page 18 (2757-2871), then is crushed under the press at 18:136
+(2883, s = 16).
+
+**3. Ceiling crush.** MM5 has **no crush routine**. The head probe's snap (F:$EEDD) pushes the player down. Once his y
+passes the screen bottom ($0390 != 0), the off-screen test (F:$DFC3 -> $E01F) kills him as a pit ($0468 = $2C, sound
+$1D). MM6's physics stay, so the result is modelled: MM5's head-probe points (1F:$C807[1] -> the $C837 record, x - 7
+and x + 7, read at run time) are tested at y - 5. Measured in the MM5 port (player standing at y $C4, same ceiling
+cycle): crushed at 18:18 and 18:104 (s = 48), not at 18:26, 17:131, 17:107 or 17:105. The rule gives the same six
+answers; W5a's single centre probe missed 18:18. Not traced frame by frame inside MM5's push-out. A route through the
+press room without being crushed was not found: the press column (18:112-175) crushes at s >= 16 while row 10 there
+is unbroken.
+
+**4. Wily 2 pipe room (pages 3-11).** `x-wily5-2-pipes` reloads at page 3, goes down the shaft, hops page by page over
+the valve wheels and ledges of pages 4-11 (hp held), climbs page 11's ladder into room 3 (page 12) and steps off at
+its top. It was made with a closed-loop hop search: savestates plus `[pos]`, `build-g2/qs/hop2.py` / `chain.sh`.
+- **Break found and fixed:** MM6 lets the player off a ladder only into air. At page 12's ladder top (MM5 screen 12,
+  row 12, type 4) the cell above is water. He stuck at y $C6, climbing and standing in turn, and fell back down the
+  shaft when UP was let go. On Wily 2 (MM5 stage $0D) a water cell directly over a ladder top now converts to air;
+  he gets off at y $B4. This is limited to Wily 2. A rule for all MM5 stages showed no other difference in the
+  checked routes, but that was not proven for every stage.
+- Nothing else broke on the way: valves, wheel mines ($9E, E5's), bubbles and the hard hats run.
+- **Not routed:** page 12's block and its ladder up to room 4. A hard hat's shots kept knocking him off the jump.
+
+**5. W4 final scene (mm6_boss5w_scene.c).**
+- **Poses:** set through G1's `mm6_pose5` (1B:$8B64-$8EFF). $1C uses anim 7 in the air, 4 while walking, 1 at x $2C.
+  $1D uses 4, then 1 at screen $0A x $80. $1E uses 7 (the jump). $1F uses $1F when the wait ends. $20 uses $C4
+  (surprised) with the shake. $21 -> $22 uses 4, and $22 uses 4 / 7. The pose is turned off at the end.
+- **Walk:** the player moves at MM5's walk speed $01.4C (1.30 px/f, F:$E8DE / $E904) with the pad empty, instead of
+  MM6's walk.
+- **Timeline** from the capsule's death K (3717 in `x-wilycapsule5-fight`):
+
+  | State | Here | MM5 |
+  |---|---|---|
+  | $1D | K+376 | K+374 |
+  | $1E | K+1290 | K+1287 |
+  | $1F | K+1345 | K+1341 |
+  | $20 | K+1640 | K+1638 |
+  | $21 | K+2236 | K+2230 |
+  | $22 | K+2325 | K+2319 |
+  | $23 | K+2443 | K+2436 |
+
+  These were 3-11 frames late before. $22 -> $23 now takes 118 frames (MM5: 117); it took 1.
+- **Flicker:** the hook at 3F:E200 puts Wily ($BA) and Dr. Light ($B9) at the front of MM6's slot order $07D9 while
+  the scene runs. The collapse's explosions now drop out past 8 sprites a line instead of them. Before, Wily lost
+  sprites every other frame in the collapse (e.g. 5220-5226); now he is whole. 49 of 900 frames change, all for
+  this reason.
+
+**6. Random choices and palettes vs MM5 (frame logs).**
+- **RNG:** MM5's RNG is the LFSR $E4-$E7, stepped once a frame. MM6 mirrors it at 0x0670 / 0x0683 / 0x067E / 0x067F
+  and steps it at 3F:E41C, before the objects; MM5 steps it in its idle thread after them, which is equivalent.
+- **Seeding:** MM5's end-of-frame values from two frames before the aligned frame.
+- **Results:** Big Pets' five robot waves (targets [96,32] [128,32] [128,32] [96,160] [160,96]) are identical.
+  Circring's six eye waits (29, 120, 120, 60, 90, 120) are identical and fall on the matching frames.
+- **Palette RAM:** Big Pets, 0 differences in 510 frames. Circring, 19 differences in 630 frames, all in the 19
+  frames before the boss's setup (the room palette before the freeze, which is S5's area) and none after.
+
+**Wily 3 (H5's gaps).**
+1. **Cannon $64 at pad 0.** In this tree `x-wily5-3-start` reaches pad 0 (02:D0, ~3100) and the hub. In the MM5 port
+   (route below) the turret at 02:B0 survives that fire too. The player walks into it, is hurt (state 6, $B0 - 2),
+   is knocked back, and walks on to the pad. MM6 does the same. Nothing changed.
+2. **Orb fall.** It now follows MM5's E7B7 order:
+   - move by yvel, which starts at $FF.00 = 1 px down (F:$EA1E);
+   - then gravity (F:$E9B7: $40 a frame, capped at 7);
+   - then probe at y + $C838[$C807[$23]] (= 8, read at run time) and snap by (y & 15).
+
+   The boss's sub-y is kept (F:$F2C4 leaves $0360). Steps are +1.00, +1.40, +1.80, +1.C0, +2.00, as MM5's 3600-3608
+   (MM5 lags a frame between some steps).
+3. **Pad beam sound.** At a pad touch MM5 queues only $F1 (03:$A450, "stop all"); $35 comes after the refill
+   (1B:$8A95). Now $F1 goes to MM5's driver at the touch. MM6's own teleport-out sound ($DC = $3A, 3E:DFC1) is dropped
+   while our beam runs. Checked: $3A is seen and cleared at E27A for pads and for the orb.
+4. **Exit capsule collision.** MM5's hub load (0B:$808F) copies 0B:$812C into its override list $06BF: 8 records of
+   [screen, block, cell, metatile], count from 0B:$8090. Its probe (F:$C74E) then takes those cells' collision from
+   $B100[metatile] of bank $0E.
+   - **Result:** the capsule's top row (y 16-31, x 112-143) turns solid, the two rows below turn foreground ($6,
+     passable) and the floor row stays solid. `mm6_wily5h_probe` (3E:DA11) answers the solid cells at mask $FF.
+   - **Checked:** a jump inside the open capsule now stops at y $2A; with mask $FE it reaches $1A.
+   - **Not modelled:** the foreground rows' "player drawn behind the BG".
+5. **Sprite tiles $FD-$FF.** Checked by OAM dumps over `x-wily5-refights` (all eight refights, the hub, pad 9),
+   `x-wily5-3-start`, `-enemies`, `x-wilypress-fight` and `x-wily5-exit`. The only other user is MM6's water bubble
+   (tile $FF) in Star Man's arena (stage 28), while the orb uses $FD / $FE. As a guard, a tile id that MM6's pass
+   already put in OAM that frame is now skipped.
+
+**MM5 port recipe** (MegaMan5NESRecomp/build-r5, `--input R --frame-log FIFO`, fl.py reader; my helpers are in
+build-g2/qa: m5run.sh, dump5.py, oamfd.py):
+- Lines from frame 1: `HOLD 006E FF`, `HOLD 00BF 02`, `HOLD_MIN 00B0 9C`. START at 300 / 600 / 900 / 1200.
+- Castle stage: `POKE/HOLD 006F` = $0F gives Wily 1. For another stage and screen, from about 2500:
+  - `POKE 006C <stage>`, `POKE 0026 <stage>`;
+  - `HOLD 00F9 <screen>`, `HOLD 0029 <room>`;
+  - `POKE 0030 07`, `POKE 0468 10`, `POKE 0480 00` (a death; he respawns there);
+  - `UNHOLD` both about 300 frames later.
+- Wily 3 from its start: `HOLD 006F 3F` at 1210, the lines above at 2600 with stage $0E, screen 0, room 0. The stage
+  starts about 3100.
+- For RNG alignment, seed MM6's mirrors with MM5's end-of-frame $E4-$E7 from two frames before the frame you align.
+
+**QA env:** MM6_B5W_TRACE=1 (`[scene]` states), MM6_WILY5H_TRACE=1, MM6_MUSIC_DEBUG=1 (MM5 $F1 / $35), MM6_POS_LOG=1.
+
+**Regression:**
+- **Stock:** stock_regress.sh vs HEAD: 168/168 identical.
+- **crossover_regress.py vs the tree without G2 (`build-g2/mg/b`):** 241/245 identical, then the MM5 subset rerun
+  after the last two edits. Every difference is explained:
+  - `x-bigpets-fight` (2750): the rider box (1).
+  - `x-wily5-1-start` (4750): bricks per cell / the crush rule (2, 3).
+  - `x-wily5-refights` (3750): the orb's fall (W3 2).
+  - `x-wilycapsule5-fight` (4250): the scene's walk speed and poses (5).
+  - `x-wily5-2-pipes` (5750): the ladder-top rule (4).
+  - `x-dark5-4-start` / `x-darkman4-crusher` / `x-darkman4-handoff`: G1's `mm6_set5_crusher.c` edit at 19:31, after
+    the reference snapshot. Not G2's: they stay different with my rule limited to Wily 2.
+
+  `x-wily5-1-ceiling` shows no difference at its 250-frame samples: the bricks break and the crush happens between
+  2750 and 3000. The full crossover run vs HEAD was not repeated, since HEAD has no MM5 castle stages.
+- The long-hex-array grep of my files is empty.
+
+**Gaps:** the 32x32 budget of Wily 1 (256/256); the crush is modelled, not traced; page 12 of Wily 2 onward not routed;
+the capsule's foreground rows; the Circring room palette before the freeze (S5); no listening check of the sounds.
+
+## Done (2026-12-17, G3): themed weapons vs the MM5 castle bosses, MM5 castle music by ear (not committed)
+
+Uncommitted; built in `build-g3`. No new hooks. Files: `src/mm6_wpn1_ice.c` (one [G3] line), `src/mm6_weak.c`
+(Press row), `src/mm6_boss5w.c` (b5w_boss_music, one line), `src/mm6_music.c/.h` (new `mm6_music_mm5_track`;
+the Wily 3 refight track rule), `tools/crossover/bosses/WEAKNESS_CHART.md` (MM5 Endgame notes).
+
+**Weapons, played in each room** (`MM6_WPN_BEATEN=FFFFFFFFFFFF MM6_WPN_FULL=1 MM6_WPN_EQUIP=k`, `MM6_B5W_TRACE=1`;
+expected = chart, measured = the `[b5w] ... dmg` lines). All damage is as the chart says, after the Ice fix.
+| Boss | Weapon: expected / measured (hits in one run) | Reach |
+|---|---|---|
+| Dark Man 1 | Ice 2/2 (13), Bubble 2/2 (13), Gemini 2/2 (9), Rain 2/2 (9), Water 3/3 (10), Blizzard 2/2 (13), Beat 3/3 (7), Buster 1/1, Bomb 1/1, Knight 1/1, Flame 1/1 | all from the floor |
+| Dark Man 2 | Metal 2/2 (13), Magnet 2/2 (6), Dive 2/2 (14), Beat 3/3 (8), Tomahawk 2/2 (5), Crystal/Napalm/Arrow 2/2; Buster and Rush Coil 0 hits (bounce off the class-$6x pieces, as MM5) | Hyper Bomb: 1 hit (2) only from the left wall; its 146-frame fuse rarely meets him. Left as the pick, flagged |
+| Dark Man 3 | Cutter, Air, Shadow, Ring, Wind, Gyro, Arrow 2/2; Beat 3/3; Buster 1/1 | all reach |
+| Dark Man 4 | Crash, Hard, Dust, Knight, Stone, Star, Bomb 2/2; Beat 3/3; Buster and Rush Coil 1/1 (only while the pieces are away; 16 bounces logged) | Hard Knuckle hits (7) only when he is not hit during its wind-up; Bomb standing |
+| Big Pets | Thunder, Metal, Pharaoh, Gemini, Centaur 3/3; Crystal 4/4; Buster 1/1 | Thunder / Metal (UP+RIGHT) / Pharaoh (UP) from the floor; Gemini and Crystal only from the upper-block jump; Centaur while the eye is open (box $71 deflects below the eye) |
+| Circring Q9 | Cutter, Air, Magnet, Ring, Tomahawk 3/3; Gyro 4/4; Buster 1/1 | Ring in the dive / when the eye dips; Gyro jump+UP |
+| Wily Press | Thunder, Metal, Pharaoh, Tomahawk, **Magnet** 3/3; Star 4/4; Buster 1/1 | **Hard Knuckle 0 hits in ~250 timed tries** (wind-up + slow start always meet the deflecting underside, slot $15 class $66) |
+| Wily Machine 5 | Cutter, Metal, Needle, Dive, Yamato 3/3; Arrow 4/4; Buster 1/1 | Needle and Yamato only jumping |
+| Wily Capsule | Thunder, Metal, Magnet, Dive, Beat, Centaur 2/2; Buster 1/1 | jumping; Centaur while visible |
+
+**Swap:** Wily Press MM3 pick Hard Knuckle -> **Magnet Missile** (mm6_weak.c k_mm5x[6], chart). Other MM3 weapons
+that reach it: Shadow, Needle, Spark, Snake.
+
+**Fixes:**
+- [G3] `mm6_wpn1_ice.c` boss(): Ice Slasher froze the MM5 castle bosses and did 0; now `b5w_shot_dmg` rates it (DM1 2).
+- [G3] Castle boss music: `b5w_boss_music` wrote MM6's one-byte `$DC` (SOUND $0C), which the player's landing sound
+  overwrote the same frame on Dark Man 4: the fight was silent. Now `mm6_music_mm5_track($0A)` starts MM5's driver
+  directly. Checked by log on DM1-4, Big Pets, Circring, Press, WM5 (`[music] ... MM5 track 0A (direct)`).
+  **Same risk in the MM4 / MM3 castles** (`b4w_boss_music` uses SOUND too): not touched.
+- [G3] Wily 3 refights: the arena played the Robot Master's own stage track for 24 frames before $0A. MM5 (port,
+  Star Man's pad, RAM per frame): $F1 at the pad, then the arena load requests F:$D4D2[$26 = $0E] = **$09** (Wily
+  3's track) 27 frames later, $0A 46 frames after. mm6_music.c now maps the stage-music request during a refight
+  (`mm6_wily5h_refight() >= 0`) to Wily 3's track. After: $09 then $0A, chroma 0.993 / 0.926 against MM5.
+
+**Audio by ear** (`--wav-out`, numpy chroma in `build-g3/venv`; controls with different tunes score 0.79-0.83):
+DM map 0.994; DM stage $08 0.954; W stage $09 0.969; boss $0A 0.971 (DM1), 0.960 (Pets), 0.983 (Circring), 0.924
+(Press); DM4 whistles $2F / $30 0.999 with MM5's order; DM4 bar fill 0.961 (MM6's tick $31 for MM5's $26: kept);
+reveal saucer 0.953, Wily map 0.991 (the reveal text is silent in both: MM5 requests no music there); Capsule $16
+0.953, escape/collapse $4A 0.998 / 0.988 / 0.972, Dr. Light's cage $15 0.996, final scene 0.988; ending desert
+0.986, ending music $0C 0.994. Pad beam $35 is MM5's teleport-out id (1B:$8831 / $8A95); not compared by audio.
+
+**QA tools** (`build-g3/qa`): `wpn.py` / `all.py boss ["weapons"] [pattern]` (per-boss weapon runs), `scan.py`
+(timed shots), `defl.py` / `pos.py` (frame-log bounces), `a/m5.sh` / `a/m6.sh` (WAV runs), `a/chroma.py`,
+`a/lag.py`, `a/rms.py`; MM5 port routes `a/rpad3.txt` (Wily 3 hub, Star Man's pad), `a/rcap2.txt` (W4 machine
+room; $0308 poked to $A9 / $C0 for the capsule and the final scene), `a/rdm4.txt`, `a/rrev.txt`, `a/rend.txt`.
+
+**Regression:** stock_regress.sh vs HEAD 91c6134 (`git archive`, built in build-g3/ref): 168/168 identical.
+crossover_regress.py vs this tree with my hunks reverted (build-g3/mg, G4's later mm6_enemies.c edit synced in), run
+in batches of 12 stages for disk: 246/246 routes identical (my changes are sound-only, plus Ice on the MM5 castle
+bosses and the Press menu pick, which no route uses). The full run vs HEAD was stopped: it filled the disk (about
+8 MB a route until it finishes) and HEAD has no MM5 castle. Both reference builds are deleted.
+
+**Gaps:** DM2 Hyper Bomb is awkward (kept as the pick: user's call); the pad beam $35 is checked by id, not by
+audio; the MM4 / MM3 castle boss music still goes through `$DC` (same overwrite risk); Ice Slasher against the
+MM4 / MM3 castle bosses not checked.
+
+## Done (2026-12-17, G4): Dark Man castle walks (not committed)
+
+**Routes** (tools/crossover/qa/routes; all hp held with `HOLD 03E5`, enemies on, no MM6_WILY5_PAGE unless said;
+weapons env `MM6_WPN_BEATEN=FF000100` + `--weapon-cycle on`: the weapon cycle from M.BUSTER is L: S.ARROW, R.JET,
+R.COIL; R: N.CANNON):
+- `x-dark5-1-walk` (11540 frames): DM1 start to Dark Man 1's room (page 22, ~11380). Done.
+- `x-dark5-4-walk` (3840): DM4 start, the crusher solved for real (all 29 records of 1D:$B9BE broken in order,
+  never crushed, `MM6_B5W_TRACE=1`), hand-off ~3295, page 2 to the boss room (page 3, ~3770). Done.
+- `x-dark5-2-walk` (11140): DM2 start to Dark Man 2's room (page 23, ~11040). Done (2026-12-18).
+- `x-dark5-3-walk` (13410): DM3 start to Dark Man 3's room (page 29, ~13180), buster back at 13396. Done
+  (2026-12-18). The `-part` routes and `x-dark5-3-mines` (its page 17-19 evidence) are replaced by these two.
+
+**Fix, src/mm6_enemies.c (2 one-line [G4] edits):** MM5's 8-frame hit stun (O_FLAGS bits 2-3, set by take_hits)
+was counted down only for k 24-31, so in the castles (k 68-75, `mm6x_is_mm5x`) the first hit left every enemy
+unhurtable for good: found on DM2 page 1, whose corridor cannon ($2B, 1 hp, flags $4C) could not be shot, which
+blocks the only way on (the ladder at 0x128). The countdown (and Gravity Hold's fall-up) now runs for the castles
+too.
+
+**Blockers:**
+- DM1 page 18: crossed. Not an MM5 difference; it is timing: stand on the ladder top, then jump onto G (58,98) and
+  E (78,68). The path is sub-pixel sensitive (one `RIGHT 1` tap before the wait).
+- DM1, the same as the MM5 port: page 6's top-left ladder is out of jump reach (the MM5 port grabs at y $50, not
+  $58; floor peak ~$74), so Rush Coil is needed. Page 9's 128 px spike pit needs Rush Jet. Page 13 exits by its
+  left shaft. Page 19's pipe wall is slid under (24 px gap).
+- DM2, the same as the MM5 port: page 2's step (top $80) is above a jump. In the MM5 port, from the same spot
+  ($0330 = $78, y $C4), the peak is $8F and the player is stuck at x $78. So Rush Coil is needed (~3400-3700).
+- DM2 pages 13-23 (2026-12-18): **no blocker**. The earlier "dead end" was wrong: the centre shaft at 0xDB0 is
+  the way (the layout, `MM6X_LAYOUT=1`: 13 falls to 14, 14-17 scroll right). Page 15's step at 0xFB8 is a plain
+  jump into pages 16-17. Page 17's ladder at 0x11D8 is grabbed from a jump, page 18's left ladder (0x1228) leads
+  to page 19, page 20's ladders at 0x1468 / 0x14E8 (a tiger, $FE, sits at the top) lead to page 21's door.
+- DM3: page 3's gunship ($21, 4 hp, re-spawns with its hp kept) knocks the player off the ladder at 0x3A8. It is
+  shot down first. Page 6 is the drop lifts ($2E), as in MM5: the one at 0x6A0 carries left, the one at 0x660
+  carries right under the ladder at 0x6B0. The grab needs y <= ~$24. Page 7 was done by Rush Jet; it was not
+  checked whether its lifts alone do it. Page 12 to 13 is the ladder at 0xCC8.
+- DM3 page 13 (2026-12-18): the ledge (0xD59,94) is below the pillar under the ladder at 0xD28 (peak of a jump
+  ~$60, the pillar top ~$44). The MM5 port has the same geometry, so Rush Coil is used (summoned facing right,
+  landing ~0xD27,44, then UP). Not a conversion difference.
+- DM3 pages 14-17: the first snake and page 17's mine row, as H5's snake route. No fix needed.
+- DM3 page 19 (and page 23): a pink robot mini-boss ($DC, 13 hp) stands on the floor. On page 19, shoot it, then
+  drop through the floor's left gap into page 20 (layout: 18 falls to 19, 19 falls to 20). That gap was the
+  missing way on. Page 22's ladder at 0x16D8 needs the two $F8 above it shot first. Page 23's left ladder
+  (0x1728) goes up to page 24.
+- DM3 pages 24-27 (space): the second snake ($4A body, solid, static blocks; the head moves ~1 px/f and the tail
+  eats the path) is the floor. A helicopter ($12) dives on page 24's block edge at ~11932. It is shot from a
+  jump at ~11880, then the player jumps onto the snake's tail (~0x196B) and keeps up with the head
+  (search.py `--pit C8`).
+  - Rush Jet alone does not reach page 27's door: its energy (partly used on page 7) runs out at ~0x1B79.
+  - The snake dives at 0x1B68; jump off it to the door ledge.
+  - Not a conversion difference.
+
+**QA tools** (build-g4/qa):
+- `st.py`: session stepping (`new / s / u / cut / rep / splice / route / shot`). `splice` re-plays another route's
+  input span shifted.
+- `search.py`: beam search over 16-frame macros.
+  - Waypoints are hex `x,y,tolx,toly`.
+  - Options: `--crusher` (D5b trace), `--hits` (score enemy hits / kills), `--pit`.
+  - Death: a position jump, 6 still frames in pose 07, or $0095 >= $80. $0095 is $1E-ish while only hit, so do not
+    test it for non-zero.
+- Also `regen.sh`, `mkroute.py`, `verify.py`, `tryw.py`, `mk5.zsh` (G1's MM5 recipe).
+- A savestate is refused by any other build ("save state of another program"). After a rebuild, sessions are
+  re-played from their routes (`regen.sh`).
+
+**Regression:** reference = this tree with the two [G4] lines reverted, built in build-g4. Results:
+- stock_regress.sh: 168/168 identical.
+- crossover_regress.py: 247/255 identical.
+  - The 4 new G4 routes differ by design (they depend on the fix).
+  - x-dark5-2-enemies (5500), x-wily5-1-enemies (3250), x-wily5-1-ceiling (3500) and x-wily5-3-enemies (3000) all
+    differ because enemies that were stuck unhurtable now die (e.g. Wily 5-3's cannon is gone at 3000). The runs
+    then diverge (other spawns, the player's path).
+  - x-dark5-4-walk is identical.
+- Rerun 2026-12-18 (same reference recipe, current tree incl. G3 / G5): stock 168/168 identical; crossover 246/254
+  identical. Differ: x-dark5-1/2/3-walk (by design), x-wily5-1-walk (G5's, 11250: depends on the fix, as G5
+  says), and the same four enemies routes as above. x-dark5-4-walk identical.
+
+**Gaps:**
+- The routes rely on MM3's Rush Jet (Needle Man in the env). MM5's own Rush Jet is not in the crossover; DM1 page
+  9 and DM3 page 7 need a jet.
+- Nothing was denied.
+
+## Done (2026-12-17, G5): MM5 castle walks, Wily 1-4 start -> boss room by real walking (not committed)
+
+All four MM5 castle stages (k 72-75) are walked from the stage start to the boss room: enemies on, no page jumps,
+hp / lives held by cheat only. **No source edits, no hooks, no game.toml change.** Every blocker was passable
+with MM5's own moves (MM5's port compared where it mattered). Wily 1 depends on G4's castle hit-stun fix
+(mm6_enemies.c [G4]): without it the page-20 enemies can't be killed and the press room can't be crossed.
+
+**Routes** (tools/crossover/qa/routes/; each has a `[G5]` header describing the walk):
+- `x-wily5-1-walk.route` (18623 frames; `--weapon-cycle on`; env `MM6_WPN_BEATEN=FF000100 MM6_W5A_TRACE=1`, the
+  weapons as in G4's walks): start -> Big Pets' room (page 27, ~18250).
+  - Pages 1-4: fall through the spike shafts, steering in the air.
+  - Pages 7 / 11: jump-shots clear the shooters, then the ladder.
+  - Page 12: the top ladder is out of jump reach (also in MM5's port), so Rush Coil.
+  - Pages 14-16: the gap with the small blocks: Rush Jet, then down to page 17.
+  - Pages 18-22 (descending ceiling): long stand-and-fire legs break each press column's bricks ("brick ... broken"
+    in the trace) and kill the shielded spring enemies. Then chains of up to 5 slides pass under the columns while
+    the ceiling is up. No "crushed" line on the route. Standing still under a column gets you crushed, the same as
+    MM5 (MM5's port died under the press too, walking right without breaking bricks).
+  - Pages 23-24: ladders up, spike pits jumped. Pages 25-27: walk right.
+- `x-wily5-2-walk.route` (11789 frames; `--weapon-cycle on`; env `MM6_WPN_BEATEN=FF000100`): start -> Circring Q9's
+  room (page 24, ~10806).
+  - Page 12 (G2's unrouted block and ladder): a jump-shot onto the left block, then UP. **No code change needed.**
+  - Page 16: a left / down / right detour.
+  - Page 21: the ladder is out of jump reach (also in MM5's port) and a Power Muscler sits at its foot. Rush Jet
+    up to the ladder (X1:L x2), then back to the buster.
+- `x-wily5-3-walk.route` (14702 frames; env `MM6_WILY5_REFIGHT_HP=1 MM6_WILY5H_TRACE=1`): start -> the cannon (you
+  take a hit and pass, as G2 found) -> pad 0 (~2830) -> hub -> the 8 refights, by pad 1, 3, 2, 4, 5, 6, 8, 7 ->
+  exit pad (~14230) -> Wily Press's room (page 4, ~14260).
+  - The lower hub pads are reached by dropping off the ladders.
+  - G3's refight music ($09 then $0A) plays along it.
+- `x-wily5-4-walk.route` (4910 frames; no env): start -> Wily Machine 5's room (page 7, ~4070).
+  - Page 1's lip at x $1D4 takes a jump. MM5 walks off it at $1D8. That's a few pixels of converter difference;
+    not blocking and not fixed.
+
+**Findings for others:**
+- W2 page 21 (E5's area): the Power Muscler is culled ("removed" in `MM6_ENEMY_TRACE`) when it jumps high off
+  screen, then respawned, so it keeps landing on the ladder foot. MM5's own culling (DFC3) may differ. Not checked
+  further.
+- `--weapon-cycle on` savestates don't load in runs without it ("mod state 'mm6.controls' is incompatible").
+- Two inputs on the same frame: the last line wins. A searcher that sorts by (frame, text) puts "-" before "RIGHT"
+  and replays a different route than the one it searched. My first W1 export hit this. Keep the order as applied.
+
+**QA tools** (build-g5/qa, outside the repo):
+- `w.py`: route runner and candidate search on a savestate. Rejects pit / spike deaths and any line matching
+  `$G5_BAD`.
+- `g.py`: sessions with init / try / take / raw / undo / auto2 / verify / export.
+- `fight.py` / `refight.py`: W3 hub pads and fights.
+- `film.py`: screenshot grid.
+- `w1t.py`: W1 brick / crush trace.
+- `vr.py BIN ROUTE`: whole-route check (end position, pages by frame, frozen-in-air frames, crush and lost-life
+  lines).
+- `m5/m5.sh` + `m5/pos5.py`: MM5 port runs and positions, using the brief's recipe.
+
+The savestates are deleted (about 240 MB): to extend a route, `g.py init` again from its export.
+
+**Verification** (tree of 2026-12-18 00:20, with G3's and G4's work):
+- `vr.py` on all four routes: each ends in its boss room, with no "crushed" line and no lost life. W1 / W2 / W4
+  show no pit, spike or stuck-in-air death. W3's frozen-in-air frames are in the refight arenas (boss intros, orb
+  pickups), and its trace shows no lost life.
+- `g.py verify` (full replay vs every leg's savestate run): all legs match.
+- stock_regress.sh: 168/168 identical (this tree vs my build of 2026-12-17 20:26).
+- crossover_regress.py --only on the MM5 castle stages (wily5*, bigpets, circringq9, wilypress, wilymachine5), same
+  two builds: 21/24 identical. x-wily5-1-ceiling, x-wily5-1-enemies and x-wily5-3-enemies differ from 3000-3500 on
+  because of G4's mm6_enemies.c hit-stun fix (enemies now die; e.g. W3's cannon is gone). Not G5.
+- The new W1 walk, run twice on the current build: 4/4 identical (deterministic).
+- No HEAD reference was built: G5 changed no source, only the four routes.
+
+**Gaps:**
+- The W4 page-1 lip (a few pixels, not blocking).
+- W2's Power Muscler culling, not compared with MM5.
+- The W1 walk needs G4's fix: on a build without it, it stops on page 20.
+
+## Done (2026-12-18, final check)
+- **MM4 castle boss music**: `b4w_boss_music` sent MM6's one-byte $DC request (SOUND $0C), which another sound could overwrite in the same frame. Cockroach Twin (k 57) fought to the stage track. Fixed the same way as G3's MM5 fix: the new `mm6_music_mm4_track()` (src/mm6_music.c/.h) starts MM4 $11 directly. Checked with MM6_MUSIC_DEBUG: Cockroach Twin, Square Machine and Metall Daddy now start $11. Tagged [final].
+- **MM3 castle (k 49-56)**: the bosses play the stage track all fight. No boss code asks for boss music. Not changed: whether MM3 plays its boss theme there needs checking against the MM3 port by ear first.
+- **Combined tree vs HEAD 91c6134**:
+  - stock_regress: 168/168 identical.
+  - crossover_regress: 207/254 identical. The 47 that differ are all MM5 castle routes, which HEAD can't play.
+  - x-wily5-flow (32000 frames): stages 68 to 75, then "castle cleared".
+- **Walk routes**: x-dark5-1..4-walk (G4) and x-wily5-1..4-walk (G5).
+- **QA tools**: copies of build-g3/g4/g5's qa dirs are in the session scratchpad only. The worker builds are deleted.

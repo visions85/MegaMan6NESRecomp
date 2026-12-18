@@ -1,0 +1,30 @@
+# args: --mm2-stage darkman3 --frames 3300
+# env: MM6_WILY5_PAGE=29@100
+# Crossover regression [G1]: MM5 Dark Man 3 (k 70) without input. The page poke lands the player in the boss room;
+# the shell drops (~2425), the morph (~2503), then $A12F's walk branch at once (~2504: 15 frames at 1 px, then the
+# 16-frame stand), a jump with $94 volleys, the bubbles (~2703) paralyse the player (~2711, white palette).
+# START at 2730 does not pause (MM5 1E:9E8D skips the pause while $54 is set). His hp is held, so the frames the
+# paralysis lets him go to be hurt (~2845 / 2905 / 2969) do not end it; it times out at ~2977 inside the last
+# knockback (no pause in a knockback, to ~3005). START at 3020 pauses (fade, the menu), START at 3120 resumes;
+# the next bubbles paralyse again (~3228).
+300 START
+305 -
+600 START
+605 -
+900 A
+905 -
+1200 START
+1205 -
+1500 UP
+1505 -
+1530 LEFT
+1535 -
+1600 START
+1605 -
+2400 HOLD 03E5 1B
+2730 START
+2735 -
+3020 START
+3025 -
+3120 START
+3125 -

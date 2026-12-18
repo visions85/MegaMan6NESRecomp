@@ -50,6 +50,8 @@
  * queues the $FD fade, so MM6's fade stops it ($FF). */
 #include "mm6_music.h"
 #include "mm6_crossover.h"
+#include "mm6_crossover5.h"   /* [S5] mm6_crossover_mm5 */
+#include "mm6_wily5h.h"       /* [G3] mm6_wily5h_refight */
 #include "cyc_apu_voice.h"
 #include "cyc_mod.h"
 #include "cyc_ring.h"
@@ -188,6 +190,8 @@ static int mm4_track_for(uint8_t id, int stage)
 }
 static int mm5_track_for(uint8_t id, int stage)
 {
+    const uint8_t *m5 = mm6_crossover_mm5();         /* [S5] the castle (stage 8-15): MM5's F:$D4D2[stage] */
+    if (id <= 0x07 && stage >= 8) return m5 && stage < 16 ? m5[0x1Eu * 0x2000u + (0xD4D2u - 0xC000u) + (unsigned)stage] : -1;
     if (id <= 0x07) return k_mm5_stage_track[stage];
     switch (id) {
     case 0x0C: return 0x0A;     /* boss fight */
@@ -315,7 +319,11 @@ static int on_request(uint16_t addr)
     int g = k >= 0 && k < MM6X_STAGES ? mm6x_game_of(k) : 0;   /* the Wily stages are MM2's */
     int game = g == 2 ? 0 : g == 3 ? 1 : g == 4 ? 2 : g == 5 ? 3 : g == 1 ? MM1_DRV : -1;
     int t = game < 0 || !s_ready[game] ? -1 : game == 0 ? mm2_track_for(id, mm6x_mm2_stage(k)) : game == 1 ? mm3_track_for(id, k) :
-            game == 2 ? mm4_track_for(id, mm6x_mm4_stage(k)) : game == 3 ? mm5_track_for(id, k - 24) : mm1_track_for(id, mm6x_mm1_stage(k));   /* [S1] 0-9 */
+            game == 2 ? mm4_track_for(id, mm6x_mm4_stage(k)) : game == 3 ? mm5_track_for(id, mm6x_mm5_stage(k)) : mm1_track_for(id, mm6x_mm1_stage(k));   /* [S1] 0-9 */
+    /* [G3] an MM5 Wily 3 refight (the Robot Master's stage loaded for it) plays Wily 3's track, not the Robot
+     * Master's: MM5's pad transit stops the driver ($F1), then the arena's load requests F:$D4D2[$26 = $0E] = $09
+     * (measured in the MM5 port: Star Man's pad, $09 on arrival, $0A 46 frames later) */
+    if (id <= 0x07 && game == 3 && t >= 0 && mm6_wily5h_refight() >= 0) t = mm5_track_for(id, mm6x_mm5_stage(MM6X_WILY5X_FIRST + 2));
     if (getenv("MM6_MUSIC_DEBUG") && t >= 0) fprintf(stderr, "[music] frame %u %s track %02X\n", (unsigned)cyc_ring_frame, k_drv_name[game], t);
     if (t == TRACK_SILENT) {                          /* (Wily 6) ours stops, MM6 plays its silent track */
         if (S.track != 0xFF) queue(d->stop);
@@ -360,13 +368,42 @@ void mm6_music_mm3(uint8_t track)
     S.paused = 0;
 }
 
+/* [G3] An MM5 track for an MM5 stage started at once on MM5's driver (as mm6_music_mm3): the castle bosses'
+ * $0A. MM6's own request byte $DC holds one id a frame, and the player's landing sound in the same frame
+ * replaced the boss-fight request (Dark Man 4 fought in silence). Skipped while that track already plays. */
+void mm6_music_mm5_track(uint8_t track)
+{
+    int k = mm6_crossover_current();
+    if (!s_on || !s_ready[3] || cyc_mod_isolated() || mm6x_mm5_stage(k) < 0 || S.track == track) return;
+    if (getenv("MM6_MUSIC_DEBUG")) fprintf(stderr, "[music] frame %u MM5 track %02X (direct)\n", (unsigned)cyc_ring_frame, track);
+    if (S.game != 3) { memset(S.shadow, 0, sizeof S.shadow); S.nq = 0; S.game = 3; }
+    queue(k_drv[3].stop);
+    queue(track);
+    S.track = track;
+    S.paused = 0;
+}
+
+/* [final] An MM4 track for an MM4 stage started at once on MM4's driver, as mm6_music_mm5_track: the MM4 castle
+ * bosses' $11. The one-byte $DC request was lost the same way (Cockroach Twin fought to the stage track). */
+void mm6_music_mm4_track(uint8_t track)
+{
+    int k = mm6_crossover_current();
+    if (!s_on || !s_ready[2] || cyc_mod_isolated() || mm6x_game_of(k) != 4 || S.track == track) return;
+    if (getenv("MM6_MUSIC_DEBUG")) fprintf(stderr, "[music] frame %u MM4 track %02X (direct)\n", (unsigned)cyc_ring_frame, track);
+    if (S.game != 2) { memset(S.shadow, 0, sizeof S.shadow); S.nq = 0; S.game = 2; }
+    queue(k_drv[2].stop);
+    queue(track);
+    S.track = track;
+    S.paused = 0;
+}
+
 /* An MM5 stage's own sound effect (or driver command, e.g. $F1 stop effects) on MM5's driver, as
  * MM5's queue_sound F:$EC5D: the driver plays it on the same voice as the MM5 track, taking
  * channels from the music by its own priorities ($CE / $CF), as in MM5. */
 void mm6_music_mm5_sfx(uint8_t id)
 {
     int k = mm6_crossover_current();
-    if (!s_on || !s_ready[3] || cyc_mod_isolated() || k < 24 || k >= 32 || S.game != 3) return;
+    if (!s_on || !s_ready[3] || cyc_mod_isolated() || mm6x_mm5_stage(k) < 0 || S.game != 3) return;   /* [S5] castle too */
     if (getenv("MM6_MUSIC_DEBUG")) fprintf(stderr, "[music] frame %u MM5 sfx %02X\n", (unsigned)cyc_ring_frame, id);
     queue(id);
 }
@@ -418,6 +455,18 @@ void mm6_music_mm4_scene(uint8_t id)
     if (!s_on || !s_ready[2] || cyc_mod_isolated()) return;
     if (getenv("MM6_MUSIC_DEBUG")) fprintf(stderr, "[music] frame %u MM4 scene %02X\n", (unsigned)cyc_ring_frame, id);
     if (S.game != 2) { memset(S.shadow, 0, sizeof S.shadow); S.nq = 0; S.game = 2; }
+    S.track = 0xFE;
+    S.paused = 0;
+    queue(id);
+}
+
+/* [C5] an MM5 track / sound / command from an MM5 scene (mm6_scene5.c / mm6_ending5.c: MM5's queue
+ * as its NMI drains it), on the MM5 driver as mm6_music_mm4_scene does for MM4 */
+void mm6_music_mm5_scene(uint8_t id)
+{
+    if (!s_on || !s_ready[3] || cyc_mod_isolated()) return;
+    if (getenv("MM6_MUSIC_DEBUG")) fprintf(stderr, "[music] frame %u MM5 scene %02X\n", (unsigned)cyc_ring_frame, id);
+    if (S.game != 3) { memset(S.shadow, 0, sizeof S.shadow); S.nq = 0; S.game = 3; }
     S.track = 0xFE;
     S.paused = 0;
     queue(id);
@@ -560,6 +609,7 @@ void mm6_music_enable(int mm2, int mm3)
     int mm4 = 0, mm5 = 0, mm1 = 0;
     for (int k = 16; k < 24; ++k) mm4 |= mm6_crossover_stage_ready(k);
     for (int k = 24; k < 32; ++k) mm5 |= mm6_crossover_stage_ready(k);
+    for (int k = MM6X_MM5X_FIRST; k < MM6X_MM5X_FIRST + MM6X_MM5X_STAGES; ++k) mm5 |= mm6_crossover_stage_ready(k);   /* [S5] */
     for (int k = 32; k < 38; ++k) mm1 |= mm6_crossover_stage_ready(k);
     for (int k = MM6X_WILY1_FIRST; k < MM6X_WILY1_FIRST + MM6X_WILY1_STAGES; ++k) mm1 |= mm6_crossover_stage_ready(k);   /* [S1] */
     const uint8_t *m1 = mm6_crossover_mm1();

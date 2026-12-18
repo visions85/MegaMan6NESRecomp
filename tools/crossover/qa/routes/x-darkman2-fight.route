@@ -1,0 +1,29 @@
+# args: --mm2-stage darkman2 --frames 4200
+# env: MM6_WILY5_PAGE=23@100
+# Crossover regression [D5a]: MM5 Dark Man 2 (k 69, stage $09). At frame 100 MM6_WILY5_PAGE reloads the stage at
+# page 23, the boss room (hp held). The shell $B3 (code $6A) drops (~2358), bar fill, the morph to $91 with his two
+# $92 barrier pieces (they circle him, bounce the buster); walk at 1.00 with 120-frame stops at each turn. His hp
+# poked to 4 at 3000: the five speed steps at once (to 2.25, sub $45); a buster byte into his inbox every 60 frames
+# from 3100 kills him at ~3280: pieces, the victory, the teleport, the Dark Man map (~3800) -> DM3.
+300 START
+305 -
+600 START
+605 -
+900 A
+905 -
+1200 START
+1205 -
+1500 UP
+1505 -
+1530 LEFT
+1535 -
+1600 START
+1605 -
+2400 HOLD 03E5 1B
+3000 POKE 03ED 03
+3100 POKE 0574 11
+3160 POKE 0574 11
+3220 POKE 0574 11
+3280 POKE 0574 11
+3340 POKE 0574 11
+3400 POKE 0574 11

@@ -1,0 +1,17 @@
+# args: --frames 9000 --progress-file {save}
+# env: MM6_WPN_BEATEN=FF000000 MM6_WILY5_CLEAR=300 MM6_SELECT_PAGE=5
+# [S5] MM5 endgame flow (mm6_wily5.c, mm6_select.c): the 8 MM5 Robot Masters counted as beaten open the MM5
+# page's centre (DARK MAN CASTLE; the select opens on the MM5 page). START on the centre: Dark Man 1;
+# MM6_WILY5_CLEAR=300 forces each stage's clear 300 frames after it starts: DM1 -> DM2 -> DM3 -> DM4 -> W1 ...
+# W4 directly (no C5 scenes yet: $F0 = 2, weapons carried over as MM5) -> the MM5 page with the centre
+# marked DR.WILY CLEAR (~8000). Save v16 bytes 40-42 = FF C0 00.
+300 START
+305 -
+600 START
+605 -
+900 A
+905 -
+1200 START
+1205 -
+2400 START
+2405 -

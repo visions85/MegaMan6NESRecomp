@@ -44,7 +44,9 @@
 #include "mm6_wily3.h"
 #include "mm6_wily4.h"
 #include "mm6_wily1.h"
+#include "mm6_wily5.h"   /* [S5] */
 #include "mm6_hub.h"   /* [HUB] */
+#include "mm6_wily5h.h"   /* [H5] */
 #include "cyc_core.h"
 #include "cyc_mod.h"
 #include "mod_function_hooks.h"
@@ -235,11 +237,11 @@ int mm6_exit_menu_wait(int *ret)
 static int code_now(void)
 {
     int k = mm6_crossover_current();
-    if (k >= 0 && R(0x51) == 0) return mm6_wily2_refight() >= 0 ? WILY5 : k;   /* a refight: Wily 5 */
+    if (k >= 0 && R(0x51) == 0) return mm6_wily2_refight() >= 0 ? WILY5 : mm6_wily5h_refight() >= 0 ? MM6X_WILY5X_FIRST + 2 : k;   /* a refight: Wily 5; [H5] MM5's: Wily 3 */
     return 0x80 | (R(0x51) & 0x0F);
 }
 /* a stage whose progress is kept (MM2 Wily stage, MM6 fortress): energy snapshot */
-static int kept(int code) { return code & 0x80 ? (code & 8) != 0 : mm6x_is_wily2(code) || mm6x_is_wily3(code) || mm6x_is_wily1(code); }   /* [S3] MM3 Wily too; [S1] MM1's (energy carries over there) */
+static int kept(int code) { return code & 0x80 ? (code & 8) != 0 : mm6x_is_wily2(code) || mm6x_is_wily3(code) || mm6x_is_wily1(code) || mm6x_is_mm5x(code); }   /* [S3] MM3 Wily too; [S1] MM1's (energy carries over there); [S5] MM5's castle (as MM5) */
 
 /* 38:960E (JSR CA89, the menu close's fade-in) */
 static int on_fade_in(uint16_t addr)
@@ -252,6 +254,7 @@ static int on_fade_in(uint16_t addr)
     mm6_wily3_leave();                                              /* [S3] */
     mm6_wily4_leave();                                              /* [S4] (MM4's castle: energy refilled on entry, not kept) */
     mm6_wily1_leave();                                              /* [S1] */
+    mm6_wily5_leave();                                              /* [S5] (castle progress and W3's refights stay) */
     mm6_hub_leave();                                                /* [HUB] (the select shows the room's page) */
     W(0xF0, 2);                                                     /* the play loop ends after this frame */
     go(0x9611);                                                     /* skip the fade-in: stays black */
@@ -273,6 +276,7 @@ static int on_result(uint16_t addr)
             return 1;
         }
         if (hub) return 0;                                          /* a stage loads ($F0 = 2) */
+        if (mm6_wily5_result()) return 1;                           /* [S5] MM5's castle flow (no hooks of its own) */
         return mm6_wily1_result();                                  /* [S1] MM1's castle flow (no hooks of its own) */
     }
     M.leaving = 0; M.sel = 0;
@@ -320,6 +324,7 @@ static int on_stage_begin(uint16_t addr)
     (void)addr;
     if (!s_on || cyc_mod_isolated()) return 0;
     mm6_wily1_stage_begin();                                        /* [S1] first: puts $51 back after MM1's intro */
+    mm6_wily5_stage_begin();                                        /* [S5] puts $51 back after C5's scene */
     mm6_hub_stage_begin();                                          /* [HUB] the dark capsules */
     if (R(0x51) & 8) M.fort = R(0x51);
     if (R(0x51) == CAPS_STAGE) restore_caps();

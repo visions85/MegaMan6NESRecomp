@@ -31,6 +31,7 @@
 #include "mm6_ending2.h"
 #include "mm6_scene3.h"
 #include "mm6_scene4.h"
+#include "mm6_scene5.h"   /* [C5] */
 #include "mm6_scene1.h"
 #include "mm6_crossover.h"
 #include "mm6_music.h"
@@ -445,6 +446,7 @@ static int on_map(uint16_t addr)
     (void)addr;
     if (mm6_scene3_on_map()) return 1;                               /* MM3's scenes (mm6_scene3.c) */
     if (mm6_scene4_on_map()) return 1;                               /* [C4] MM4's scenes (mm6_scene4.c) */
+    if (mm6_scene5_on_map()) return 1;                               /* [C5] MM5's scenes (mm6_scene5.c) */
     if (mm6_scene1_on_map()) return 1;                               /* [C1] MM1's scenes (mm6_scene1.c) */
     if (mm6_ending2_on_map()) return 1;                              /* MM2's ending (mm6_ending2.c) */
     if (cyc_mod_isolated() || !mm6_crossover_has_mm2()) return 0;
@@ -473,6 +475,7 @@ static int on_wait(uint16_t addr)
     (void)addr;
     if (mm6_scene3_on_wait()) return 0;
     if (mm6_scene4_on_wait()) return 0;                              /* [C4] */
+    if (mm6_scene5_on_wait()) return 0;                              /* [C5] */
     if (mm6_scene1_on_wait()) return 0;                              /* [C1] */
     if (mm6_ending2_on_wait()) return 0;
     if (S.phase == P_OFF || cyc_mod_isolated()) return 0;
@@ -496,7 +499,7 @@ static int on_wait(uint16_t addr)
     return 0;
 }
 
-int mm6_scene2_active(void) { return S.phase != P_OFF || mm6_ending2_active() || mm6_scene3_active() || mm6_scene4_active() || mm6_scene1_active(); }
+int mm6_scene2_active(void) { return S.phase != P_OFF || mm6_ending2_active() || mm6_scene3_active() || mm6_scene4_active() || mm6_scene1_active() || mm6_scene5_active(); }   /* [C5] */
 
 /* ---- savestate ---------------------------------------------------------------------- */
 static int ss_get(uint8_t *out, int cap)
@@ -521,7 +524,7 @@ void mm6_scene2_enable(int on)
 {
     s_on = on != 0;
     if (!s_on) memset(&S, 0, sizeof S);
-    int any = s_on || mm6_scene3_wanted() || mm6_scene4_wanted() || mm6_scene1_wanted();   /* MM3's / [C4] MM4's scenes share these hooks */
+    int any = s_on || mm6_scene3_wanted() || mm6_scene4_wanted() || mm6_scene1_wanted() || mm6_scene5_wanted();   /* [C5] */   /* MM3's / [C4] MM4's scenes share these hooks */
     nes_mod_set_function_hook_enabled("mm6.scene2.map", any);
     nes_mod_set_function_hook_enabled("mm6.scene2.wait", any);
     mm6_ending2_enable(s_on);

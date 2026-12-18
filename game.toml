@@ -1362,6 +1362,8 @@ addr = 0xD1F3
 length = 8
 crc32 = 0xC1E094F9
 
+
+
 # mm6_select.c (worker X): 3E:C5F6 in the select's fade-in (3F:F103 CA89, second step, still black):
 # the page is drawn there instead of on the first input frame (no flash of MM6's page).
 [[mod_function_hook]]
@@ -1394,3 +1396,17 @@ id = "mm6.water.full"
 addr = 0xE283
 length = 8
 crc32 = 0x5B8B7308
+
+# [G1] MM5 player poses in scenes (src/mm6_pose5.c): MM5's player anim drawn at the object sprite pass
+[[mod_function_hook]]
+id = "mm6.pose5.draw"
+addr = 0xE1E1
+length = 8
+crc32 = 0x4A136D57
+
+# [G2] MM5 Wily 4 final scene (src/mm6_boss5w_scene.c): Wily and Dr. Light first in the sprite order (3F:E200, the slot order $07D9 is built)
+[[mod_function_hook]]
+id = "mm6.b5w.order"
+addr = 0xE200
+length = 8
+crc32 = 0x4DCF30DE

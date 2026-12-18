@@ -53,13 +53,13 @@ What carries over directly: the sprite *pixels and coordinates* (records decode 
 
 - **Boss slot**: $56 = the boss slot (set by the intro shell when the pose ends); $2F bit7 = boss meter on ($80). Boss hp lives in $0450,X (meter shows it).
 - **Intro**:
-  - spawn: stage object list (stage bank $AA00 screen / $AA80 x / $AB00 y / $AB80 code; spawner 1B:9995) -> code tables 1B:$9AD2 type = $B3, $9A42 flags, $9B62 shape, $9BF2 sub, $9C82 hp, $9D12 speed. Codes $62-$69 (one per boss), at (216, 0) of the boss screen. Codes $91/$93/$96/$98 are the fortress refights (skipped).
+  - spawn: stage object list (stage bank $AA00 screen / $AA80 x / $AB00 y / $AB80 code; spawner 1B:9995) -> code tables 1B:$9AD2 type = $B3, $9A42 flags, $9B62 shape, $9BF2 sub, $9C82 hp, $9D12 speed. Codes $62-$69 (one per boss), at (216, 0) of the boss screen. Codes $91/$93/$96/$98 are Dark Man 1-4's first fights (not refights; corrected 2026-12-17, S5: see `MM5_ENDGAME_BOSSES.md`; skipped here).
   - state0: 0A:A2B3: waits for player state 0 ($30). Gravity's stage ($27 == 0) with $AF == 0: sets $AF = 1 and player flags |= $40 (reversed gravity) and returns. Then waits until the player stands (y >= $A0 or y < $40). If the boss is beaten ($F2B2[stage] & $6E): player state $10 (teleport out). Else: player state $19 (frozen), the shell is made visible (flags &= ~4), music $0A (boss fight) via EC5B, t = stage ($26; on stage $0E t = xscreen & 7).
   - drop: falls with E968 (gravity, no terrain), anim tick cleared every frame (held at phase 0) until y >= $A3B4[t] (176 176 172 176 176 172 176 176), then y snaps to it.
   - pose: the intro anim runs until anim_phase == $A3C0[t] (12 16 9 29 30 12 9 21 = the last phase of each intro anim) and is then held (tick cleared).
   - hp_fill: $56 = slot, $2F = $80 (meter on). Every 4th frame ($9D & 3 == 0) hp +1 with sound $26 until 28: 112 frames from 0. Charge Man only: a type $6D sub $21 puff at y $8C when the pose ends.
   - morph: F2C4 deletes the shell's spawn record, then sub $A3CC[t], type $A3D8[t], shape $A3E4[t], hp 28, player state 0. The PC is re-seeded from the type's initial PC (1C:$88C3/$8993, bank 1C:$86C3).
-  - tables (bank 0A): land_y 0x143C4, pose_hold_phase 0x143D0, sub 0x143DC, type 0x143E8, shape 0x143F4, note 12 entries each: 0-7 the Robot Masters, 8-11 refights (types $96 $91 $93 $98)
+  - tables (bank 0A): land_y 0x143C4, pose_hold_phase 0x143D0, sub 0x143DC, type 0x143E8, shape 0x143F4, note 12 entries each: 0-7 the Robot Masters, 8-11 Dark Man 1-4's first fights (types $96 $91 $93 $98; not refights, corrected 2026-12-17, S5)
   - mm6: MM6 equivalent: boss intro 3F:F946 with object $93 (31:98AA); MM6's hp fill 3F:EF29 also +1 per 4 frames (112 frames). Same idea, different code and addresses.
 - **Damage**:
   - tables: contact: 1C:$85C3+type. Weapon w: bank w $A800+type (w: 0 buster, 1 water_wave, 2 gyro_attack, 3 crystal_eye, 4 napalm_bomb, 5 super_arrow, 6 power_stone, 7 gravity_hold, 8 charge_kick, 9 star_crash, A rush_coil, B rush_jet, C beat).

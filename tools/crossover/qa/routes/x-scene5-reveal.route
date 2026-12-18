@@ -1,0 +1,20 @@
+# args: --mm2-stage bright --frames 7000
+# env: MM6_SCENE5=reveal MM6_SCENE5_AT=2400
+# [C5] MM5's Wily reveal after Dark Man 4 (17:L9331, mm6_scene5.c): DM4's floor under the mode-2 IRQ split,
+# three typed messages, Proto Man's fall, the saucer, the castle scroll, then the Wily map's first leg and
+# fade out (~6700). Pixel-identical to the MM5 recomp from 2427 to 6707 (MM5 frame = ours + 286); before
+# that MM5 fades its own DM4 stage out while we start from MM6's black.
+300 START
+305 -
+600 START
+605 -
+900 A
+905 -
+1200 START
+1205 -
+1500 UP
+1505 -
+1530 LEFT
+1535 -
+1600 START
+1605 -

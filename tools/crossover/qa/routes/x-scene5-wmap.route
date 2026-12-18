@@ -1,0 +1,19 @@
+# args: --mm2-stage bright --frames 3400
+# env: MM6_SCENE5=wmap:1 MM6_SCENE5_AT=2400
+# [C5] MM5's Wily castle map before Wily 2 (17:L92CD/L92FD, mm6_scene5.c): fade-in, path blink, leg, fade
+# out; done after 958 frames. Pixel-identical to the MM5 recomp (Wily 1 cleared, $30 poked) from 2437 to
+# 3350 (MM5 frame = ours + 5222). wmap:N plays the map before Wily N+1.
+300 START
+305 -
+600 START
+605 -
+900 A
+905 -
+1200 START
+1205 -
+1500 UP
+1505 -
+1530 LEFT
+1535 -
+1600 START
+1605 -

@@ -1,0 +1,20 @@
+# args: --mm2-stage darkman4 --frames 2450
+# env: MM6_DM4_CRUSHER=done
+# Crossover regression [D5b]: Dark Man 4's crusher handed over at once (QA skip MM6_DM4_CRUSHER=done): the stage goes
+# on at MM5 screen 2 (page 2) ~2130, as MM5's $B943 after the last pillar.
+300 START
+305 -
+600 START
+605 -
+900 A
+905 -
+1200 START
+1205 -
+1500 UP
+1505 -
+1530 LEFT
+1535 -
+1600 START
+1605 -
+2400 HOLD 00A9 09
+2400 RIGHT

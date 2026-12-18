@@ -1,0 +1,24 @@
+# args: --mm2-stage wily5-2 --frames 2900
+# env: MM6_WILY5_PAGE=24@20
+# [W5a] Circring Q9's left lift: walk left, jump on (2470), it rides up-left at 0.66 / 0.66 carrying the player, a
+# bomb knocks him off (2488). Player hp held.
+300 START
+305 -
+600 START
+605 -
+900 A
+905 -
+1200 START
+1205 -
+1500 UP
+1505 -
+1530 LEFT
+1535 -
+1600 START
+1605 -
+2400 HOLD 03E5 1B
+2400 HOLD 00A9 09
+2410 LEFT
+2440 LEFT+A
+2450 LEFT
+2462 -

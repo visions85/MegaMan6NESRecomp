@@ -1,0 +1,19 @@
+# args: --mm2-stage bright --frames 3500
+# env: MM6_SCENE5=dmap:0 MM6_SCENE5_AT=2400
+# [C5] MM5's Dark Man castle map before DM1 (MM5 17:L9272, mm6_scene5.c) from Bright Man's stage at 2400:
+# storm, path and first leg, fade out (~3320), then the stage reloads. Pixel-identical to the MM5 recomp
+# (START on the centre) from 2440 to 3320 (MM5 frame = ours - 1224). dmap:N plays the map before DM(N+1).
+300 START
+305 -
+600 START
+605 -
+900 A
+905 -
+1200 START
+1205 -
+1500 UP
+1505 -
+1530 LEFT
+1535 -
+1600 START
+1605 -

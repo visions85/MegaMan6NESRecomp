@@ -44,4 +44,10 @@ int mm6_weak_mm1x_pick(int boss, int g);
 int mm6_weak_mm1x_dmg(int boss);
 int mm6_weak_mm1x_hit(int boss, uint8_t v);
 
+/* [D5a] Mega Man 5's endgame bosses (mm6_boss5w.h B5W_*: 0-8): the pick for game g, the chart's themed
+ * damage, and whether the hit v is a themed pick (not MM5's own: MM5's rows keep their damage) */
+int mm6_weak_mm5x_pick(int boss, int g);
+int mm6_weak_mm5x_dmg(int boss);
+int mm6_weak_mm5x_hit(int boss, uint8_t v);
+
 #endif

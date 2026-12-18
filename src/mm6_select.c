@@ -22,11 +22,14 @@
 #include "mm6_wily4.h"
 #include "mm6_scene4.h"
 #include "mm6_wily1.h"
+#include "mm6_wily5.h"   /* [S5] */
 #include "mm6_scene1.h"
 #include "mm6_hub.h"   /* [HUB] */
 #include "mm6_music.h"   /* [SEL] */
 int mm6_scene4_centre_draw(int state) __attribute__((weak));   /* [S4] C4's (mm6_scene4.c), optional */
+int mm6_scene5_centre_draw(int state) __attribute__((weak));   /* [S5] C5's (mm6_scene5.c), optional */
 void mm6_scene4_centre_sprites(void) __attribute__((weak));    /* [C4] hides MM6's centre face sprites */
+void mm6_scene5_centre_sprites(void) __attribute__((weak));    /* [C5] */
 #include "cyc_core.h"
 #include "cyc_mod.h"
 #include "mod_function_hooks.h"
@@ -102,6 +105,8 @@ static int cell_stage(int page, int cell)
     if (w4 != -2) return w4;
     int w1 = page == 1 ? mm6_wily1_cell_stage(cell) : -2;   /* [S1] MM1's centre: Dr. Wily's castle */
     if (w1 != -2) return w1;
+    int w5 = page == 5 ? mm6_wily5_cell_stage(cell) : -2;   /* [S5] MM5's centre: Dark Man's / Wily's castle */
+    if (w5 != -2) return w5;
     return page == 1 ? k_mm1_stage[cell] : page == 2 ? k_mm2_stage[cell] : page == 3 ? k_mm3_stage[cell] :
            page == 4 ? k_mm4_stage[cell] : page == 5 ? k_mm5_stage[cell] : -1;
 }
@@ -497,6 +502,7 @@ static void draw_page(int page)
     for (int cell = 0; cell < 9; ++cell) {
         if (cell == 4) {                     /* MM2's centre: Dr. Wily's castle once the 8 are beaten */
             if (page != 1 && page != 4) mm6_scene1_centre_draw(-1);   /* [S1] C1's MM1 box off (before C4's restore) */
+            if (page != 5 && mm6_scene5_centre_draw) mm6_scene5_centre_draw(-1);   /* [S5] C5's picture off (C5 restores what it drew) */
             if (page != 4 && mm6_scene4_centre_draw) {   /* [C4] MM6's centre tiles and attributes back */
                 mm6_scene4_centre_draw(-1);
                 if (S.saved) cyc_mod_ciram_upload(0x3DB, S.nametable + 0x3DB, 2);
@@ -526,6 +532,14 @@ static void draw_page(int page)
                     nt_write(17, 11, S.nametable + 17 * 32 + 11, 10);
                     nt_write(18, 11, S.nametable + 18 * 32 + 11, 10);
                 }
+            } else if (page == 5 && mm6_wily5_unlocked()) {          /* [S5] MM5: the castle (C5 may draw it) */
+                if (!(mm6_scene5_centre_draw && mm6_scene5_centre_draw(mm6_wily5_cleared() ? 2 : 1))) {
+                    nt_text(17, 11, 20, 16, mm6_wily5_cleared() || mm6_wily5_reached() >= 4 ? "DR.WILY" : "DARK MAN");
+                    nt_text(18, 11, 20, 16, mm6_wily5_cleared() ? "CLEAR" : "CASTLE");
+                } else if (S.saved) {        /* C5's picture, no caption */
+                    nt_write(17, 11, S.nametable + 17 * 32 + 11, 10);
+                    nt_write(18, 11, S.nametable + 18 * 32 + 11, 10);
+                }
             } else if (page == PAGE_HUB) {                           /* [HUB] the room: progress, or what opens it */
                 char t[16];
                 if (mm6_hub_unlocked()) snprintf(t, sizeof t, "%d OF %d", mm6_hub_won_count(), MM6_HUB_RMS);
@@ -533,6 +547,7 @@ static void draw_page(int page)
                 nt_text(18, 11, 20, 16, !mm6_hub_unlocked() ? "BOSSES" : mm6_hub_cleared() ? "CLEAR" : "REMATCH");
             } else {
                 if (page == 4 && mm6_scene4_centre_draw) mm6_scene4_centre_draw(0);   /* [C4] MM4's closed centre: its emblem */
+                if (page == 5 && mm6_scene5_centre_draw) mm6_scene5_centre_draw(0);   /* [C5] MM5's closed centre: Mega Man's face */
                 if (S.saved) {               /* MM6's own centre rows back */
                     nt_write(17, 11, S.nametable + 17 * 32 + 11, 10);
                     nt_write(18, 11, S.nametable + 18 * 32 + 11, 10);
@@ -634,7 +649,7 @@ static int playable(int page, int cell)
 {
     if (page == PAGE_HUB) return cell == 4 && mm6_hub_unlocked();   /* [HUB] */
     if (cell == 4) return page == PAGE_MM6 || (page == PAGE_MM2 && mm6_wily2_unlocked()) || (page == 3 && mm6_wily3_tier() >= 2) ||
-                          (page == 4 && mm6_wily4_unlocked()) || (page == 1 && mm6_wily1_unlocked());   /* [S4] [S1] */
+                          (page == 4 && mm6_wily4_unlocked()) || (page == 1 && mm6_wily1_unlocked()) || (page == 5 && mm6_wily5_unlocked());   /* [S4] [S1] [S5] */
     if (page == PAGE_MM6) return 1;
     return mm6_crossover_stage_ready(cell_stage(page, cell));
 }
@@ -694,12 +709,14 @@ static int on_input(uint16_t addr)
     if ((press & 0x90) && !step && !playable(S.page, row * 3 + col)) cyc_mod_poke(0x42, (uint8_t)(press & ~0x90));
     if (step) cyc_mod_poke(0x42, (uint8_t)(press & ~0x90));
     if (S.page == 4 && mm6_wily4_reveal_step()) cyc_mod_poke(0x42, 0);   /* [S4] MM4's reveal plays: input ignored */
+    if (S.page == 5 && mm6_wily5_flash_step()) cyc_mod_poke(0x42, 0);    /* [S5] MM5's centre flash plays (C5): input ignored */
     if ((S.page == PAGE_MM2 && mm6_wily2_unlocked()) || (S.page == 3 && mm6_wily3_tier() >= 2) || (S.page == 4 && mm6_wily4_unlocked()) ||
-        (S.page == 1 && mm6_wily1_unlocked()) || (S.page == PAGE_HUB && mm6_hub_unlocked()))   /* [S1] [HUB] */
+        (S.page == 1 && mm6_wily1_unlocked()) || (S.page == 5 && mm6_wily5_unlocked()) || (S.page == PAGE_HUB && mm6_hub_unlocked()))   /* [S1] [S5] [HUB] */
         cyc_mod_set_prg_read_override(CENTRE_OFF, 0xFF, 0x00);
     else cyc_mod_remove_prg_read_override(CENTRE_OFF);
     inject_sprites();
     if (S.page == 4 && mm6_scene4_centre_sprites) mm6_scene4_centre_sprites();   /* [C4] */
+    if (S.page == 5 && mm6_scene5_centre_sprites) mm6_scene5_centre_sprites();   /* [C5] MM5's centre picture */
     if (S.page == 1 && mm6_wily1_unlocked()) mm6_scene1_centre_sprites();         /* [S1] C1's */
     return 0;
 }
@@ -726,6 +743,11 @@ static int on_choose(uint16_t addr)
         if (mm6_crossover_choose(k)) { CycModRegs r; cyc_mod_regs(&r); r.a = mm6_wily1_enter(k); cyc_mod_set_regs(&r); }
         return 0;
     }
+    if (S.page == 5 && cell == 4 && mm6_wily5_unlocked()) {        /* [S5] MM5's castle: the stage reached (C5's map first) */
+        int k = mm6_wily5_entry_stage();
+        if (mm6_crossover_choose(k)) { CycModRegs r; cyc_mod_regs(&r); r.a = mm6_wily5_enter(k); cyc_mod_set_regs(&r); }
+        return 0;
+    }
     if (S.page == PAGE_HUB && cell == 4 && mm6_hub_unlocked()) {   /* [HUB] the rematch room: no intro screen */
         if (mm6_crossover_choose(MM6X_HUB)) { CycModRegs r; cyc_mod_regs(&r); r.a = 0; cyc_mod_set_regs(&r); mm6_hub_enter(); }
         return 0;
@@ -749,6 +771,7 @@ static int on_choose(uint16_t addr)
         else if (qa >= 0 && (mm6x_is_wily3(qa) || mm6x_is_break3(qa))) { r.a = mm6_wily3_enter(qa); cyc_mod_set_regs(&r); }   /* [S3] */
         else if (qa >= 0 && mm6x_is_mm4x(qa)) { r.a = mm6_wily4_enter(qa); cyc_mod_set_regs(&r); }   /* [S4] */
         else if (qa >= 0 && mm6x_is_wily1(qa)) { mm6_wily1_enter(-1); }   /* [S1] (no intro: straight in) */
+        else if (qa >= 0 && mm6x_is_mm5x(qa)) { mm6_wily5_enter(-1); }   /* [S5] (no scene: straight in) */
     }
     return 0;
 }

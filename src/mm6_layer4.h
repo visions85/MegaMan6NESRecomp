@@ -107,6 +107,14 @@ void mm6x4_layer(int k, const Mm6x4Layer *l);
  * en_stage_ram). NULL = no rule. */
 typedef int (*Mm6x4LayerProbe)(int x, int y);
 void mm6x4_layer_probe(int k, Mm6x4LayerProbe fn);
+/* [D5b] A rule may also return r >= 256: look up y = r & 255 on the page (r >> 8) pages right of the probe's
+ * (MM6's $4F += r >> 8; MM5 Dark Man 4's crusher shows screens 1-2 of the stage over page 0).
+ * [D5b] Cell overrides of an MM5 layer screen: cell(screen, x16, y16, mt) returns the metatile to draw (mt =
+ * unchanged); ver() a number that changes whenever an override changes (the drawn picture is cached). Both
+ * read their state from RAM. NULL = none. */
+typedef int (*Mm6x4LayerCell)(int screen, int x16, int y16, int mt);
+typedef int (*Mm6x4LayerVer)(void);
+void mm6x4_layer_cells(int k, Mm6x4LayerCell cell, Mm6x4LayerVer ver);
 /* 1 while a layer is shown (applied at the last NMI) */
 int mm6x4_layer_shown(void);
 /* [D] The probe rule applied to a point outside MM6's probe (e.g. a shot
@@ -129,6 +137,8 @@ void mm6x4_layer_ext(Mm6x4ExtSplits fn);
 void mm6x4_layer_ext2(Mm6x4ExtSplits fn);
 /* [C4] a third outside owner, asked when the first two return none (mm6_scene4.c: MM4's ending) */
 void mm6x4_layer_ext3(Mm6x4ExtSplits fn);
+/* [C5] a fourth, asked when the first three return none (mm6_scene5.c: MM5's ending) */
+void mm6x4_layer_ext4(Mm6x4ExtSplits fn);
 
 /* mm6_crossover4.c */
 void mm6x4_layer_frame(int k);   /* frame_end, crossover stage k chosen */

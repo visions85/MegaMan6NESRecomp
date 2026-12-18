@@ -38,6 +38,7 @@
 #include "mm6_ending2.h"
 #include "mm6_scene3.h"
 #include "mm6_scene4.h"
+#include "mm6_scene5.h"   /* [C5] */
 #include "mm6_scene1.h"
 #include "mm6_crossover.h"
 #include "mm6_music.h"
@@ -587,6 +588,7 @@ static int on_select(uint16_t addr)
     (void)addr;
     if (mm6_scene3_on_select()) return 1;                            /* after MM3's ending (mm6_scene3.c) */
     if (mm6_scene4_on_select()) return 1;                            /* [C4] after MM4's ending (mm6_scene4.c) */
+    if (mm6_scene5_on_select()) return 1;                            /* [C5] after MM5's ending (mm6_scene5.c) */
     if (mm6_scene1_on_select()) return 1;                            /* [C1] after MM1's ending (mm6_scene1.c) */
     if (S.phase != P_SELECT || cyc_mod_isolated()) return 0;
     memset(&S, 0, sizeof S);
@@ -605,7 +607,6 @@ static int on_select(uint16_t addr)
 }
 
 int mm6_ending2_active(void) { return S.phase > P_PENDING; }
-
 /* ---- savestate ---------------------------------------------------------------------- */
 static int ss_get(uint8_t *out, int cap)
 {

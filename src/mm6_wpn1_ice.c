@@ -49,6 +49,7 @@ static int boss(int t, int *hurts)
     *hurts = 0;
     if (st >= 0 && R(0x51) == 0) {
         if (mm6x_is_wily1(st) && R(0x0642)) { *hurts = 1; return 1; }   /* [B1a] an MM1 castle fight: no freeze, MM1's 0 hit */
+        if (mm6x_is_mm5x(st) && R(0x0642)) { *hurts = 1; return 1; }    /* [G3] an MM5 castle fight: no freeze; b5w_shot_dmg rates it */
         int fb = b2w_slot_boss(t);                            /* [A] MM2's fortress bosses: their chart row */
         if (fb >= 0) { *hurts = mm6_weak_fortress_pick(fb, 1) == K; return 1; }
         if (mm6_enemies_boss_type(st) < 0 || R(O_TYPE + t) != mm6_enemies_boss_type(st)) return 0;

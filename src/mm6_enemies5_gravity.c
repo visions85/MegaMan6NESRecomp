@@ -18,6 +18,7 @@
 #include "mm6_enemies_ai.h"
 #include "mm6_enemies5_shots.h"
 #include "mm6_crossover5.h"
+#include "mm6_crossover.h"   /* [E5] mm6x_mm5_stage */
 #include <stddef.h>
 #include <stdlib.h>
 
@@ -45,11 +46,11 @@ static int hb_shape(int size)
  * $AB00 / $AB80, matched by MM5 screen, x, y and type), -1 when not found */
 static int g5_code(const Obj *o)
 {
-    const M4Layout *L = mm6x5_layout(o->stage - 24);
+    const M4Layout *L = mm6x5_layout(mm6x_mm5_stage(o->stage));   /* [E5] castle stages too */
     const uint8_t *m = en_mm5();
     int x = px(o->x), y = px(o->y), page = x >> 8;
     if (!L || !m || page < 0 || page >= L->pages || L->screen[page] < 0) return -1;
-    const uint8_t *b = m + (unsigned)(o->stage - 24) * 0x2000u, *t = m + 0x1Bu * 0x2000u;
+    const uint8_t *b = m + (unsigned)(mm6x_mm5_stage(o->stage)) * 0x2000u, *t = m + 0x1Bu * 0x2000u;   /* [E5] castle stages too */
     for (int i = 0; i < 128 && b[0x0A00 + i] != 0xFF; ++i) {
         int c = b[0x0B80 + i];
         if (b[0x0A00 + i] == (uint8_t)L->screen[page] && b[0x0A80 + i] == (x & 255) && b[0x0B00 + i] == y && c < 0xC0 &&

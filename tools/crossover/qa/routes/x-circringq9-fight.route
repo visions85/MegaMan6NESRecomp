@@ -1,0 +1,73 @@
+# args: --mm2-stage wily5-2 --frames 3700
+# env: MM6_WILY5_PAGE=24@20
+# [W5a] Circring Q9 (Wily 2, k 73 page 24): freeze 2271, mode 5 + fade + fill, fight 2408 (lap, a bomb every 60 f, the
+# dive at 2663); boss hp poked to 1 at 2650, jump-shots from the floor hit the open eye in the dive (kill ~2924), $AD,
+# victory, teleport, then Wily 3. Player hp held.
+300 START
+305 -
+600 START
+605 -
+900 A
+905 -
+1200 START
+1205 -
+1500 UP
+1505 -
+1530 LEFT
+1535 -
+1600 START
+1605 -
+2400 HOLD 03E5 1B
+2400 HOLD 00A9 09
+2650 POKE 03ED 00
+2700 A
+2710 B
+2714 -
+2724 A
+2734 B
+2738 -
+2748 A
+2758 B
+2762 -
+2772 A
+2782 B
+2786 -
+2796 A
+2806 B
+2810 -
+2820 A
+2830 B
+2834 -
+2844 A
+2854 B
+2858 -
+2868 A
+2878 B
+2882 -
+2892 A
+2902 B
+2906 -
+2916 A
+2926 B
+2930 -
+2940 A
+2950 B
+2954 -
+2964 A
+2974 B
+2978 -
+2988 A
+2998 B
+3002 -
+3012 A
+3022 B
+3026 -
+3036 A
+3046 B
+3050 -
+3060 A
+3070 B
+3074 -
+3084 A
+3094 B
+3098 -

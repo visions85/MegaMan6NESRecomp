@@ -1,5 +1,6 @@
 /* Mega Man 5 stages in the crossover (crossover stages 24-31 = MM5 stage
- * 0-7: gravity wave stone gyro star charge napalm crystal).
+ * 0-7: gravity wave stone gyro star charge napalm crystal; [S5] 68-75 = MM5
+ * stages $08-$0F: Dark Man 1-4, Wily 1-4; s = mm6x_mm5_stage(k) everywhere).
  *
  * MM5 runs MM4's engine and stage format at other addresses
  * (tools/crossover/mm5/MM5_ENEMIES_0-3.md 1.13), so this is
@@ -33,6 +34,23 @@
  *   player's sprites behind the BG while he overlaps one, as MM5's 1B:$9795),
  *   water $8; Star Man's whole stage is water (MM5 runs the player's gravity 1
  *   frame in 3 there, 1B:$96E5).
+ * - [S5] The castle (tools/crossover/mm5/MM5_ENDGAME_STAGES.md section 1, 6.2):
+ *   rooms, layouts, spawns and the start CHR / palette come from the stage's
+ *   own bank, its blocks / metatiles / tiles / attributes from bank F:$D4C2[s]
+ *   (DM4 reads bank 8, W4 bank $0E), and Wily 3's screens 8-15 (the refight
+ *   arenas) from bank F:$D793[screen] (0-7: each Robot Master's own boss room;
+ *   fixed $D758 / $D17D test stage $0E). Room walk: Wily 1's junk rooms after
+ *   its boss pair are dropped (the walk ends at the pair); Dark Man 4 has a lone
+ *   boss room (room 3, no corridor, no MM6 doors); rooms right after the boss
+ *   room up to a $00 descriptor are appended as pages of their own (Wily 4's
+ *   room 6, the cage and the collapse, reached by player state $1C in MM5,
+ *   1B:$8B64). Wily 3 has no boss pair: its pages are room 0 (screens 0-2,
+ *   walked) and every teleporter pad destination of 1B:$8FBB ([screen, room,
+ *   x, y] per pad drawn from Wily 3's own bank: the hub, the Wily Press), one
+ *   locked page each, in screen order; nothing scrolls between them
+ *   (mm6_wily5.c's pad stand-in and the H5 step move the player). The eight
+ *   arenas (screens 8-15) are not converted: they are the Robot Master stages'
+ *   boss rooms (H5: play them as guests, as mm6_wily4h.c does for MM4).
  * Runtime state is in RAM or in the "mm6.crossover5" savestate record. */
 #include "mm6_crossover.h"
 #include "mm6_crossover5.h"
@@ -79,6 +97,13 @@ const uint8_t *mm6_crossover_mm5(void) { return s_mm5; }
 static const uint8_t *m5(unsigned b, unsigned a) { return s_mm5 + b * 0x2000u + (a & 0x1FFFu); }
 #define SB(s) ((unsigned)(s))
 static uint8_t fixed(unsigned a) { return s_mm5[(a >= 0xE000 ? 0x1Fu : 0x1Eu) * 0x2000u + (a & 0x1FFFu)]; }
+/* [S5] the bank of a screen's blocks, metatiles, tiles and attributes ($27): F:$D4C2[stage]; Wily 3
+ * ($0E, fixed $D758) per screen from F:$D793[screen] (its arenas 8-15: the Robot Master banks) */
+#define W3_STAGE 0x0E
+static unsigned TB(int s, unsigned screen)
+{
+    return s == W3_STAGE && screen < 16 ? fixed(0xD793u + screen) : fixed(0xD4C2u + (unsigned)s);
+}
 static const uint8_t *chr1k(unsigned bank) { return s_mm5 + MM5_PRG_SIZE + (bank & 0xFFu) * 0x400u; }
 
 /* ---- stage analysis ------------------------------------------------------ */
@@ -86,7 +111,9 @@ static const uint8_t *chr1k(unsigned bank) { return s_mm5 + MM5_PRG_SIZE + (bank
 #define NSCR 96
 typedef struct {
     uint8_t desc[NROOMS], parm[NROOMS], first[NROOMS], reach[NROOMS], parent[NROOMS], keep[NROOMS];
-    int nrooms, d1;                     /* rooms 0..d1+1 (corridor d1, boss room d1+1) */
+    int nrooms, d1;                     /* rooms 0..nrooms-1 (corridor d1, boss room d1+1) */
+    int boss;                           /* [S5] the boss room (d1 + 1; Dark Man 4: its lone boss room, d1 = -1) */
+    int after;                          /* [S5] rooms boss+1 .. nrooms-1 come after the boss room (Wily 4's room 6) */
     int nwarp;
     struct { uint8_t screen, dir, dest, room; } warp[16];
     uint8_t room_of[NSCR];
@@ -103,8 +130,15 @@ static int rooms(int s, Rooms *S)
     S->d1 = -1;
     for (int r = 1; r < NROOMS && S->d1 < 0; ++r)
         if ((*m5(SB(s), 0xA968u + (unsigned)r) & 0x80) && (*m5(SB(s), 0xA967u + (unsigned)r) & 0x80) && *m5(SB(s), 0xA950u + (unsigned)r)) S->d1 = r - 1;
-    if (S->d1 < 1) return 0;
-    S->nrooms = S->d1 + 2;
+    if (S->d1 >= 1) S->boss = S->d1 + 1;
+    else if (s >= 8) {                                    /* [S5] Dark Man 4: a lone boss room, no corridor */
+        S->d1 = -1;
+        for (int r = 1; r < NROOMS && !S->boss; ++r)
+            if ((*m5(SB(s), 0xA968u + (unsigned)r) & 0x80) && *m5(SB(s), 0xA950u + (unsigned)r)) S->boss = r;
+        if (!S->boss) return 0;
+    } else return 0;
+    S->nrooms = S->boss + 1;
+    while (s >= 8 && S->nrooms < NROOMS && *m5(SB(s), 0xA950u + (unsigned)S->nrooms)) ++S->nrooms, ++S->after;   /* [S5] */
     int screen = 0;
     for (int i = 0; i < S->nrooms; ++i) {
         S->desc[i] = *m5(SB(s), 0xA950u + (unsigned)i);
@@ -134,7 +168,7 @@ static int rooms(int s, Rooms *S)
         for (int i = 0; i < nn; ++i)
             if (!S->reach[nx[i]] && S->desc[nx[i]]) { S->reach[nx[i]] = 1; S->parent[nx[i]] = (uint8_t)c; q[qt++] = (uint8_t)nx[i]; }
     }
-    for (int i = 0; i < S->nrooms; ++i) S->keep[i] = S->reach[i];
+    for (int i = 0; i < S->nrooms; ++i) S->keep[i] = S->reach[i] || (i > S->boss && S->desc[i]);   /* [S5] (after the boss: kept) */
     return 1;
 }
 
@@ -148,31 +182,39 @@ static int dead_end(const Rooms *S, int c)
     return 1;
 }
 
-static M4Layout s_lay[8];
-static uint8_t s_have[8];
-static int8_t s_page_of[8][NSCR];       /* MM6 page of each MM5 screen, -1 = not converted */
-static uint8_t s_chr0[8][0x1000];       /* the start BG CHR (R0, R1) */
-static uint8_t s_pal0[8][16];
-static uint8_t s_cand[8][2][16], s_ncand[8][2];   /* R0 / R1 banks the stage shows (CHR-RAM "ours" test) */
-static int8_t s_door_row[8];
+#define NST5 16                         /* [S5] MM5 stages 0-15 (the Robot Masters, then the castle) */
+static M4Layout s_lay[NST5];
+static uint8_t s_have[NST5];
+static int8_t s_page_of[NST5][NSCR];    /* MM6 page of each MM5 screen, -1 = not converted */
+static uint8_t s_chr0[NST5][0x1000];    /* the start BG CHR (R0, R1) */
+static uint8_t s_pal0[NST5][16];
+static uint8_t s_cand[NST5][2][16], s_ncand[NST5][2];   /* R0 / R1 banks the stage shows (CHR-RAM "ours" test) */
+static int8_t s_door_row[NST5];
 
-const M4Layout *mm6x5_layout(int s) { return s >= 0 && s < 8 && s_have[s] ? &s_lay[s] : NULL; }
+const M4Layout *mm6x5_layout(int s) { return s >= 0 && s < NST5 && s_have[s] ? &s_lay[s] : NULL; }
 const uint8_t *mm6x5_chr(int s) { return s_chr0[s]; }
 const uint8_t *mm6x5_palette(int s) { return s_pal0[s]; }
-int mm6x5_door_row(int s) { return s >= 0 && s < 8 ? s_door_row[s] : -1; }
-int mm6x5_door_top(int s) { return s >= 0 && s < 8 && s_door_row[s] > 0 ? (s_door_row[s] - 1) * 16 : -1; }
+int mm6x5_door_row(int s) { return s >= 0 && s < NST5 ? s_door_row[s] : -1; }
+int mm6x5_door_top(int s) { return s >= 0 && s < NST5 && s_door_row[s] > 0 ? (s_door_row[s] - 1) * 16 : -1; }
+int mm6x5_block_bank(int s, int screen) { return s_mm5 && s >= 0 && s < NST5 && screen >= 0 && screen < NSCR ? (int)TB(s, (unsigned)screen) : -1; }
 
-int mm6x5_cell(int s, int page, int x16, int y16, uint8_t tiles[4], uint8_t *pal)
+/* [S5] MM5 screen `screen` of stage s, cell (x16, y16): layout from the stage bank, the rest from TB */
+int mm6x5_screen_cell(int s, int screen, int x16, int y16, uint8_t tiles[4], uint8_t *pal)
 {
-    if (s < 0 || s > 7 || page < 0 || page >= s_lay[s].pages || x16 < 0 || x16 > 15 || y16 < 0 || y16 > 15) return -1;
-    unsigned screen = (unsigned)(uint8_t)s_lay[s].screen[page];
-    uint8_t layout = *m5(SB(s), 0xA900u + screen);
-    uint8_t blk = *m5(SB(s), 0xB600u + layout * 64u + (unsigned)(y16 >> 1) * 8u + (unsigned)(x16 >> 1));
-    uint8_t mt = *m5(SB(s), 0xB200u + blk * 4u + (unsigned)(y16 & 1) * 2u + (unsigned)(x16 & 1));
-    if (tiles) for (int t = 0; t < 4; ++t) tiles[t] = *m5(SB(s), 0xAD00u + 0x100u * (unsigned)t + mt);
-    uint8_t attr = *m5(SB(s), 0xB100u + mt);
+    if (!s_mm5 || s < 0 || s >= NST5 || screen < 0 || screen >= NSCR || x16 < 0 || x16 > 15 || y16 < 0 || y16 > 15) return -1;
+    unsigned tb = TB(s, (unsigned)screen);
+    uint8_t layout = *m5(SB(s), 0xA900u + (unsigned)screen);
+    uint8_t blk = *m5(tb, 0xB600u + layout * 64u + (unsigned)(y16 >> 1) * 8u + (unsigned)(x16 >> 1));
+    uint8_t mt = *m5(tb, 0xB200u + blk * 4u + (unsigned)(y16 & 1) * 2u + (unsigned)(x16 & 1));
+    if (tiles) for (int t = 0; t < 4; ++t) tiles[t] = *m5(tb, 0xAD00u + 0x100u * (unsigned)t + mt);
+    uint8_t attr = *m5(tb, 0xB100u + mt);
     if (pal) *pal = attr & 3;
     return attr >> 4;
+}
+int mm6x5_cell(int s, int page, int x16, int y16, uint8_t tiles[4], uint8_t *pal)
+{
+    if (s < 0 || s >= NST5 || page < 0 || page >= s_lay[s].pages) return -1;
+    return mm6x5_screen_cell(s, (uint8_t)s_lay[s].screen[page], x16, y16, tiles, pal);
 }
 
 static void add_exit(M4Obj *o, int kind, int dest)
@@ -208,6 +250,46 @@ static const uint8_t *cp_record(unsigned rec)      /* bank $0B $8194/$81A8 */
     return p >= 0x8000 && p < 0xA000 ? m5(0x0B, p) : NULL;
 }
 
+
+/* [S5] Wily 3: room 0 walked, then one locked page per teleporter pad destination (1B:$8FBB, 4 bytes per
+ * pad: screen, room, x, landing y) drawn from Wily 3's own blocks (the hub, the Wily Press), in screen order.
+ * The arenas (the destinations drawn from a Robot Master's bank, F:$D793) are not converted: they are the
+ * Robot Master stages' own boss rooms (as MM4's Wily 3 refights, mm6_wily4h.c, play in the Robot Master
+ * stage as a guest), and eight more banks' metatiles do not fit one MM6 TSA (256 16x16). */
+static int build_w3(int s, const Rooms *S, M4Layout *L)
+{
+    int sc[NSCR], room[NSCR], n = 0;
+    for (int k = 0; k < nscreens(S->desc[0]); ++k) { sc[n] = S->first[0] + k; room[n++] = 0; }
+    int walked = n;
+    for (unsigned i = 0; i < 64; ++i) {
+        const uint8_t *d = m5(0x1B, 0x8FBBu + 4u * i);
+        if (d[1] >= S->nrooms || !S->desc[d[1]] || d[0] >= 16) break;   /* (the table after it: 1B:$8FE3) */
+        if (TB(s, d[0]) != TB(s, 0)) continue;           /* an arena */
+        int dup = 0;
+        for (int j = 0; j < n; ++j) dup |= sc[j] == d[0];
+        if (dup || n >= M4_MAX_PAGES) continue;
+        int at = n++;
+        while (at > walked && sc[at - 1] > d[0]) { sc[at] = sc[at - 1]; room[at] = room[at - 1]; --at; }
+        sc[at] = d[0]; room[at] = d[1];
+    }
+    for (int p = 0; p < n; ++p) {
+        L->screen[p] = (int8_t)sc[p]; L->section[p] = (int8_t)room[p];
+        s_page_of[s][sc[p]] = (int8_t)p;
+        if (sc[p] < 64) L->page_of[sc[p]] = (int8_t)p;
+    }
+    L->pages = n;
+    L->door_page = -1;
+    for (int p = 0; p < n; ++p) {
+        if (L->nobj >= M4_MAX_OBJS) return 0;
+        int horiz = p < walked && walked > 1, first = p == 0, last = p == walked - 1;
+        if (horiz && !first && !last) continue;
+        M4Obj *o = &L->obj[L->nobj++];
+        o->page = (uint8_t)p; o->x = !horiz ? 0x80 : first ? 0x40 : 0xC0;
+        o->flags = !horiz ? 0 : first ? 1 : 2;
+    }
+    return 1;
+}
+
 static int build_stage(int s)
 {
     Rooms S;
@@ -216,8 +298,10 @@ static int build_stage(int s)
     memset(L, 0, sizeof *L);
     memset(L->page_of, -1, sizeof L->page_of);
     memset(s_page_of[s], -1, sizeof s_page_of[s]);
-    const int d1 = S.d1, a = d1 - 1;
-    if (a < 0 || !S.reach[a] || !S.reach[d1] || !S.reach[d1 + 1]) return 0;
+    const int d1 = S.d1, a = d1 >= 0 ? d1 - 1 : -1, boss = S.boss;   /* [S5] DM4: no corridor (d1, a = -1) */
+    const int8_t *page_of = s_page_of[s];
+    if (s == W3_STAGE) { if (!build_w3(s, &S, L)) return 0; goto tables; }
+    if ((d1 >= 0 && (a < 0 || !S.reach[a] || !S.reach[d1])) || !S.reach[boss]) return 0;
     /* the screens of each room (long rooms lose repeated screens below) */
     uint8_t scr[NROOMS][32]; int ns[NROOMS], total = 0;
     for (int i = 0; i < S.nrooms; ++i) {
@@ -226,7 +310,7 @@ static int build_stage(int s)
         if (S.keep[i]) total += ns[i];
     }
     for (int i = S.nrooms - 1; i >= 0 && total > M4_MAX_PAGES; --i)
-        if (S.keep[i] && i != a && i != d1 && i != d1 + 1 && i != 0 && dead_end(&S, i)) {
+        if (S.keep[i] && i != a && i != d1 && i < boss && i != 0 && dead_end(&S, i)) {
             S.keep[i] = 0; total -= ns[i]; L->dropped += ns[i];
         }
     /* a screen with the layout of the one before it, inside a horizontal room
@@ -234,7 +318,7 @@ static int build_stage(int s)
     while (total > M4_MAX_PAGES) {
         int best = -1, bn = 0;
         for (int i = 0; i < S.nrooms; ++i) {
-            if (!S.keep[i] || !(S.desc[i] & 0x20) || i >= d1) continue;
+            if (!S.keep[i] || !(S.desc[i] & 0x20) || (d1 >= 0 && i >= d1) || i >= boss) continue;
             int n = 0;
             for (int k = 1; k + 1 < ns[i]; ++k) n += *m5(SB(s), 0xA900u + scr[i][k]) == *m5(SB(s), 0xA900u + scr[i][k - 1]);
             if (n > bn) { bn = n; best = i; }
@@ -246,8 +330,10 @@ static int build_stage(int s)
         --ns[best]; --total; ++L->dropped;
     }
     int order[NROOMS], no = 0;
-    for (int i = 0; i < S.nrooms; ++i) if (S.keep[i] && ns[i] && i != a && i != d1 && i != d1 + 1) order[no++] = i;
-    order[no++] = a; order[no++] = d1; order[no++] = d1 + 1;
+    for (int i = 0; i < boss; ++i) if (S.keep[i] && ns[i] && i != a && i != d1) order[no++] = i;
+    if (a >= 0) { order[no++] = a; order[no++] = d1; }
+    order[no++] = boss;
+    for (int i = boss + 1; i < S.nrooms; ++i) if (S.keep[i] && ns[i]) order[no++] = i;   /* [S5] after the boss room */
     for (int o = 0; o < no; ++o)
         for (int k = 0; k < ns[order[o]]; ++k) {
             int sc = scr[order[o]][k];
@@ -256,9 +342,8 @@ static int build_stage(int s)
             if (sc < 64) L->page_of[sc] = (int8_t)L->pages;
             ++L->pages;
         }
-    const int8_t *page_of = s_page_of[s];
-    L->door_page = page_of[room_last(&S, a)];
-    if (L->door_page < 0) return 0;
+    L->door_page = a >= 0 ? page_of[room_last(&S, a)] : -1;   /* [S5] DM4: no MM6 doors */
+    if (a >= 0 && L->door_page < 0) return 0;
     /* scroll objects: one per page of a vertical room / single screen; first
      * (x $40, may scroll right) and last (x $C0, may scroll left) of a horizontal one */
     int obj_first[NSCR], obj_last[NSCR];
@@ -273,7 +358,7 @@ static int build_stage(int s)
             M4Obj *ob = &L->obj[L->nobj];
             ob->page = (uint8_t)page_of[sc]; ob->x = !horiz ? 0x80 : k == 0 ? 0x40 : 0xC0;
             ob->flags = !horiz ? 0 : k == 0 ? 1 : 2;
-            ob->door = c == d1 ? 2 : c == d1 + 1 ? 3 : (c == a && k == n - 1) ? 1 : 0;
+            ob->door = d1 < 0 ? 0 : c == d1 ? 2 : c == boss ? 3 : (c == a && k == n - 1) ? 1 : 0;
             obj_first[sc] = obj_last[sc] = L->nobj++;
         }
     }
@@ -281,15 +366,15 @@ static int build_stage(int s)
      * the previous one (vertical); warps */
     for (int o = 0; o < no; ++o) {
         int c = order[o], n = ns[c], d = dir_in(S.desc[c]);
-        int f = scr[c][0], l = scr[c][n - 1];
+        int l = scr[c][n - 1];
         if (!(S.desc[c] & 0x20) || n == 1)
             for (int k = 0; k + 1 < n && (d == 'U' || d == 'D'); ++k) {
                 int sc = scr[c][k], sn = scr[c][k + 1];
                 exit_to(&L->obj[obj_last[sc]], d, page_of[sc], page_of[sn]);
                 exit_to(&L->obj[obj_first[sn]], d == 'U' ? 'D' : 'U', page_of[sn], page_of[sc]);
             }
-        (void)f;
-        if (c + 1 < S.nrooms && S.keep[c + 1] && ns[c + 1] && dir_in(S.desc[c + 1]) && c != a && c != d1 && c != d1 + 1) {
+        int door_pair = d1 >= 0 && (c == a || c == d1);   /* the MM6 doors scroll these */
+        if (c + 1 < S.nrooms && S.keep[c + 1] && ns[c + 1] && dir_in(S.desc[c + 1]) && !door_pair && c < boss) {
             int nd = dir_in(S.desc[c + 1]), nf = scr[c + 1][0];
             if (obj_last[l] >= 0) exit_to(&L->obj[obj_last[l]], nd, page_of[l], page_of[nf]);
             if (nd != 'R' && obj_first[nf] >= 0) exit_to(&L->obj[obj_first[nf]], nd == 'U' ? 'D' : 'U', page_of[nf], page_of[l]);
@@ -319,6 +404,7 @@ static int build_stage(int s)
                 L->screen[p] = (int8_t)keep;
             }
         }
+tables:
     /* checkpoints: bank $17 $9169 + 6 s + 3 cp = [screen, room, record] */
     for (int cp = 0; cp < 2; ++cp) {
         int sc = *m5(0x17, 0x9169u + 6u * (unsigned)s + 3u * (unsigned)cp);
@@ -328,7 +414,7 @@ static int build_stage(int s)
      * shutter's bottom cell (column 30 = x16 15); MM5's shutters are 3 cells */
     unsigned ppu = (unsigned)fixed(0xD231u + 8u * (unsigned)s) << 8 | fixed(0xD232u + 8u * (unsigned)s);
     int bottom = (int)((ppu & 0x3FFu) >> 6);
-    s_door_row[s] = (int8_t)(bottom >= 3 && bottom < 15 ? bottom - 2 : -1);
+    s_door_row[s] = (int8_t)(L->door_page >= 0 && bottom >= 3 && bottom < 15 ? bottom - 2 : -1);
     /* the start BG CHR and palette */
     unsigned r0 = *m5(SB(s), 0xA980), r1 = *m5(SB(s), 0xA981);
     memcpy(s_chr0[s], chr1k(r0 & 0xFE), 0x800);
@@ -369,7 +455,7 @@ int mm6x5_build(void)
 {
     if (!s_mm5) return 0;
     int any = 0;
-    for (int s = 0; s < 8; ++s) {
+    for (int s = 0; s < NST5; ++s) {
         s_have[s] = (uint8_t)build_stage(s);
         if (!s_have[s]) fprintf(stderr, "[crossover] MM5 stage %d: layout does not fit MM6\n", s);
         if (s_have[s] && getenv("MM6X_LAYOUT")) {           /* QA: the page / object plan */
@@ -432,7 +518,7 @@ static void put_bg(int i, uint8_t c) { s_rt.pal[i] = c & 0x3F; W(0x0360 + i, c &
  * a new room or a restart does too. */
 void mm6x5_bg_row(int k, int row, const uint8_t c[3])
 {
-    if (!s_rt.valid || s_rt.stage != k - 24) return;
+    if (!s_rt.valid || s_rt.stage != mm6x_mm5_stage(k)) return;
     if (!c) { s_rt.valid = 0; return; }                   /* NULL: the room's own colours back next frame */
     if (row < 0 || row > 3) return;
     s_rt.prog[row] = 0;
@@ -443,10 +529,33 @@ void mm6x5_bg_row(int k, int row, const uint8_t c[3])
  * Charge's drop into the train, 1B:$8606), kept in our record from then on. 1 = applied. */
 int mm6x5_bg_set(int k, const uint8_t c[16], int r1)
 {
-    if (!s_rt.valid || s_rt.stage != k - 24) return 0;
+    if (!s_rt.valid || s_rt.stage != mm6x_mm5_stage(k)) return 0;
     for (int i = 0; i < 16; ++i) put_bg(i, c[i]);
     if (r1 >= 0) s_rt.r1 = (uint8_t)r1;
     W(0x46, 1);
+    return 1;
+}
+/* [W5b] BG CHR banks set by boss code (MM5 writes $EA / $EB and the CHR-anim program $05D0 itself: Wily
+ * Machine 5 04:$A021 / $A025 / $A029, the capsule 04:$A32A / $A32E; W5a's Big Pets / Circring Q9 likewise):
+ * r0 / r1 < 0 keep the bank, chr_prog < 0 keeps the program (0 = off). The banks become candidates of the
+ * stage (put_chr's "CHR-RAM holds ours" test), kept in our record from then on. 1 = applied. */
+int mm6x5_bg_chr(int k, int r0, int r1, int chr_prog)
+{
+    int s = mm6x_mm5_stage(k);
+    if (!s_rt.valid || s < 0 || s_rt.stage != s) return 0;
+    if (r0 >= 0) { cand(s, 0, (unsigned)r0); s_rt.r0 = (uint8_t)r0; }
+    if (r1 >= 0) { cand(s, 1, (unsigned)r1); s_rt.r1 = (uint8_t)r1; }
+    if (chr_prog >= 0) {
+        if (chr_prog & 0x80) cand_prog(s, (unsigned)chr_prog);
+        s_rt.chr_prog = (uint8_t)chr_prog; s_rt.chr_phase = s_rt.chr_tick = 0;
+    }
+    return 1;
+}
+/* [W5b] a BG palette-animation program on row `row` (MM5 $05F0 + row: the final scene's $9A on row 3, 1B:$8BE8) */
+int mm6x5_bg_anim(int k, int row, int prog)
+{
+    if (!s_rt.valid || s_rt.stage != mm6x_mm5_stage(k) || row < 0 || row > 3) return 0;
+    s_rt.prog[row] = (uint8_t)prog; s_rt.phase[row] = s_rt.tick[row] = 0;
     return 1;
 }
 static void put_spr(void)
@@ -552,17 +661,18 @@ static int pal_shown(void)
     return 1;
 }
 
+static int room_key(int s, int page) { return s_lay[s].section[page]; }
 void mm6x5_frame(int k)
 {
-    int s = k - 24;
+    int s = mm6x_mm5_stage(k);            /* [S5] 0-15 */
     mm6x4_layer_frame(k);                 /* [F5] the split layer an MM5 AI asked for (mm6_layer4.c) */
-    if (s < 0 || s > 7 || !s_have[s] || cyc_mod_isolated() || R(0x51) != 0) return;
+    if (s < 0 || s >= NST5 || !s_have[s] || cyc_mod_isolated() || R(0x51) != 0) return;
     /* in play: a scroll object, or the player (MM6 types 3 / 4); not on the weapon-get screen */
     if ((R(0x03A0 + 0x16) != 0x80 && R(0x03A0) != 0x03 && R(0x03A0) != 0x04) || R(0x0698)) { s_rt.valid = 0; return; }
     int page = page_now(s);
     if (page < 0) return;
     const M4Layout *L = &s_lay[s];
-    int room = L->section[page];
+    int room = room_key(s, page);
     int cam = (uint8_t)L->screen[page] * 256 + R(0x56);
     /* (re)start: MM6 loaded the stage palette over ours */
     if (!s_rt.valid || s_rt.stage != s || !pal_shown()) {
@@ -589,9 +699,9 @@ void mm6x5_frame(int k)
         for (int i = 0; i < 16; ++i) W(0x0360 + i, s_rt.pal[i]);
         /* sprite rows 2-3: fixed $D4B2 until a record sets them */
         for (int i = 0; i < 3; ++i) { s_rt.spr[i] = fixed(0xD4B2u + 9u + (unsigned)i) & 0x3F; s_rt.spr[3 + i] = fixed(0xD4B2u + 13u + (unsigned)i) & 0x3F; }
-        room_hook(s, L->section[from]);
+        room_hook(s, room_key(s, from));
         for (int p = from; p <= page; ++p) {
-            if (p > from && L->section[p] != L->section[p - 1]) room_hook(s, L->section[p]);
+            if (p > from && room_key(s, p) != room_key(s, p - 1)) room_hook(s, room_key(s, p));
             if (p < page) commands_on(s, (uint8_t)L->screen[p], 0, 255);
         }
         commands_on(s, (uint8_t)L->screen[page], 0, R(0x56) + 255 > 255 ? 255 : R(0x56) + 255);
@@ -649,7 +759,7 @@ void mm6x5_frame(int k)
 void mm6x5_sprites(void)
 {
     int k = mm6_crossover_current();
-    if (k < 24 || !s_rt.valid || !s_rt.behind || s_rt.stage != k - 24 || cyc_mod_isolated() || R(0x51) != 0) return;
+    if (mm6x_mm5_stage(k) < 0 || !s_rt.valid || !s_rt.behind || s_rt.stage != mm6x_mm5_stage(k) || cyc_mod_isolated() || R(0x51) != 0) return;
     int cx = (R(0x046F) << 8 | R(0x0486)) - (R(0x57) << 8 | R(0x56)), cy = R(0x04CB);
     for (int i = R(0x06F1) & 0xFC; i < 256; i += 4) {
         int y = R(0x0200 + i) + 1, x = R(0x0203 + i);

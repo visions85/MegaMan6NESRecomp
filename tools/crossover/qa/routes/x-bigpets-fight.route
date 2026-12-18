@@ -1,0 +1,39 @@
+# args: --mm2-stage wily5-1 --frames 3800
+# env: MM6_WILY5_PAGE=27@20
+# [W5a] Big Pets (Wily 1, k 72 page 27): freeze ~2271, mode 7 + fade + fill, fight 2408. [G2] a real kill, no
+# MM6_W5A_KILL and no player hp hold: walk left, shoot the lower block (2523), jump onto it as it arrives (2530) and
+# ride it; from it shoot the upper block (2599), jump onto that one as it comes (2608), ride it out and back, jump
+# from it and shoot the open eye (boss hp poked to 1 at 2690; hit 2742) -> $AD (strobe 2869, victory 2997), boss
+# down, the Wily map, Wily 2 (stage 73).
+300 START
+305 -
+600 START
+605 -
+900 A
+905 -
+1200 START
+1205 -
+1500 UP
+1505 -
+1530 LEFT
+1535 -
+1600 START
+1605 -
+2400 HOLD 00A9 09
+2410 LEFT
+2480 -
+2482 RIGHT
+2483 -
+2490 B
+2494 -
+2530 A
+2550 -
+2562 B
+2566 -
+2608 A
+2630 -
+2690 POKE 03ED 00
+2708 A
+2720 A+B
+2724 A
+2732 -

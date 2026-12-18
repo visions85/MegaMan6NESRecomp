@@ -1,0 +1,19 @@
+# args: --mm2-stage bright --frames 13800
+# env: MM6_SCENE5=ending MM6_SCENE5_AT=2400
+# [C5] MM5's ending (bank $0E A000, mm6_ending5.c): desert and saucer, Mega Man's walk, cast roll, staff,
+# PRESENTED BY CAPCOM, then MM6's stage select on the MM5 page (~13680). Pixel-identical to the MM5 recomp
+# ($30=$23 and $2D=0 poked at 2300) from 2437 to 13680 (MM5 frame = ours - 153; MM5 holds its last screen).
+300 START
+305 -
+600 START
+605 -
+900 A
+905 -
+1200 START
+1205 -
+1500 UP
+1505 -
+1530 LEFT
+1535 -
+1600 START
+1605 -

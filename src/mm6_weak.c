@@ -257,3 +257,38 @@ int mm6_weak_mm1x_hit(int boss, uint8_t v)
     }
     return w >= 5 && w <= 0xC && b->pick[5] == w;
 }
+
+/* [D5a] Mega Man 5's endgame bosses (mm6_boss5w.h B5W_*: 0-3 Dark Man 1-4, 4 Big Pets, 5 Circring Q9, 6 Wily
+ * Press, 7 Wily Machine 5, 8 Wily Capsule), the same idea as MM4's castle: the MM5 column is the first bold
+ * (best) MM5 weapon (Beat 42 / Super Arrow 41 are MM5 weapons too); every MM5 weapon keeps MM5's own damage
+ * (bank w $A800 rows, Beat bank $0C, read at run time: mm6_boss5w.c b5w_shot_dmg). The other five are themed
+ * picks (MM5_ENDGAME_BOSSES.md 6.1, approved by the user 2026-12-17); `dmg` is kept above the target's buster
+ * entry and below its best MM5 entry (the capsule: no room, so it equals the best, 2). Each boss worker checks
+ * its row reaches the weak point in the room and reports a swap. */
+static const Weak k_mm5x[9] = {
+    [0] = {{45, 4, 11, 24, 34, 0x7}, 2},   /* Dark Man 1     Ice Bubble Gemini Rain *Water/Beat Blizzard */
+    [1] = {{47, 7, 10, 29, 42, 0xB}, 2},   /* Dark Man 2     Fire Metal Magnet Dive *Beat Tomahawk ([final] Fire Storm for Hyper Bomb: its fuse rarely met him, the user asked for a reliable pick) */
+    [2] = {{43, 2, 16, 27, 42, 0x6}, 2},   /* Dark Man 3     Cutter Air Shadow Ring *Beat Wind */
+    [3] = {{46, 8, 12, 28, 42, 0xA}, 2},   /* Dark Man 4     Bomb Crash Hard Dust *Beat Knight */
+    [4] = {{48, 7, 11, 26, 40, 0xC}, 3},   /* Big Pets       Thunder Metal Gemini Pharaoh *Crystal Centaur */
+    [5] = {{43, 2, 10, 27, 36, 0xB}, 3},   /* Circring Q9    Cutter Air Magnet Ring *Gyro Tomahawk */
+    [6] = {{48, 7, 10, 26, 37, 0xB}, 3},   /* Wily Press     Thunder Metal Magnet Pharaoh *Star Tomahawk ([G3] Magnet for Hard Knuckle: the fist never reached the head) */
+    [7] = {{43, 7,  9, 29, 41, 0x5}, 3},   /* Wily Machine 5 Cutter Metal Needle Dive *Arrow Yamato */
+    [8] = {{48, 7, 10, 29, 42, 0xC}, 2},   /* Wily Capsule   Thunder Metal Magnet Dive *Beat Centaur */
+};
+int mm6_weak_mm5x_pick(int boss, int g)
+{
+    return boss >= 0 && boss < 9 && g >= 1 && g <= 6 ? k_mm5x[boss].pick[g - 1] : 0;
+}
+int mm6_weak_mm5x_dmg(int boss) { return boss >= 0 && boss < 9 ? k_mm5x[boss].dmg : 0; }
+int mm6_weak_mm5x_hit(int boss, uint8_t v)
+{
+    if (boss < 0 || boss >= 9) return 0;
+    const Weak *b = &k_mm5x[boss];
+    int w = v >> 4;
+    if (w == 0xE) {
+        int k = mm6_weapons_selected(), g = game_of(k);
+        return g && g != 5 && b->pick[g - 1] == k;
+    }
+    return w >= 5 && w <= 0xC && b->pick[5] == w;
+}

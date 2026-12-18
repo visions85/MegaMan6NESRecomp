@@ -71,9 +71,11 @@ int b2w_part_themed(uint8_t type, uint8_t v);   /* [A] mm6_boss2w.c (its header 
 #include "mm6_enemies3x.h"
 #include "mm6_enemies4x.h"
 #include "mm6_enemies1x.h"
+#include "mm6_enemies5x.h"   /* [D5a] MM5 endgame kinds */
 #include "mm6_music.h"
 #include "cyc_mod.h"
 #include "cyc_core.h"
+#include "cyc_render.h"   /* [G1] cyc_render_nametable (en_put_cell) */
 #include "mod_function_hooks.h"
 #include "mod_savestate.h"
 #include <stdio.h>
@@ -88,6 +90,7 @@ static const uint8_t k_types[30] = {0xF4, 0xF5, 0xF6, 0xF7, 0xF8, 0xF9, 0xFA, 0x
                       : mm6x_is_wily2(k) ? MM6X_WILY2_ENEMIES + 2u * (unsigned)((k) - MM6X_WILY2_FIRST) \
                       : mm6x_is_mm4x(k) ? MM6X_MM4X_ENEMIES + 2u * (unsigned)((k) - MM6X_MM4X_FIRST) \
                       : mm6x_is_wily1(k) ? MM6X_WILY1_ENEMIES + 2u * (unsigned)((k) - MM6X_WILY1_FIRST) \
+                      : mm6x_is_mm5x(k) ? MM6X_MM5X_ENEMIES + 2u * (unsigned)((k) - MM6X_MM5X_FIRST) \
                       : (k) < 8 ? 128u + 2u * (unsigned)(k) : (k) < 16 ? 230u + 2u * (unsigned)((k) - 8) \
                       : (k) < 24 ? MM6X_MM4_ENEMIES + 2u * (unsigned)((k) - 16) : (k) < 32 ? MM6X_MM5_ENEMIES + 2u * (unsigned)((k) - 24) \
                       : MM6X_MM1_ENEMIES + 2u * (unsigned)((k) - 32))
@@ -244,21 +247,21 @@ static WilyData s_wily[NWILY];
 /* [S3] MM3's endgame stages (44-54): mm6_enemies3x.c, built at install like the MM2 Wily stages */
 static const Mm2Stage *stage_def(int stage)
 {
-    return mm6x_is_wily1(stage) ? mm6_en1x_stage(stage) : mm6x_is_mm4x(stage) ? mm6_en4x_stage(stage) : mm6x_is_mm3x(stage) ? mm6_en3x_stage(stage) : mm6x_is_wily2(stage) ? &s_wily[stage - MM6X_WILY2_FIRST].def : &k_mm2_stage[stage];
+    return mm6x_is_mm5x(stage) ? mm6_en5x_stage(stage) : /* [D5a] */ mm6x_is_wily1(stage) ? mm6_en1x_stage(stage) : mm6x_is_mm4x(stage) ? mm6_en4x_stage(stage) : mm6x_is_mm3x(stage) ? mm6_en3x_stage(stage) : mm6x_is_wily2(stage) ? &s_wily[stage - MM6X_WILY2_FIRST].def : &k_mm2_stage[stage];
 }
 static const Mm2Obj *obj_of(int stage, unsigned i)
 {
-    return mm6x_is_wily1(stage) ? mm6_en1x_obj(stage, i) : mm6x_is_mm4x(stage) ? mm6_en4x_obj(stage, i) : mm6x_is_mm3x(stage) ? mm6_en3x_obj(stage, i) :
+    return mm6x_is_mm5x(stage) ? mm6_en5x_obj(stage, i) : /* [D5a] */ mm6x_is_wily1(stage) ? mm6_en1x_obj(stage, i) : mm6x_is_mm4x(stage) ? mm6_en4x_obj(stage, i) : mm6x_is_mm3x(stage) ? mm6_en3x_obj(stage, i) :
            mm6x_is_wily2(stage) ? &s_wily[stage - MM6X_WILY2_FIRST].obj[i] : &k_mm2_obj[k_mm2_stage[stage].obj + i];
 }
 static const Mm2Room *room_def(int stage, unsigned r)
 {
-    return mm6x_is_wily1(stage) ? mm6_en1x_room(stage, r) : mm6x_is_mm4x(stage) ? mm6_en4x_room(stage, r) : mm6x_is_mm3x(stage) ? mm6_en3x_room(stage, r) :
+    return mm6x_is_mm5x(stage) ? mm6_en5x_room(stage, r) : /* [D5a] */ mm6x_is_wily1(stage) ? mm6_en1x_room(stage, r) : mm6x_is_mm4x(stage) ? mm6_en4x_room(stage, r) : mm6x_is_mm3x(stage) ? mm6_en3x_room(stage, r) :
            mm6x_is_wily2(stage) ? &s_wily[stage - MM6X_WILY2_FIRST].room[r] : &k_mm2_room[k_mm2_stage[stage].room + r];
 }
 static unsigned stage_kind(int stage, unsigned i)
 {
-    return mm6x_is_wily1(stage) ? mm6_en1x_stage_kind(stage, i) : mm6x_is_mm4x(stage) ? mm6_en4x_stage_kind(stage, i) : mm6x_is_mm3x(stage) ? mm6_en3x_stage_kind(stage, i) :
+    return mm6x_is_mm5x(stage) ? mm6_en5x_stage_kind(stage, i) : /* [D5a] */ mm6x_is_wily1(stage) ? mm6_en1x_stage_kind(stage, i) : mm6x_is_mm4x(stage) ? mm6_en4x_stage_kind(stage, i) : mm6x_is_mm3x(stage) ? mm6_en3x_stage_kind(stage, i) :
            mm6x_is_wily2(stage) ? s_wily[stage - MM6X_WILY2_FIRST].kind[i] : k_mm2_stage_kind[k_mm2_stage[stage].kind + i];
 }
 /* the stage's Robot Master row (the Wily stages have none yet: an empty row, body $FF) */
@@ -269,12 +272,12 @@ static const Mm2Boss *boss_def(int stage) { return stage >= 0 && stage < (int)(s
 #define NK_STATIC (sizeof k_mm2_kind / sizeof k_mm2_kind[0])
 #define NF_STATIC (sizeof k_mm2_frame / sizeof k_mm2_frame[0])
 #define NS_STATIC (sizeof k_mm2_spr / sizeof k_mm2_spr[0])
-static const Mm2Kind *KIND(unsigned i) { return i < NK_STATIC ? &k_mm2_kind[i] : i >= MM6_EN1X_KBASE ? mm6_en1x_kind(i) : i >= MM6_EN4X_KBASE ? mm6_en4x_kind(i) : i >= MM6_EN3X_KBASE ? mm6_en3x_kind(i) : mm6_boss2w_kind(i - (unsigned)NK_STATIC); }
-static const Mm2Frame *FRAME(unsigned i) { return i < NF_STATIC ? &k_mm2_frame[i] : i >= MM6_EN1X_FBASE ? mm6_en1x_frame(i) : i >= MM6_EN4X_FBASE ? mm6_en4x_frame(i) : i >= MM6_EN3X_FBASE ? mm6_en3x_frame(i) : mm6_boss2w_frm(i); }
-static const Mm2Spr *SPR(unsigned i) { return i < NS_STATIC ? &k_mm2_spr[i] : i >= MM6_EN1X_SBASE ? mm6_en1x_spr(i) : i >= MM6_EN4X_SBASE ? mm6_en4x_spr(i) : i >= MM6_EN3X_SBASE ? mm6_en3x_spr(i) : mm6_boss2w_spr(i); }
+static const Mm2Kind *KIND(unsigned i) { return i < NK_STATIC ? &k_mm2_kind[i] : i >= MM6_EN5X_KBASE ? mm6_en5x_kind(i) : i >= MM6_EN1X_KBASE ? mm6_en1x_kind(i) : i >= MM6_EN4X_KBASE ? mm6_en4x_kind(i) : i >= MM6_EN3X_KBASE ? mm6_en3x_kind(i) : mm6_boss2w_kind(i - (unsigned)NK_STATIC); }
+static const Mm2Frame *FRAME(unsigned i) { return i < NF_STATIC ? &k_mm2_frame[i] : i >= MM6_EN5X_FBASE ? mm6_en5x_frame(i) : i >= MM6_EN1X_FBASE ? mm6_en1x_frame(i) : i >= MM6_EN4X_FBASE ? mm6_en4x_frame(i) : i >= MM6_EN3X_FBASE ? mm6_en3x_frame(i) : mm6_boss2w_frm(i); }
+static const Mm2Spr *SPR(unsigned i) { return i < NS_STATIC ? &k_mm2_spr[i] : i >= MM6_EN5X_SBASE ? mm6_en5x_spr(i) : i >= MM6_EN1X_SBASE ? mm6_en1x_spr(i) : i >= MM6_EN4X_SBASE ? mm6_en4x_spr(i) : i >= MM6_EN3X_SBASE ? mm6_en3x_spr(i) : mm6_boss2w_spr(i); }
 /* [S3] anims and room tiles: generated, then mm6_enemies3x.c's */
-static const Mm2Anim *ANIM(unsigned i) { return i >= MM6_EN1X_ABASE ? mm6_en1x_anim(i) : i >= MM6_EN4X_ABASE ? mm6_en4x_anim(i) : i >= MM6_EN3X_ABASE ? mm6_en3x_anim(i) : &k_mm2_anim[i]; }   /* [S4] MM4 endgame */
-static const Mm2Tile *TILE(unsigned i) { return i >= MM6_EN1X_TBASE ? mm6_en1x_tile(i) : i >= MM6_EN4X_TBASE ? mm6_en4x_tile(i) : i >= MM6_EN3X_TBASE ? mm6_en3x_tile(i) : &k_mm2_tile[i]; }
+static const Mm2Anim *ANIM(unsigned i) { return i >= MM6_EN5X_ABASE ? mm6_en5x_anim(i) : /* [D5a] */ i >= MM6_EN1X_ABASE ? mm6_en1x_anim(i) : i >= MM6_EN4X_ABASE ? mm6_en4x_anim(i) : i >= MM6_EN3X_ABASE ? mm6_en3x_anim(i) : &k_mm2_anim[i]; }   /* [S4] MM4 endgame */
+static const Mm2Tile *TILE(unsigned i) { return i >= MM6_EN5X_TBASE ? mm6_en5x_tile(i) : /* [D5a] */ i >= MM6_EN1X_TBASE ? mm6_en1x_tile(i) : i >= MM6_EN4X_TBASE ? mm6_en4x_tile(i) : i >= MM6_EN3X_TBASE ? mm6_en3x_tile(i) : &k_mm2_tile[i]; }
 static const Mm2Kind *kind_of(int stage, int local) { return KIND(s_st[stage].kind[local]); }
 static int local_of_mm2(int stage, uint8_t mm2)
 {
@@ -289,7 +292,7 @@ static AiFn ai_for(uint8_t mm2);
 static const M4Layout *layout_of(int stage)
 {
     int g = game_of(stage);
-    return g == 1 ? mm6x1_layout(mm6x_mm1_stage(stage)) : g == 5 ? mm6x5_layout(stage - 24) : g == 4 ? mm6x4_layout(mm6x_mm4_stage(stage)) : NULL;   /* [S4] */
+    return g == 1 ? mm6x1_layout(mm6x_mm1_stage(stage)) : g == 5 ? mm6x5_layout(mm6x_mm5_stage(stage)) : g == 4 ? mm6x4_layout(mm6x_mm4_stage(stage)) : NULL;   /* [S4] */
 }
 static int page_of_screen(int stage, int screen)
 {
@@ -737,15 +740,16 @@ int mm6_enemies_build(uint8_t *img, const uint8_t *mm2_prg, const uint8_t *mm3_r
         const Mm6En1xStatic st1 = {k_mm2_kind, (unsigned)NK_STATIC, k_mm2_frame, k_mm2_spr, k_mm2_anim, k_mm2_stage, k_mm2_room, k_mm2_tile};
         mm6_en1x_build(s_mm1, &st1);
     }
+    if (s_mm5) mm6_en5x_build(s_mm5);                                                  /* [D5a] MM5 endgame */
     for (unsigned k = 0; k < NSTAGES; ++k) {
         static const uint8_t *const *const rom_of[6] = {NULL, &s_mm1, &s_mm2, &s_mm3, &s_mm4, &s_mm5};
         if (mm6x_is_hub((int)k)) continue;                  /* [HUB] the rematch room: no enemies */
         if (!*rom_of[game_of((int)k)]) continue;
         if (mm6x_is_wily2((int)k) && !build_wily((int)k)) continue;   /* (not converted: mm6_crossover.c drops it) */
         int x34 = mm6x_is_mm3x((int)k) ? mm6_en3x_ready((int)k) : mm6x_is_mm4x((int)k) ? mm6_en4x_ready((int)k)
-                : mm6x_is_wily1((int)k) ? mm6_en1x_ready((int)k) : 1;   /* [S4] [S1] */
+                : mm6x_is_wily1((int)k) ? mm6_en1x_ready((int)k) : mm6x_is_mm5x((int)k) ? mm6_en5x_ready((int)k) : 1;   /* [D5a] */   /* [S4] [S1] */
         if (!x34 || !build_stage(img, k)) {
-            if (mm6x_is_mm3x((int)k) || mm6x_is_mm4x((int)k) || mm6x_is_wily1((int)k)) continue;   /* [S3] (the stage stays enemy-free) */
+            if (mm6x_is_mm3x((int)k) || mm6x_is_mm4x((int)k) || mm6x_is_wily1((int)k) || mm6x_is_mm5x((int)k)) continue;   /* [D5a] mm5x too */   /* [S3] (the stage stays enemy-free) */
             return 0;
         }
         s_have[k] = 1;
@@ -1003,7 +1007,7 @@ static int on_frame(uint16_t addr)
         if (!en_player_placed()) s_sram[EN5_RAM_FLIP] = 0;   /* MM5 clears $AF at a (re)start (1F:F406) */
         static void (*const k_tick5[8])(void) = {mm6_tick5_gravity, mm6_tick5_wave, mm6_tick5_stone, mm6_tick5_gyro,
                                                   mm6_tick5_star, mm6_tick5_charge, mm6_tick5_napalm, mm6_tick5_crystal};
-        k_tick5[stage - 24]();
+        if (stage >= 24 && stage < 32) k_tick5[stage - 24]();   /* [S5] (the castle: none yet) */
     } else if (game_of(stage) == 4) {
         if (!R(0x067D)) rng4_step();                      /* not in MM6's attract demo (its $067E/$067F) */
         static void (*const k_tick4[8])(void) = {mm6_tick4_bright, mm6_tick4_toad, mm6_tick4_drill, mm6_tick4_pharaoh,
@@ -1059,7 +1063,7 @@ static void show_tiles(const Obj *o)
     for (unsigned i = 0; i < fr->n; ++i) {
         unsigned sp = fr->spr + i;
         if (sp < MM4_SPR0 || (sp >= NS_STATIC && sp < MM6_EN4X_SBASE)) return;
-        const uint8_t *src = rom + (sp >= MM6_EN4X_SBASE ? mm6_en4x_spr_off(sp) : k_mm4_spr_off[sp - MM4_SPR0]);   /* [S4] */
+        const uint8_t *src = rom + (sp >= MM6_EN5X_SBASE ? mm6_en5x_spr_off(sp) /* [D5a] */ : sp >= MM6_EN4X_SBASE ? mm6_en4x_spr_off(sp) : k_mm4_spr_off[sp - MM4_SPR0]);   /* [S4] */
         uint16_t at = (uint16_t)(0x1000 + SPR(sp)->chr * 16);
         if (memcmp(chr + at, src, 16))
             for (int b = 0; b < 16; ++b) cyc_mod_chr_poke((uint16_t)(at + b), src[b]);
@@ -1438,7 +1442,7 @@ int en4_coll(int stage, int x, int y)
     if (stage >= 0 && stage == mm6_wily4h_guest()) stage = MM6X_WILY4_FIRST + 2;   /* [H4] a refight: Wily 3's arena */
     if (!mm6x_is_game(stage, 4) && !mm6x_is_game(stage, 5)) return -1;   /* MM1: step 3 if its AIs need it */
     if (x < 0 || y < 0 || y >= 240) return -1;
-    if (stage >= 24 && !mm6x_is_mm4x(stage)) return mm6x5_cell(stage - 24, x >> 8, (x & 255) >> 4, y >> 4, NULL, NULL);
+    if (mm6x_is_game(stage, 5)) return mm6x5_cell(mm6x_mm5_stage(stage), x >> 8, (x & 255) >> 4, y >> 4, NULL, NULL);   /* [S5] castle too */
     return mm6x4_cell(mm6x_mm4_stage(stage), x >> 8, (x & 255) >> 4, y >> 4, NULL, NULL);   /* [S4] */
 }
 /* bank (stage | $20) at $A000: $B500 layout of a screen, $A900 its 8x8 blocks,
@@ -1446,6 +1450,8 @@ int en4_coll(int stage, int x, int y)
 int en4_metatile(int stage, int screen, int x16, int y16, uint8_t tiles[4], uint8_t *pal)
 {
     if (!mm6x_is_game(stage, 4) && !mm6x_is_game(stage, 5)) return -1;   /* MM1: step 3 if its AIs need it */
+    if (mm6x_is_game(stage, 5) && mm6x_mm5_stage(stage) >= 8)   /* [S5] the castle: two banks (mm6_crossover5.c) */
+        return y16 > 14 ? -1 : mm6x5_screen_cell(mm6x_mm5_stage(stage), screen, x16, y16, tiles, pal);
     if (stage >= 24 && !mm6x_is_mm4x(stage)) {         /* [S4] */
         /* MM5 stage bank (= stage) at $A000: $A900 layout of a screen, $B600 + 64 layout its 8x8
          * blocks, $B200 the block's 4 metatiles, $AD00-$B0FF their tiles, $B100 attribute */
@@ -1465,20 +1471,32 @@ int en4_metatile(int stage, int screen, int x16, int y16, uint8_t tiles[4], uint
     if (pal) *pal = b[0x0400u + mt] & 3;
     return b[0x0400u + mt] >> 4;
 }
-/* MM6 runs with horizontal mirroring: CIRAM $000 / $400 are the camera page's
- * nametable ($FA bit 0) and the next one (as mm6_enemies_wood.c) */
+/* [G1] 1: $2000 and $2400 show the same CIRAM page (MM6's horizontal mirroring: a room scrolls sideways inside
+ * one nametable, columns wrapping at 256), 0: side by side (vertical mirroring: the next page is the other one) */
+static int nt_wraps(const uint8_t *ci)
+{
+    for (int i = 0; i < 0x3C0; ++i)
+        if (ci[i] != ci[0x400 + i]) return cyc_render_nametable((uint16_t)(0x2000 + i)) == cyc_render_nametable((uint16_t)(0x2400 + i));
+    return 1;                                                 /* (the same bytes: either way) */
+}
+/* The camera page's nametable is $FA bit 0. Side by side (vertical mirroring), the next page is the other
+ * nametable (as mm6_enemies_wood.c). [G1] Wrapping (horizontal mirroring, which MM6's stages use): the cell is
+ * written at (x & 255) of the camera's nametable while its column is on screen (cell left edge in cam - 7 ..
+ * cam + 248); a cell of the next page went into the other, unseen nametable before (H5, DM3 page 15). */
 void en_put_cell(int x, int y, const uint8_t tiles[4], int pal)
 {
     if (x < 0 || y < 0 || y >= 240 || cyc_mod_isolated()) return;
-    int page = x >> 8, dp = page - R(0x57);
-    if (dp < 0 || dp > 1) return;                             /* not in either nametable now */
+    size_t len = 0;
+    const uint8_t *ci = cyc_ppu_ciram(&len);
+    if (!ci || len < 0x800) return;
+    int page = x >> 8, dp = page - R(0x57), cam = R(0x57) << 8 | R(0x56), cx = x & ~15;
+    if (nt_wraps(ci)) { if (cx <= cam - 8 || cx > cam + 248) return; dp = 0; }   /* (the left and right edge part cells */
+                                                              /* share a column: the one not under MM6's 8-px left mask) */
+    else if (dp < 0 || dp > 1) return;                        /* not in either nametable now */
     size_t nt = (size_t)((R(0xFA) + dp) & 1) * 0x400u;
     int col = (x & 255) >> 4 << 1, row = y >> 4 << 1;
     cyc_mod_ciram_upload(nt + (size_t)row * 32 + (size_t)col, tiles, 2);
     cyc_mod_ciram_upload(nt + (size_t)(row + 1) * 32 + (size_t)col, tiles + 2, 2);
-    size_t len = 0;
-    const uint8_t *ci = cyc_ppu_ciram(&len);
-    if (!ci || len < 0x800) return;
     size_t a = nt + 0x3C0u + (size_t)(y >> 5) * 8u + (size_t)((x & 255) >> 5);
     int sh = ((y & 16) ? 4 : 0) | ((x & 16) ? 2 : 0);
     uint8_t v = (uint8_t)((ci[a] & ~(3 << sh)) | (pal & 3) << sh);
@@ -1509,6 +1527,8 @@ int en_trace(void) { return s_trace; }
 int en_offscreen(const Obj *o)
 {
     if (o->local == s_st[o->stage].boss) return 0;
+    if (o->stage == MM6X_WILY5X_FIRST + 1 && o->kd->game == 5 && o->kd->type == 0x7C) return 0;   /* [W5a] Circring Q9's parts: its own culling (mm6_boss5w_circ.c) */
+    if (mm6x_is_dark5(o->stage) && o->kd->game == 5 && (o->kd->type == 0xB3 || o->kd->type == 0xA2)) return 0;   /* [G1] Dark Men + children: MM5's end-of-frame culling in their own code */
     /* [D3] MM3's Doc Robots and their children: MM3's own culling (mm6_boss3d.c) */
     if (o->kd->game == 3 && o->kd->type >= 0x68 && o->kd->type <= 0x6F && R(O_BANK + o->slot) == 0x39) return 0;
     /* [H3] MM3 Wily 3's pushers ($8B-$8D, world coordinates) wrap inside their screen: kept */
@@ -1809,6 +1829,7 @@ static int boss_hits(Obj *o)
 
 AiFn mm6_boss3w(uint8_t type);                 /* [W3a] mm6_boss3w.c */
 AiFn mm6_boss4w(uint8_t type);                 /* [K4a] mm6_boss4w.c */
+AiFn mm6_boss5w(uint8_t type);                 /* [D5a] mm6_boss5w.c */
 AiFn mm6_set3_ai(uint8_t type);                /* [H3] mm6_set3.c */
 static AiFn ai3_for(uint8_t type)
 {
@@ -1942,7 +1963,8 @@ static AiFn ai5_for(uint8_t type)
     static AiFn (*const k_lookup[])(uint8_t) = {mm6_ai5_gravity, mm6_ai5_wave, mm6_ai5_stone, mm6_ai5_gyro,
                                                mm6_ai5_star, mm6_ai5_charge, mm6_ai5_napalm, mm6_ai5_crystal,
                                                mm6_boss5_gravity, mm6_boss5_wave, mm6_boss5_stone, mm6_boss5_gyro,
-                                               mm6_boss5_star, mm6_boss5_charge, mm6_boss5_napalm, mm6_boss5_crystal};
+                                               mm6_boss5_star, mm6_boss5_charge, mm6_boss5_napalm, mm6_boss5_crystal,
+                                               mm6_boss5w};   /* [D5a] MM5 castle bosses / set pieces (mm6_boss5w.c) */
     for (unsigned i = 0; i < sizeof k_lookup / sizeof k_lookup[0]; ++i) {
         AiFn f = k_lookup[i](type);
         if (f) return f;
@@ -2216,12 +2238,12 @@ static int run_slot(int s)
         return 1;
     }
     if (fresh) init_obj(s, stage, local);
-    if (stage >= 24 && stage < 32 && (R(O_FLAGS + s) & EN5_STUN) && (R(0xF3) & 1))   /* MM5's 8-frame hit stun (~6 here) */
+    if (((stage >= 24 && stage < 32) || mm6x_is_mm5x(stage)) && (R(O_FLAGS + s) & EN5_STUN) && (R(0xF3) & 1))   /* MM5's 8-frame hit stun (~6 here) */   /* [G4] the castle's too (was never counted down: one hit made them unhurtable) */
         W(O_FLAGS + s, R(O_FLAGS + s) - 0x04);
     load(&o, s, stage, local);
     o.hp = (int8_t)R(O_HP + s);
     int id = R(O_INDEX + s);
-    if (stage >= 24 && stage < 32 && s != 8 && o.phase == EN5_FALL_UP) fall_up5(&o);   /* Gravity Hold's kill, not the AI */
+    if (((stage >= 24 && stage < 32) || mm6x_is_mm5x(stage)) && s != 8 && o.phase == EN5_FALL_UP) fall_up5(&o);   /* Gravity Hold's kill, not the AI */   /* [G4] castle too */
     else kind_ai(o.kd)(&o);
     /* MM5 Robot Master stunned after a hit (1C:82C3 skips contact while the boss slot's stun is
      * set; here the 48 frames of $0640): no contact with the player. Class 1 -> A (shots still

@@ -1,0 +1,29 @@
+# args: --mm2-stage darkman1 --frames 4000
+# env: MM6_WILY5_PAGE=22@100
+# Crossover regression [D5a]: MM5 Dark Man 1 (k 68, stage $08). At frame 100 MM6_WILY5_PAGE reloads the stage at
+# page 22, the boss room (the player's hp held). MM5's intro shell $B3 (code $6C) drops when the player stands in
+# the room (~2358), input locked, boss music, the bar fills (~2397-2507), the morph to $96: walk at 0.50, the 60-frame
+# straight shot ($97), the turn pauses. His hp poked to 4 (MM5) at 2600, then a buster byte ($11) into his inbox
+# (slot 8) every 60 frames from 2700: each hit answered by an aimed counter-shot at 1.50 walk speed; killed at ~2880:
+# MM5's 13 pieces, 255 frames, the victory pose and jingle (255), the teleport, the Dark Man map (~3400) -> DM2.
+300 START
+305 -
+600 START
+605 -
+900 A
+905 -
+1200 START
+1205 -
+1500 UP
+1505 -
+1530 LEFT
+1535 -
+1600 START
+1605 -
+2400 HOLD 03E5 1B
+2600 POKE 03ED 03
+2700 POKE 0574 11
+2760 POKE 0574 11
+2820 POKE 0574 11
+2880 POKE 0574 11
+2940 POKE 0574 11

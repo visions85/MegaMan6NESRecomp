@@ -141,7 +141,7 @@ void b4w_lock_input(int on) { b2w_lock_input(on); }
 void b4w_boss_music(int k)
 {
     if (k == MM6X_MM4X_FIRST + 7) mm6_music_mm4_scene(0x45);      /* Wily 4: the capsule's theme */
-    else SOUND(0x0C);                                             /* MM6 boss fight -> MM4 $11 on MM4 stages */
+    else mm6_music_mm4_track(0x11);                               /* [final] MM4's boss fight $11 straight to MM4's driver (was SOUND($0C): lost when another sound wrote $DC the same frame) */
 }
 
 /* ---- palettes ---------------------------------------------------------------------- */

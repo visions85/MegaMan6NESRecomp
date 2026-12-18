@@ -21,6 +21,8 @@
 #include "mm6_layer4.h"
 #include "mm6_crossover.h"
 #include "mm6_crossover5.h"   /* [F5] mm6_crossover_mm5 */
+#include "mm6_set5.h"   /* [H5] */
+#include "mm6_wily5h.h"   /* [G2] */
 #include "cyc_mod.h"
 #include "cyc_core.h"
 #include "cyc_ring.h"   /* trace only: the frame number */
@@ -41,9 +43,10 @@ typedef struct {
     uint8_t s_top, s_y, s_irq, s_line, s_snd;   /* what we wrote */
 } Layer;
 static Layer S;
-static Mm6x4LayerProbe s_probe[24];   /* [F5] crossover stages 16-31 (MM4 and MM5); [S4] 24-31: MM4's endgame 55-62 */
-/* [S4] index of k in s_probe and screen_nt's stage number: 0-15 = k 16-31, 16-23 = the MM4 endgame (MM4 stage s - 8) */
-static int pix(int k) { return k >= 16 && k <= 31 ? k - 16 : mm6x_is_mm4x(k) ? 16 + k - MM6X_MM4X_FIRST : -1; }
+static Mm6x4LayerProbe s_probe[32];   /* [F5] crossover stages 16-31 (MM4 and MM5); [S4] 16-23: MM4's endgame 55-62; [S5] 24-31: MM5's 68-75 */
+/* [S4] index of k in s_probe and screen_nt's stage number: 0-15 = k 16-31, 16-23 = the MM4 endgame (MM4 stage s - 8),
+ * [S5] 24-31 = the MM5 endgame (MM5 stage s - 16) */
+static int pix(int k) { return k >= 16 && k <= 31 ? k - 16 : mm6x_is_mm4x(k) ? 16 + k - MM6X_MM4X_FIRST : mm6x_is_mm5x(k) ? 24 + k - MM6X_MM5X_FIRST : -1; }
 /* [R] the optional fields (own savestate record "mm6.layer4r"): request, then
  * what frame_end applied (the IRQ hook reads the applied ones) */
 typedef struct { int8_t row; uint8_t irq2, next; uint8_t s_irq2; uint8_t head_rows, head, miss; } LayerR;
@@ -59,7 +62,7 @@ static LayerT S4;
 
 void mm6x4_layer(int k, const Mm6x4Layer *l)
 {
-    if (((k < 16 || k > 31) && !mm6x_is_mm4x(k) && !mm6x_is_wily2(k) && !mm6x_is_wily3(k) && !mm6x_is_doc3(k) && !mm6x_is_wily1(k)) || !l || cyc_mod_isolated()) return;   /* [B1c] MM1 Wily 4's machine */   /* [H3] Docs: the Giant Met */   /* [F5] 24-31: MM5; [B] MM2 Wily (screen -1); [W3b] MM3 Wily */
+    if (((k < 16 || k > 31) && !mm6x_is_mm4x(k) && !mm6x_is_mm5x(k) && !mm6x_is_wily2(k) && !mm6x_is_wily3(k) && !mm6x_is_doc3(k) && !mm6x_is_wily1(k)) || !l || cyc_mod_isolated()) return;   /* [B1c] MM1 Wily 4's machine */   /* [H3] Docs: the Giant Met */   /* [F5] 24-31: MM5; [B] MM2 Wily (screen -1); [W3b] MM3 Wily */
     S.asked = 1; S.ask_k = (uint8_t)k;
     S.top = l->top ? 1 : 0; S.y = l->y; S.irq = l->irq; S.line = l->line; S.snd = l->snd ? 1 : 0; S.screen = l->screen;
     S2.row = l->row; S2.irq2 = l->irq2; S2.next = l->next; S2.head_rows = l->head_rows; S2.head = l->head;
@@ -80,6 +83,9 @@ void mm6x4_layer(int k, const Mm6x4Layer *l)
     }
 }
 void mm6x4_layer_probe(int k, Mm6x4LayerProbe fn) { if (pix(k) >= 0) s_probe[pix(k)] = fn; }
+static Mm6x4LayerCell s_cell[32];   /* [D5b] */
+static Mm6x4LayerVer s_ver[32];     /* [D5b] */
+void mm6x4_layer_cells(int k, Mm6x4LayerCell cell, Mm6x4LayerVer ver) { if (pix(k) >= 0) { s_cell[pix(k)] = cell; s_ver[pix(k)] = ver; } }   /* [D5b] */
 int mm6x4_layer_shown(void) { return S.shown; }
 /* [D] */
 int mm6x4_layer_y(int k, int x, int y)
@@ -97,11 +103,14 @@ static int screen_nt(int s, int screen, int row, int head_rows, int head, uint8_
 {
     /* [F5] s 8-15 = MM5 stage s - 8 (bank s - 8 at $A000: $A900 layout, $B600 blocks, $B200
      * metatiles, $AD00-$B0FF tiles, $B100 palette; screens 0-95) */
-    int mm5 = s >= 8 && s < 16;                   /* [S4] s 16-23: MM4 stage s - 8 (the endgame) */
+    int mm5 = (s >= 8 && s < 16) || (s >= 24 && s < 32);   /* [S4] s 16-23: MM4 stage s - 8 (the endgame); [S5] 24-31: MM5 stage s - 16 */
     const uint8_t *p = mm5 ? mm6_crossover_mm5() : mm6_crossover_mm4();
-    int last = mm5 ? 95 : 63;
-    if (!p || s < 0 || s > 23 || screen < 0 || screen > last || head < 0 || head > last) return 0;
-    const uint8_t *b = p + (mm5 ? (unsigned)(s - 8) : (unsigned)(0x20 | (s >= 16 ? s - 8 : s))) * 0x2000u;
+    int last = mm5 ? 95 : 63, s5 = s >= 24 ? s - 16 : s - 8;
+    if (!p || s < 0 || s > 31 || screen < 0 || screen > last || head < 0 || head > last) return 0;
+    const uint8_t *b = p + (mm5 ? (unsigned)s5 : (unsigned)(0x20 | (s >= 16 ? s - 8 : s))) * 0x2000u;
+    /* [S5] MM5: the layout from the stage bank, the rest from its block bank (F:$D4C2; W3's arenas F:$D793) */
+    const uint8_t *tb = mm5 && mm6x5_block_bank(s5, screen) >= 0 ? p + (unsigned)mm6x5_block_bank(s5, screen) * 0x2000u : b;
+    const uint8_t *hb = mm5 && mm6x5_block_bank(s5, head) >= 0 ? p + (unsigned)mm6x5_block_bank(s5, head) * 0x2000u : b;
     const unsigned o_lay = mm5 ? 0x0900u : 0x1500u, o_blk = mm5 ? 0x1600u : 0x0900u,
                    o_mt = mm5 ? 0x1200u : 0x0500u, o_tile = mm5 ? 0x0D00u : 0u, o_pal = mm5 ? 0x1100u : 0x0400u;
     memset(nt, 0, 0x400);
@@ -112,14 +121,17 @@ static int screen_nt(int s, int screen, int row, int head_rows, int head, uint8_
             int y16 = sr >> 1;
             uint8_t mt = 0;
             if (!empty) {
-                uint8_t blk = b[o_blk + b[o_lay + scr] * 64u + (unsigned)(y16 >> 1) * 8u + (unsigned)(x16 >> 1)];
-                mt = b[o_mt + blk * 4u + (unsigned)(y16 & 1) * 2u + (unsigned)(x16 & 1)];
+                const uint8_t *q = sr < head_rows ? hb : tb;
+                uint8_t blk = q[o_blk + b[o_lay + scr] * 64u + (unsigned)(y16 >> 1) * 8u + (unsigned)(x16 >> 1)];
+                mt = q[o_mt + blk * 4u + (unsigned)(y16 & 1) * 2u + (unsigned)(x16 & 1)];
+                if (s_cell[s]) mt = (uint8_t)s_cell[s]((int)scr, x16, y16, mt);   /* [D5b] */
             }
+            const uint8_t *q = !empty && sr < head_rows ? hb : tb;
             int ty = empty ? 0 : (sr & 1);
-            for (int t = 0; t < 2; ++t) nt[r * 32 + x16 * 2 + t] = b[o_tile + 0x100u * (unsigned)(ty * 2 + t) + mt];
+            for (int t = 0; t < 2; ++t) nt[r * 32 + x16 * 2 + t] = q[o_tile + 0x100u * (unsigned)(ty * 2 + t) + mt];
             if (r & 1) continue;                          /* the quadrant's upper row decides */
             int sh = ((r & 2) ? 4 : 0) | ((x16 & 1) ? 2 : 0);
-            nt[0x3C0 + (r >> 2) * 8 + (x16 >> 1)] |= (uint8_t)((b[o_pal + mt] & 3) << sh);
+            nt[0x3C0 + (r >> 2) * 8 + (x16 >> 1)] |= (uint8_t)((q[o_pal + mt] & 3) << sh);
         }
     }
     return 1;
@@ -128,11 +140,12 @@ static int screen_nt(int s, int screen, int row, int head_rows, int head, uint8_
 static void draw(int s, int screen, int row, int head_rows, int head)
 {
     static uint8_t img[0x400];
-    static int img_s = -1, img_screen = -1, img_row = 0, img_hr = 0, img_head = 0;
+    static int img_s = -1, img_screen = -1, img_row = 0, img_hr = 0, img_head = 0, img_ver = 0;
     if (screen < 0) return;
-    if (img_s != s || img_screen != screen || img_row != row || img_hr != head_rows || img_head != head) {
+    int ver = s >= 0 && s < 32 && s_ver[s] ? s_ver[s]() : 0;   /* [D5b] */
+    if (img_s != s || img_screen != screen || img_row != row || img_hr != head_rows || img_head != head || img_ver != ver) {
         if (!screen_nt(s, screen, row, head_rows, head, img)) return;
-        img_s = s; img_screen = screen; img_row = row; img_hr = head_rows; img_head = head;
+        img_s = s; img_screen = screen; img_row = row; img_hr = head_rows; img_head = head; img_ver = ver;
     }
     size_t len = 0;
     const uint8_t *ci = cyc_ppu_ciram(&len);
@@ -236,7 +249,7 @@ void mm6x4_layer_frame(int k)
     if (!ok && getenv("MM6_LAYER_TRACE")) fprintf(stderr, "[layer4] off: ring %u asked %d k %d cur %d 51=%02X FA=%02X F9=%02X\n", (unsigned)cyc_ring_frame, asked, k, mm6_crossover_current(), R(0x51), R(0xFA), R(0xF9));
     S.asked = 0;
     if (!ok) { release(); return; }
-    draw(mm6x_is_mm4x(k) ? pix(k) : k - 16, S.screen, S2.row, S2.head_rows, S2.head);   /* [S4] */
+    draw(mm6x_is_mm4x(k) || mm6x_is_mm5x(k) ? pix(k) : k - 16, S.screen, S2.row, S2.head_rows, S2.head);   /* [S4] */
     W(0xF8, S.top ? 2 : 0);
     W(0x069C, S.y);
     W(0x0677, S.irq);
@@ -259,6 +272,8 @@ static const Mm6x4ExtSplit *ext_splits(int *n);   /* [H3] below */
 static int on_probe(uint16_t addr)
 {
     (void)addr;
+    if (mm6_set5_probe()) return 1;   /* [H5] Dark Man 3's snake blocks: solid cells */
+    if (mm6_wily5h_probe()) return 1;   /* [G2] Wily 3's open exit capsule: solid cells */
     int en;
     if (!S.shown && R(0xF4) && ext_splits(&en)) { W(0xF4, 0); return 0; }   /* [H3] an outside owner's splits in play */
     if (!S.shown || mm6_crossover_current() != S.k || cyc_mod_isolated()) return 0;
@@ -267,6 +282,7 @@ static int on_probe(uint16_t addr)
     if (!fn) return 0;
     int y = R(0x4E), r = fn(R(0x4F) << 8 | R(0x4D), y);
     if (r < 0) return 1;
+    if (r >= 256) { W(0x4F, (uint8_t)(R(0x4F) + (r >> 8))); r &= 255; }   /* [D5b] another page */
     if (r != y) W(0x4E, r);
     return 0;
 }
@@ -284,10 +300,11 @@ static int on_probe(uint16_t addr)
  * handler $03 cannot. Safe: handler $03 and the hooks below touch the PPU and
  * the MMC3 IRQ registers only, never the bank registers or the driver's RAM. */
 /* [C3] the outside owner's splits (mm6x4_layer_ext): in effect while no layer is shown */
-static Mm6x4ExtSplits s_ext, s_ext2, s_ext3;   /* [H3] a second owner (mm6_set3.c), asked when the first has none; [C4] a third (mm6_scene4.c) */
+static Mm6x4ExtSplits s_ext, s_ext2, s_ext3, s_ext4;   /* [H3] a second owner (mm6_set3.c), asked when the first has none; [C4] a third (mm6_scene4.c); [C5] a fourth (mm6_scene5.c) */
 void mm6x4_layer_ext(Mm6x4ExtSplits fn) { s_ext = fn; }
 void mm6x4_layer_ext2(Mm6x4ExtSplits fn) { s_ext2 = fn; }
 void mm6x4_layer_ext3(Mm6x4ExtSplits fn) { s_ext3 = fn; }
+void mm6x4_layer_ext4(Mm6x4ExtSplits fn) { s_ext4 = fn; }   /* [C5] */
 static const Mm6x4ExtSplit *ext_splits(int *n)
 {
     *n = 0;
@@ -295,6 +312,7 @@ static const Mm6x4ExtSplit *ext_splits(int *n)
     const Mm6x4ExtSplit *sp = s_ext ? s_ext(n) : NULL;
     if ((!sp || *n <= 0) && s_ext2) sp = s_ext2(n);
     if ((!sp || *n <= 0) && s_ext3) sp = s_ext3(n);   /* [C4] */
+    if ((!sp || *n <= 0) && s_ext4) sp = s_ext4(n);   /* [C5] */
     if (!sp || *n <= 0 || *n > MM6X4_EXT_SPLITS) { *n = 0; return NULL; }
     return sp;
 }
